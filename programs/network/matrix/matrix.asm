@@ -107,8 +107,10 @@ import  boxlib, edit_box_draw,  'edit_box_draw',        \
 align 4
 edit1 edit_box 500, 20, 412, 0xffffff, 0x888888, 0, 0, 0x000000, 400, input_text, mouse_dd, 0, 0, 0
 
-input_text rb 401
-mouse_dd   dd 0
+input_text      rb 401
+mouse_dd        dd 0
+chat_buffer     rb 400
+chat_len        dd 0
 
 I_END:
 IM_END:

@@ -31,10 +31,29 @@ draw_window:
         ret
 
 
-.send_clicked:
+send_clicked:
+
+; copy the text
+        mov esi, input_text             ; source buffer
+        mov edi, chat_buffer            ; destination buffer
+        mov ecx, [edit1.size]
+        
+        test ecx, ecx                   ; no text to copy?
+        jz  .clear_and_draw
+
+        mov [chat_len], ecx
+        
+        rep movsb
+        
+        mov byte [edi], 0           
+
+
+.clear_and_draw:
         mov [edit1.size], 0
         mov [edit1.pos], 0
         push dword edit1
         call [edit_box_draw]
-
+        
+        call draw_window
+        
         jmp mainloop
