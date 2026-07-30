@@ -68,6 +68,10 @@ key_pressed:
         mcall 2                         ; clear key buffer
         push dword edit1
         call [edit_box_key]
+
+        cmp ah, 13                      ; enter key pressed
+        je  send_clicked
+
         jmp mainloop
 
 mouse:
