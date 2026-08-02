@@ -47,6 +47,9 @@ START:
 
         mcall 40, 39                    ; events: 1(Redraw) + 2(Key) + 4(Button) + 32(Mouse)
 
+        mov ah, 100
+        jmp room_clicked    
+
 redraw:
         call draw_window
 
@@ -86,7 +89,40 @@ button:
         
         cmp ah, BTN_SEND_ID
         je  send_clicked
+        cmp ah, 100
+        je  room_clicked
+        cmp ah, 101
+        je  room_clicked
+        cmp ah, 102
+        je  room_clicked
     
+        jmp mainloop
+
+room_clicked:
+        movzx eax, ah                   ; Get the clicked room ID
+        mov [active_room], eax          ; update the active room
+        
+; find the active room's data
+        mov ebx, room_array
+        mov ecx, [room_count]
+.find_room:
+        cmp eax, [ebx + Room.id]
+        je  .found_room
+        add ebx, Room.SIZE         ; next room
+        dec ecx
+        jnz .find_room
+        jmp .redraw                ; just redraw
+
+.found_room:
+; copy the room's chat data
+        mov esi, [ebx + Room.chat_ptr]          ; source
+        mov edi, chat_buffer                    ; destination
+        mov ecx, [ebx + Room.chat_len]
+        mov [chat_len], ecx
+        rep movsb
+
+.redraw:
+        call draw_window                
         jmp mainloop
 
 exit:
@@ -109,12 +145,48 @@ import  boxlib, edit_box_draw,  'edit_box_draw',        \
                 edit_box_mouse, 'edit_box_mouse'
 
 align 4
-edit1 edit_box 500, 20, 412, 0xffffff, 0x888888, 0, 0, 0x000000, 400, input_text, mouse_dd, 0, 0, 0
+edit1 edit_box 360, 160, 412, 0xffffff, 0x888888, 0, 0, 0x000000, 400, input_text, mouse_dd, 0, 0, 0
 
 input_text      rb 401
 mouse_dd        dd 0
 chat_buffer     rb 400
 chat_len        dd 0
+
+active_room     dd 100
+
+virtual at 0
+    Room.id         dd ?
+    Room.name_ptr   dd ?
+    Room.name_len   dd ?
+    Room.chat_ptr   dd ?
+    Room.chat_len   dd ?
+    Room.SIZE       = $
+end virtual
+
+; room names
+str_room1       db '#kolibrios', 0
+str_room1_len   = $ - str_room1
+str_room2       db '#matrix-dev', 0
+str_room2_len   = $ - str_room2
+str_room3       db '#gsoc2026', 0
+str_room3_len   = $ - str_room3
+
+; room messages
+msg_room1      db "Welcome to kolibrios.", 0
+len_room1      = $ - msg_room1
+msg_room2      db "Matrix dev chat.", 0
+len_room2      = $ - msg_room2
+msg_room3      db "GSoC 2026.", 0
+len_room3      = $ - msg_room3
+
+room_count  dd 3
+
+align 4
+room_array:
+;       ID  |  Name Ptr |   Name Len     |  Chat Ptr   |   Chat Len
+    dd 100,   str_room1,  str_room1_len,    msg_room1,    len_room1
+    dd 101,   str_room2,  str_room2_len,    msg_room2,    len_room2
+    dd 102,   str_room3,  str_room3_len,    msg_room3,    len_room3
 
 I_END:
 IM_END:
