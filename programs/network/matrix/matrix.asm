@@ -101,29 +101,8 @@ button:
 room_clicked:
         movzx eax, ah                   ; Get the clicked room ID
         mov [active_room], eax          ; update the active room
-        
-; find the active room's data
-        mov ebx, room_array
-        mov ecx, [room_count]
-.find_room:
-        cmp eax, [ebx + Room.id]
-        je  .found_room
-        add ebx, Room.SIZE         ; next room
-        dec ecx
-        jnz .find_room
-        jmp .redraw                ; just redraw
 
-.found_room:
-; copy the room's chat data
-        mov esi, [ebx + Room.chat_ptr]          ; source
-        mov edi, chat_buffer                    ; destination
-        mov ecx, [ebx + Room.chat_len]
-        mov [chat_len], ecx
-        rep movsb
-
-.redraw:
-        call draw_window                
-        jmp mainloop
+        jmp redraw
 
 exit:
         mcall -1
@@ -155,13 +134,40 @@ chat_len        dd 0
 active_room     dd 100
 
 virtual at 0
-    Room.id         dd ?
-    Room.name_ptr   dd ?
-    Room.name_len   dd ?
-    Room.chat_ptr   dd ?
-    Room.chat_len   dd ?
-    Room.SIZE       = $
+    Message.sender_ptr dd ?
+    Message.sender_len dd ?
+    Message.body_ptr   dd ?
+    Message.body_len   dd ?
+    Message.SIZE       = $
 end virtual
+
+virtual at 0
+    Room.id          dd ?
+    Room.name_ptr    dd ?
+    Room.name_len    dd ?
+    Room.msg_array   dd ?
+    Room.msg_count   dd ?
+    Room.SIZE        = $
+end virtual
+
+; users
+str_bob       db '@bob:matrix.org', 0
+len_bob       = $ - str_bob
+str_alice     db '@alice:matrix.org', 0
+len_alice     = $ - str_alice
+str_system    db 'System', 0
+len_system    = $ - str_system
+
+; messages
+r1_m1_body    db 'Welcome to #kolibrios!', 0
+r1_m1_len     = $ - r1_m1_body
+r1_m2_body    db 'Does the new UI support multiple messages?', 0
+r1_m2_len     = $ - r1_m2_body
+r1_m3_body    db 'Yes, we are building the struct arrays now.', 0
+r1_m3_len     = $ - r1_m3_body
+
+r2_m1_body    db 'Matrix dev chat initialized.', 0
+r2_m1_len     = $ - r2_m1_body
 
 ; room names
 str_room1       db '#kolibrios', 0
@@ -171,7 +177,7 @@ str_room2_len   = $ - str_room2
 str_room3       db '#gsoc2026', 0
 str_room3_len   = $ - str_room3
 
-; room messages
+; room default messages
 msg_room1      db "Welcome to kolibrios.", 0
 len_room1      = $ - msg_room1
 msg_room2      db "Matrix dev chat.", 0
@@ -182,11 +188,22 @@ len_room3      = $ - msg_room3
 room_count  dd 3
 
 align 4
+room1_msgs:
+;      sender_ptr  |  sender_len  |  body_ptr   |   body_len
+    dd str_system,   len_system,    r1_m1_body,    r1_m1_len
+    dd str_bob,      len_bob,       r1_m2_body,    r1_m2_len
+    dd str_alice,    len_alice,     r1_m3_body,    r1_m3_len
+
+room2_msgs:
+;      sender_ptr  |  sender_len  |  body_ptr   |   body_len
+    dd str_system,   len_system,    r2_m1_body,    r2_m1_len
+
+align 4
 room_array:
-;       ID  |  Name Ptr |   Name Len     |  Chat Ptr   |   Chat Len
-    dd 100,   str_room1,  str_room1_len,    msg_room1,    len_room1
-    dd 101,   str_room2,  str_room2_len,    msg_room2,    len_room2
-    dd 102,   str_room3,  str_room3_len,    msg_room3,    len_room3
+;       ID  |  Name Ptr |   Name Len     |  Msg Array   |   Msg Count
+    dd 100,   str_room1,  str_room1_len,    room1_msgs,     3
+    dd 101,   str_room2,  str_room2_len,    room2_msgs,     1
+    dd 102,   str_room3,  str_room3_len,    0,              0
 
 I_END:
 IM_END:

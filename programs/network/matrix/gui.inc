@@ -75,8 +75,63 @@ draw_window:
 
 
 ; display chat text
-        mcall 4, <160, 30>, 0x000000, chat_buffer, [chat_len]
+        mov ebx, room_array
+        mov ecx, [room_count]
 
+.find_active_room:
+        mov eax, [ebx + Room.id]
+        cmp eax, [active_room]          ; active room?
+        je .draw_messages
+        add ebx, Room.SIZE
+        dec ecx
+        jnz .find_active_room
+        jmp .chat_done
+
+.draw_messages:
+        mov ecx, [ebx + Room.msg_count]
+        test ecx, ecx                   ; no messages?
+        jz .chat_done
+
+        mov ebx, [ebx + Room.msg_array]
+        mov edi, 30                     ; starting Y coordinate for the chat timeline
+
+.msg_loop:
+        pusha
+
+; draw sender name
+        mov edx, [ebx + Message.sender_ptr]
+        mov esi, [ebx + Message.sender_len]
+
+        push ebx
+        mov ecx, 170                    ; X coordinate
+        shl ecx, 16                     
+        add ecx, edi                    ; Y coordinate
+
+        mcall 4, ecx, 0x00444499, edx, esi
+        pop ebx
+
+        add edi, 12                     ; shift down 12 pixels
+
+; draw message body
+        mov edx, [ebx + Message.body_ptr]
+        mov esi, [ebx + Message.body_len]
+
+        push ebx
+        mov ecx, 170                    ; X coordinate
+        shl ecx, 16
+        add ecx, edi                    ; Y coordinate
+
+        mcall 4, ecx, 0x00000000, edx, esi
+        pop ebx
+
+        popa
+
+        add ebx, Message.SIZE           ; next message
+        add edi, 32                     ; update the Y coordinate for the next message
+        dec ecx
+        jnz .msg_loop
+
+.chat_done:
 ; draw send button
         mcall 8, <530, 60>, <410, 20>, BTN_SEND_ID, 0xCCCCCC
         mcall 4, <545, 416>, 0x000000, str_send, send_len
