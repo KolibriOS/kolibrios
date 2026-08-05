@@ -163,6 +163,8 @@ str_alice                 db '@alice:matrix.org', 0
 len_alice                 = $ - str_alice
 str_system                db 'System', 0
 len_system                = $ - str_system
+str_you                   db 'You', 0
+len_you                   = $ - str_you
 
 ; messages
 r1_m1_body                db 'Welcome to #kolibrios!', 0

@@ -146,21 +146,74 @@ draw_window:
 
 
 send_clicked:
-
-; copy the text
-        mov      esi, input_text             ; source buffer
-        mov      edi, chat_buffer            ; destination buffer
         mov      ecx, [edit1.size]
-        
-        test     ecx, ecx                   ; no text to copy?
+        test     ecx, ecx                       ; input empty?
         jz       .clear_and_draw
 
-        mov      [chat_len], ecx
-        
-        rep movsb
-        
-        mov      byte [edi], 0           
+        mov      ebx, room_array
+        mov      edx, [room_count]
+        mov      eax, [active_room]
 
+.find_room:
+        cmp      eax, [ebx + Room.id]           ; active room?
+        je       .found_room
+        add      ebx, Room.SIZE
+        dec      edx
+        jnz      .find_room
+        jmp      .clear_and_draw
+
+.found_room:
+        push     ebx
+        mov      ecx, [edit1.size]
+        mcall    68, 12, ecx                    ; allocate heap memory for the typed text
+        pop      ebx
+        
+        test     eax, eax                   
+        jz      .clear_and_draw
+
+; copy the typed text
+        mov      edi, eax                       ; destination - heap memory
+        mov      esi, input_text                ; source
+        mov      ecx, [edit1.size]
+        rep movsb
+
+        push     eax                            ; string pointer
+        push     dword [edit1.size]             ; string size
+
+        mov      eax, [ebx + Room.msg_count]
+        inc      eax
+        push     eax                            ; new message count
+        
+        imul     eax, Message.SIZE              ; calculate new array size
+        push     ebx
+        mcall    68, 12, eax                    ; allocate new array memory
+        pop      ebx
+
+; copy old messages to the new array
+        mov      edi, eax                       ; destination - new array
+        mov      ecx, [ebx + Room.msg_count]
+        imul     ecx, Message.SIZE              ; calculate size of old array
+        test     ecx, ecx
+        jz       .skip_copy                     ; no old messages to copy
+        
+        mov      esi, [ebx + Room.msg_array]    ; source
+        rep movsb
+
+.skip_copy:
+; add the new message at the end of the array
+        mov      dword [edi + Message.sender_ptr], str_you
+        mov      dword [edi + Message.sender_len], len_you
+        
+        pop      ecx                            ; new message count
+        pop      edx                            ; string size
+        pop      esi                            ; string pointer
+        
+        mov      dword [edi + Message.body_ptr], esi
+        mov      dword [edi + Message.body_len], edx
+
+; update the Room data
+        mov      [ebx + Room.msg_array], eax
+        mov      [ebx + Room.msg_count], ecx
 
 .clear_and_draw:
         mov      [edit1.size], 0
