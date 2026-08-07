@@ -10,11 +10,12 @@
 ;;                                                             ;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+
 draw_window:
-        mcall    12, 1                 
+        mcall    SF_REDRAW, SSF_BEGIN_DRAW
 
 ; draw window
-        mcall    0, <100, WIN_W>, <100, WIN_H>, 0x34FFFFFF, 0, str_title
+        mcall    SF_CREATE_WINDOW, <100, WIN_W>, <100, WIN_H>, 0x34FFFFFF, 0, str_title
 
 
 ; ----------------------------
@@ -22,7 +23,7 @@ draw_window:
 ;-----------------------------
 
 ; draw sidebar background
-        mcall    13, <0, 150>, <0, WIN_H>, 0x00E0E0E0  ; Light grey
+        mcall    SF_DRAW_RECT, <0, 150>, <0, WIN_H>, 0x00E0E0E0  ; Light grey
 
         mov      ebx, room_array             
         mov      ecx, [room_count]           
@@ -45,7 +46,7 @@ draw_window:
         add      ecx, 25                     ; <Y, 25>
         mov      edx, [ebx + Room.id]
         
-        mcall    8, <0, 150>, ecx, edx, esi 
+        mcall    SF_DEFINE_BUTTON, <0, 150>, ecx, edx, esi 
         pop      ebx
 
 ; draw room name
@@ -59,13 +60,13 @@ draw_window:
         add      ecx, edi                    ; Y coordinate
         add      ecx, 6
 
-        mcall    4, ecx, 0x000000, edx, esi 
+        mcall    SF_DRAW_TEXT, ecx, 0x000000, edx, esi 
         
         pop      ebx
         
         popa                            
 
-        add      ebx, Room.SIZE              ; next room
+        add      ebx, sizeof.Room            ; next room
         add      edi, 25                     ; update the Y coordinate for the next button
         dec      ecx                         
         jnz      .draw_rooms
@@ -83,14 +84,14 @@ draw_window:
         mov      eax, [ebx + Room.id]
         cmp      eax, [active_room]          ; active room?
         je       .draw_messages
-        add      ebx, Room.SIZE
+        add      ebx, sizeof.Room
         dec      ecx
         jnz      .find_active_room
         jmp      .chat_done
 
 .draw_messages:
         mov      ecx, [ebx + Room.msg_count]
-        test     ecx, ecx                   ; no messages?
+        test     ecx, ecx                    ; no messages?
         jz       .chat_done
 
         mov      ebx, [ebx + Room.msg_array]
@@ -108,7 +109,7 @@ draw_window:
         shl      ecx, 16                     
         add      ecx, edi                    ; Y coordinate
 
-        mcall    4, ecx, 0x00444499, edx, esi
+        mcall    SF_DRAW_TEXT, ecx, 0x00444499, edx, esi
         pop      ebx
 
         add      edi, 12                     ; shift down 12 pixels
@@ -122,26 +123,26 @@ draw_window:
         shl      ecx, 16
         add      ecx, edi                    ; Y coordinate
 
-        mcall    4, ecx, 0x00000000, edx, esi
+        mcall    SF_DRAW_TEXT, ecx, 0x00000000, edx, esi
         pop      ebx
 
         popa
 
-        add      ebx, Message.SIZE           ; next message
+        add      ebx, sizeof.Message         ; next message
         add      edi, 32                     ; update the Y coordinate for the next message
         dec      ecx
         jnz      .msg_loop
 
 .chat_done:
 ; draw send button
-        mcall    8, <530, 60>, <410, 20>, BTN_SEND_ID, 0xCCCCCC
-        mcall    4, <545, 416>, 0x000000, str_send, send_len
+        mcall    SF_DEFINE_BUTTON, <530, 60>, <410, 20>, BTN_SEND_ID, 0xCCCCCC
+        mcall    SF_DRAW_TEXT, <545, 416>, 0x000000, str_send, str_send.size + 1
 
 ; draw edit box
         push     dword edit1
         call     [edit_box_draw]
 
-        mcall    12, 2
+        mcall    SF_REDRAW, SSF_END_DRAW
         ret
 
 
@@ -157,7 +158,7 @@ send_clicked:
 .find_room:
         cmp      eax, [ebx + Room.id]           ; active room?
         je       .found_room
-        add      ebx, Room.SIZE
+        add      ebx, sizeof.Room
         dec      edx
         jnz      .find_room
         jmp      .clear_and_draw
@@ -165,44 +166,44 @@ send_clicked:
 .found_room:
         push     ebx
         mov      ecx, [edit1.size]
-        mcall    68, 12, ecx                    ; allocate heap memory for the typed text
+        mcall    SF_SYS_MISC, SSF_MEM_ALLOC, ecx        ; allocate heap memory for the typed text
         pop      ebx
         
         test     eax, eax                   
         jz      .clear_and_draw
 
 ; copy the typed text
-        mov      edi, eax                       ; destination - heap memory
-        mov      esi, input_text                ; source
+        mov      edi, eax                               ; destination: heap memory
+        mov      esi, input_text                        ; source
         mov      ecx, [edit1.size]
         rep movsb
 
-        push     eax                            ; string pointer
-        push     dword [edit1.size]             ; string size
+        push     eax                                    ; string pointer
+        push     dword [edit1.size]                     ; string size
 
         mov      eax, [ebx + Room.msg_count]
         inc      eax
-        push     eax                            ; new message count
+        push     eax                                    ; new message count
         
-        imul     eax, Message.SIZE              ; calculate new array size
+        imul     eax, sizeof.Message                    ; calculate new array size
         push     ebx
-        mcall    68, 12, eax                    ; allocate new array memory
+        mcall    SF_SYS_MISC, SSF_MEM_ALLOC, eax        ; allocate new array memory
         pop      ebx
 
 ; copy old messages to the new array
-        mov      edi, eax                       ; destination - new array
+        mov      edi, eax                               ; destination: new array
         mov      ecx, [ebx + Room.msg_count]
-        imul     ecx, Message.SIZE              ; calculate size of old array
+        imul     ecx, sizeof.Message                    ; calculate size of old array
         test     ecx, ecx
-        jz       .skip_copy                     ; no old messages to copy
+        jz       .skip_copy                             ; no old messages to copy
         
-        mov      esi, [ebx + Room.msg_array]    ; source
+        mov      esi, [ebx + Room.msg_array]            ; source
         rep movsb
 
 .skip_copy:
 ; add the new message at the end of the array
         mov      dword [edi + Message.sender_ptr], str_you
-        mov      dword [edi + Message.sender_len], len_you
+        mov      dword [edi + Message.sender_len], str_you.size + 1
         
         pop      ecx                            ; new message count
         pop      edx                            ; string size

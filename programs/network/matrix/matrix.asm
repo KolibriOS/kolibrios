@@ -10,42 +10,33 @@
 ;;                                                             ;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+
 version equ '0.1b'
 
 ; CONSTANTS
-WIN_W           = 640
-WIN_H           = 480
-BTN_SEND_ID     = 10
-
-format binary as ""
-use32
-
-        org 0x0
-
-        db  'MENUET01'                  ; 8 byte id
-        dd  1                           ; header version
-        dd  START                       ; program start
-        dd  I_END                       ; program image size
-        dd  IM_END + 65536              ; required memory size
-        dd  IM_END + 65536
-        dd  0
-        dd  0
+WIN_W           equ 640
+WIN_H           equ 480
+BTN_SEND_ID     equ 10
 
 include "../../macros.inc"      
+include "../../KOSfuncs.inc"
 include "../../proc32.inc"
-include "../../dll.inc"
 include "../../develop/libraries/box_lib/box_lib.mac"
 
+KOS_APP_START
+
+include "../../dll.inc"
 include "gui.inc"
 
-START:
-        mcall    68, 11                    ; init heap
+CODE
 
-        stdcall  dll.Load, @IMPORT       ; load box_lib
+        mcall    SF_SYS_MISC, SSF_HEAP_INIT
+
+        stdcall  dll.Load, @IMPORT              ; load box_lib
         test     eax, eax
         jnz      exit
 
-        mcall    40, 39                    ; events: 1(Redraw) + 2(Key) + 4(Button) + 32(Mouse)
+        mcall    SF_SET_EVENTS_MASK, EVM_REDRAW or EVM_KEY or EVM_BUTTON or EVM_MOUSE
 
         mov      ah, 100
         jmp      room_clicked    
@@ -54,7 +45,7 @@ redraw:
         call     draw_window
 
 mainloop:
-        mcall    10                        ; wait for event
+        mcall    SF_WAIT_EVENT
 
         cmp      eax, 1                  
         je       redraw
@@ -62,17 +53,17 @@ mainloop:
         je       key_pressed
         cmp      eax, 3                  
         je       button
-        cmp      eax, 6                      ; mouse event
+        cmp      eax, 6                         ; mouse event
         je       mouse
 
         jmp      mainloop                
 
 key_pressed:
-        mcall    2                         ; clear key buffer
+        mcall    SF_GET_KEY                     ; clear key buffer
         push     dword edit1
         call     [edit_box_key]
 
-        cmp      ah, 13                      ; enter key pressed
+        cmp      ah, 13                         ; enter key pressed
         je       send_clicked
 
         jmp      mainloop
@@ -83,8 +74,8 @@ mouse:
         jmp      mainloop
 
 button:
-        mcall    17                        ; get button ID                   
-        cmp      ah, 1                       ; window close
+        mcall    SF_GET_BUTTON
+        cmp      ah, 1                          ; window close
         je       exit
         
         cmp      ah, BTN_SEND_ID
@@ -99,8 +90,8 @@ button:
         jmp      mainloop
 
 room_clicked:
-        movzx    eax, ah                   ; Get the clicked room ID
-        mov      [active_room], eax          ; update the active room
+        movzx    eax, ah                        ; get the clicked room ID
+        mov      [active_room], eax             ; update the active room
 
         jmp      redraw
 
@@ -124,94 +115,84 @@ import  boxlib, edit_box_draw,  'edit_box_draw',        \
 ; Data Section
 ;------------------------------
 
-str_title                 db 'Matrix Client', 0
-str_msg                   db 'Matrix client for kolibrios before gta 6', 0
-msg_len                   = $ - str_msg
+DATA
 
-str_send                  db 'Send', 0
-send_len                  = $ - str_send
+szZ str_title,            'Matrix Client'
+szZ str_msg,              'Matrix client for kolibrios before gta 6'
+szZ str_send,             'Send'
 
 align 4
 edit1                     edit_box 360, 160, 412, 0xffffff, 0x888888, 0, 0, 0x000000, 400, input_text, mouse_dd, 0, 0, 0
-input_text                rb 401
 mouse_dd                  dd 0
-chat_buffer               rb 400
 chat_len                  dd 0
 active_room               dd 100
 
-virtual at 0
-    Message.sender_ptr    dd ?
-    Message.sender_len    dd ?
-    Message.body_ptr      dd ?
-    Message.body_len      dd ?
-    Message.SIZE          = $
-end virtual
+struct Message
+        sender_ptr    dd ?
+        sender_len    dd ?
+        body_ptr      dd ?
+        body_len      dd ?
+ends
 
-virtual at 0
-    Room.id               dd ?
-    Room.name_ptr         dd ?
-    Room.name_len         dd ?
-    Room.msg_array        dd ?
-    Room.msg_count        dd ?
-    Room.SIZE             = $
-end virtual
+struct Room
+        id            dd ?
+        name_ptr      dd ?
+        name_len      dd ?
+        msg_array     dd ?
+        msg_count     dd ?
+ends
 
 ; users
-str_bob                   db '@bob:matrix.org', 0
-len_bob                   = $ - str_bob
-str_alice                 db '@alice:matrix.org', 0
-len_alice                 = $ - str_alice
-str_system                db 'System', 0
-len_system                = $ - str_system
-str_you                   db 'You', 0
-len_you                   = $ - str_you
+szZ str_bob,              '@bob:matrix.org'
+szZ str_alice,            '@alice:matrix.org'
+szZ str_system,           'System'
+szZ str_you,              'You'
 
 ; messages
-r1_m1_body                db 'Welcome to #kolibrios!', 0
-r1_m1_len                 = $ - r1_m1_body
-r1_m2_body                db 'Does the new UI support multiple messages?', 0
-r1_m2_len                 = $ - r1_m2_body
-r1_m3_body                db 'Yes, we are building the struct arrays now.', 0
-r1_m3_len                 = $ - r1_m3_body
-
-r2_m1_body                db 'Matrix dev chat initialized.', 0
-r2_m1_len                 = $ - r2_m1_body
+szZ r1_m1_body,           'Welcome to #kolibrios!'
+szZ r1_m2_body,           'Does the new UI support multiple messages?'
+szZ r1_m3_body,           'Yes, we are building the struct arrays now.'
+szZ r2_m1_body,           'Matrix dev chat initialized.'
 
 ; room names
-str_room1                 db '#kolibrios', 0
-str_room1_len             = $ - str_room1
-str_room2                 db '#matrix-dev', 0
-str_room2_len             = $ - str_room2
-str_room3                 db '#gsoc2026', 0
-str_room3_len             = $ - str_room3
+szZ str_room1,            '#kolibrios'
+szZ str_room2,            '#matrix-dev'
+szZ str_room3,            '#gsoc2026'
 
 ; room default messages
-msg_room1                  db "Welcome to kolibrios.", 0
-len_room1                  = $ - msg_room1
-msg_room2                  db "Matrix dev chat.", 0
-len_room2                  = $ - msg_room2
-msg_room3                  db "GSoC 2026.", 0
-len_room3                  = $ - msg_room3
+szZ msg_room1,            "Welcome to kolibrios."
+szZ msg_room2,            "Matrix dev chat."
+szZ msg_room3,            "GSoC 2026."
 
 room_count                 dd 3
 
 align 4
 room1_msgs:
-;      sender_ptr  |  sender_len  |  body_ptr   |   body_len
-    dd str_system,   len_system,    r1_m1_body,    r1_m1_len
-    dd str_bob,      len_bob,       r1_m2_body,    r1_m2_len
-    dd str_alice,    len_alice,     r1_m3_body,    r1_m3_len
+;      sender_ptr  |  sender_len          |  body_ptr   |   body_len
+    dd str_system,   str_system.size + 1,    r1_m1_body,    r1_m1_body.size + 1
+    dd str_bob,      str_bob.size    + 1,    r1_m2_body,    r1_m2_body.size + 1
+    dd str_alice,    str_alice.size  + 1,    r1_m3_body,    r1_m3_body.size + 1
 
 room2_msgs:
-;      sender_ptr  |  sender_len  |  body_ptr   |   body_len
-    dd str_system,   len_system,    r2_m1_body,    r2_m1_len
+;      sender_ptr  |  sender_len          |  body_ptr   |   body_len
+    dd str_system,   str_system.size + 1,    r2_m1_body,    r2_m1_body.size + 1
 
 align 4
 room_array:
-;       ID  |  Name Ptr |   Name Len     |  Msg Array   |   Msg Count
-    dd 100,   str_room1,  str_room1_len,    room1_msgs,     3
-    dd 101,   str_room2,  str_room2_len,    room2_msgs,     1
-    dd 102,   str_room3,  str_room3_len,    0,              0
+;       ID  |  Name Ptr |       Name Len      |  Msg Array   |   Msg Count
+    dd 100,   str_room1,  str_room1.size + 1,    room1_msgs,     3
+    dd 101,   str_room2,  str_room2.size + 1,    room2_msgs,     1
+    dd 102,   str_room3,  str_room3.size + 1,    0,              0
 
-I_END:
-IM_END:
+
+
+;------------------------------
+; Uninitialized Data Section
+;------------------------------
+
+UDATA
+
+input_text                rb 401
+chat_buffer               rb 400
+
+KOS_APP_END
