@@ -24,6 +24,7 @@ draw_window:
         mov      eax, [thread_info.box.height]
         mov      [ysize], eax
 
+
 ; ----------------------------
 ; SCROLLBAR
 ;-----------------------------
@@ -38,17 +39,59 @@ draw_window:
         mov      [chat_scrollbar.y_size], ax
 
 ; calculate visible messages
-        xor     edx, edx
-        mov     ecx, MESSAGE_BLOCK_H + 2
-        div     ecx
-        mov     [chat_visible_lines], eax
-        mov     [chat_scrollbar.cur_area], eax
+        xor      edx, edx
+        mov      ecx, MESSAGE_BLOCK_H + 2
+        div      ecx
+        mov      [chat_visible_lines], eax
+        mov      [chat_scrollbar.cur_area], eax
+
+; get the current room's message count
+        mov      ebx, room_array
+        mov      ecx, [room_count]
+
+.find_active_room_scroll:
+        mov      eax, [ebx + Room.id]
+        cmp      eax, [active_room]                     ; active room?
+        je       .found_active_room_scroll
+        add      ebx, sizeof.Room
+        dec      ecx
+        jnz      .find_active_room_scroll
+        xor      eax, eax
+        jmp      .set_scroll_max
+
+.found_active_room_scroll:
+        mov      eax, [ebx + Room.msg_count]
+
+.set_scroll_max:
+        mov      [chat_total_lines], eax
+        mov      [chat_scrollbar.max_area], eax
+
+        cmp      eax, [chat_visible_lines]               ; scrollbar needed?
+        jbe      .sidebar
+
+; Keep it within bounds
+        mov      ecx, [chat_scroll_offset]
+        add      ecx, [chat_visible_lines]
+        cmp      ecx, eax
+        jbe      @f
+        mov      ecx, eax
+        sub      ecx, [chat_visible_lines]
+        mov      [chat_scroll_offset], ecx
+
+  @@:
+        mov      ecx, [chat_scroll_offset]
+        mov      [chat_scrollbar.position], ecx
+
+; draw scrollbar
+        push     dword chat_scrollbar
+        call     [scrollbar_draw]
 
 
 ; ----------------------------
 ; SIDEBAR
 ;-----------------------------
 
+.sidebar:
 ; draw sidebar background
         mcall    SF_DRAW_RECT, <0, 150>, <0, WIN_H>, 0x00E0E0E0  ; Light grey
 
