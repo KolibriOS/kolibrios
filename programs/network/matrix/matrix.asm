@@ -14,14 +14,38 @@
 version equ '0.1b'
 
 ; CONSTANTS
-WIN_W           equ 640
-WIN_H           equ 480
-BTN_SEND_ID     equ 10
+WIN_W                   equ 640
+WIN_H                   equ 480
+BTN_SEND_ID             equ 10
+
+SCROLLBAR_WIDTH         equ 14
+TOP_Y                   equ 30
+INPUTBOX_HEIGHT         equ 30
+
+
 
 include "../../macros.inc"      
 include "../../KOSfuncs.inc"
 include "../../proc32.inc"
 include "../../develop/libraries/box_lib/box_lib.mac"
+include "../../struct.inc"
+
+
+struct Message
+        sender_ptr    dd ?
+        sender_len    dd ?
+        body_ptr      dd ?
+        body_len      dd ?
+ends
+
+struct Room
+        id            dd ?
+        name_ptr      dd ?
+        name_len      dd ?
+        msg_array     dd ?
+        msg_count     dd ?
+ends
+
 
 KOS_APP_START
 
@@ -106,9 +130,11 @@ exit:
 align 4
 @IMPORT:
 library boxlib, 'box_lib.obj'
-import  boxlib, edit_box_draw,  'edit_box_draw',        \
-                edit_box_key,   'edit_box_key',         \
-                edit_box_mouse, 'edit_box_mouse'
+import  boxlib, edit_box_draw,          'edit_box_draw',        \
+                edit_box_key,           'edit_box_key',         \
+                edit_box_mouse,         'edit_box_mouse',       \
+                scrollbar_draw,         'scrollbar_v_draw',     \
+                scrollbar_mouse,        'scrollbar_v_mouse'
 
 
 ;------------------------------
@@ -117,42 +143,26 @@ import  boxlib, edit_box_draw,  'edit_box_draw',        \
 
 DATA
 
-szZ str_title,            'Matrix Client'
-szZ str_msg,              'Matrix client for kolibrios before gta 6'
-szZ str_send,             'Send'
-
+; --- UI components & states ---
 align 4
 edit1                     edit_box 360, 160, 412, 0xffffff, 0x888888, 0, 0, 0x000000, 400, input_text, mouse_dd, 0, 0, 0
+chat_scrollbar            scrollbar SCROLLBAR_WIDTH, 0, 0, TOP_Y, SCROLLBAR_WIDTH, 0, 0, 0, 0xDDDDDD, 0x888888, 0x555555, 1
+
 mouse_dd                  dd 0
+chat_total_lines          dd 0
+chat_visible_lines        dd 0
+chat_scroll_offset        dd 0
 chat_len                  dd 0
-active_room               dd 100
 
-struct Message
-        sender_ptr    dd ?
-        sender_len    dd ?
-        body_ptr      dd ?
-        body_len      dd ?
-ends
-
-struct Room
-        id            dd ?
-        name_ptr      dd ?
-        name_len      dd ?
-        msg_array     dd ?
-        msg_count     dd ?
-ends
+; --- Strings ---
+szZ str_title,            'Matrix Client'
+szZ str_send,             'Send'
 
 ; users
 szZ str_bob,              '@bob:matrix.org'
 szZ str_alice,            '@alice:matrix.org'
 szZ str_system,           'System'
 szZ str_you,              'You'
-
-; messages
-szZ r1_m1_body,           'Welcome to #kolibrios!'
-szZ r1_m2_body,           'Does the new UI support multiple messages?'
-szZ r1_m3_body,           'Yes, we are building the struct arrays now.'
-szZ r2_m1_body,           'Matrix dev chat initialized.'
 
 ; room names
 szZ str_room1,            '#kolibrios'
@@ -164,7 +174,16 @@ szZ msg_room1,            "Welcome to kolibrios."
 szZ msg_room2,            "Matrix dev chat."
 szZ msg_room3,            "GSoC 2026."
 
-room_count                 dd 3
+; messages
+szZ r1_m1_body,           'Welcome to #kolibrios!'
+szZ r1_m2_body,           'Does the new UI support multiple messages?'
+szZ r1_m3_body,           'Yes, we are building the struct arrays now.'
+szZ r2_m1_body,           'Matrix dev chat initialized.'
+
+
+; --- App states ---
+active_room               dd 100
+room_count                dd 3
 
 align 4
 room1_msgs:
@@ -192,7 +211,13 @@ room_array:
 
 UDATA
 
+; buffers
 input_text                rb 401
 chat_buffer               rb 400
+
+; system info
+xsize                     dd ?
+ysize                     dd ?
+thread_info               process_information
 
 KOS_APP_END
