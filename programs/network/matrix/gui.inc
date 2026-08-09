@@ -152,7 +152,7 @@ draw_window:
 
 .find_active_room:
         mov      eax, [ebx + Room.id]
-        cmp      eax, [active_room]          ; active room?
+        cmp      eax, [active_room]             ; active room?
         je       .draw_messages
         add      ebx, sizeof.Room
         dec      ecx
@@ -161,11 +161,24 @@ draw_window:
 
 .draw_messages:
         mov      ecx, [ebx + Room.msg_count]
-        test     ecx, ecx                    ; no messages?
+        test     ecx, ecx                       ; no messages?
         jz       .chat_done
 
+        mov      eax, [chat_scroll_offset]
+        sub      ecx, eax                       ; remaining messages to draw
+        jle      .chat_done
+
+; advance the pointer to the first message to draw
         mov      ebx, [ebx + Room.msg_array]
-        mov      edi, 30                     ; starting Y coordinate for the chat timeline
+        imul     eax, sizeof.Message
+        add      ebx, eax
+
+        cmp      ecx, [chat_visible_lines]      ; more messages than visible lines?
+        jbe      @f
+        mov      ecx, [chat_visible_lines]
+
+  @@:
+        mov      edi, 30                        ; starting Y coordinate for the chat timeline
 
 .msg_loop:
         pusha
