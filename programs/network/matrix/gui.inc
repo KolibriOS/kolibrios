@@ -17,6 +17,33 @@ draw_window:
 ; draw window
         mcall    SF_CREATE_WINDOW, <100, WIN_W>, <100, WIN_H>, 0x34FFFFFF, 0, str_title
 
+; get current window dimensions
+        mcall    SF_THREAD_INFO, thread_info, -1
+        mov      eax, [thread_info.box.width]
+        mov      [xsize], eax
+        mov      eax, [thread_info.box.height]
+        mov      [ysize], eax
+
+; ----------------------------
+; SCROLLBAR
+;-----------------------------
+
+; calculate scrollbar position and size
+        mov      eax, [xsize]
+        sub      eax, SCROLLBAR_WIDTH + 8
+        mov      [chat_scrollbar.x_pos], ax
+
+        mov      eax, [ysize]
+        sub      eax, TOP_Y + INPUTBOX_HEIGHT + MESSAGE_BLOCK_H
+        mov      [chat_scrollbar.y_size], ax
+
+; calculate visible messages
+        xor     edx, edx
+        mov     ecx, MESSAGE_BLOCK_H + 2
+        div     ecx
+        mov     [chat_visible_lines], eax
+        mov     [chat_scrollbar.cur_area], eax
+
 
 ; ----------------------------
 ; SIDEBAR
@@ -67,7 +94,7 @@ draw_window:
         popa                            
 
         add      ebx, sizeof.Room            ; next room
-        add      edi, 25                     ; update the Y coordinate for the next button
+        add      edi, ROOM_BUTTON_H          ; update the Y coordinate for the next button
         dec      ecx                         
         jnz      .draw_rooms
 
@@ -129,7 +156,7 @@ draw_window:
         popa
 
         add      ebx, sizeof.Message         ; next message
-        add      edi, 32                     ; update the Y coordinate for the next message
+        add      edi, MESSAGE_BLOCK_H        ; update the Y coordinate for the next message
         dec      ecx
         jnz      .msg_loop
 

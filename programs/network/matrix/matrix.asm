@@ -18,6 +18,9 @@ WIN_W                   equ 640
 WIN_H                   equ 480
 BTN_SEND_ID             equ 10
 
+ROOM_BUTTON_H           equ 25
+MESSAGE_BLOCK_H         equ 32
+
 SCROLLBAR_WIDTH         equ 14
 TOP_Y                   equ 30
 INPUTBOX_HEIGHT         equ 30
