@@ -96,8 +96,28 @@ key_pressed:
         jmp      mainloop
 
 mouse:
+; handle edit box mouse events
         push     dword edit1
         call     [edit_box_mouse]
+
+; handle scrollbar mouse events        
+        mov      eax, [chat_scrollbar.max_area]
+        cmp      eax, [chat_scrollbar.cur_area]         ; no scrolling needed?
+        jbe      @f
+
+        mov      esi, [chat_scrollbar.position]         ; save current position
+
+        push     dword chat_scrollbar
+        call     [scrollbar_mouse]
+
+        cmp      esi, [chat_scrollbar.position]         ; position changed?
+        je       @f
+
+        mov      eax, [chat_scrollbar.position]
+        mov      [chat_scroll_offset], eax              ; update scroll offset
+        call     draw_window                            ; TODO: optimize to redraw only chat area
+
+  @@:
         jmp      mainloop
 
 button:
