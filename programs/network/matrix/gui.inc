@@ -24,6 +24,10 @@ draw_window:
         mov      eax, [thread_info.box.height]
         mov      [ysize], eax
 
+        mov     eax, [active_room]
+        call    find_room_by_id
+        mov     [active_room_ptr], ebx
+
 
 ; ----------------------------
 ; SCROLLBAR
@@ -46,21 +50,15 @@ draw_window:
         mov      [chat_scrollbar.cur_area], eax
 
 ; get the current room's message count
-        mov      ebx, room_array
-        mov      ecx, [room_count]
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       .no_active_room_scroll
 
-.find_active_room_scroll:
-        mov      eax, [ebx + Room.id]
-        cmp      eax, [active_room]                     ; active room?
-        je       .found_active_room_scroll
-        add      ebx, sizeof.Room
-        dec      ecx
-        jnz      .find_active_room_scroll
-        xor      eax, eax
+        mov      eax, [ebx + Room.msg_count]
         jmp      .set_scroll_max
 
-.found_active_room_scroll:
-        mov      eax, [ebx + Room.msg_count]
+.no_active_room_scroll:
+        xor      eax, eax
 
 .set_scroll_max:
         mov      [chat_total_lines], eax
@@ -103,8 +101,7 @@ draw_window:
         pusha                           
 
         mov      esi, 0x00D0D0D0             ; default button color (light grey)
-        mov      eax, [ebx + Room.id]
-        cmp      [active_room], eax          ; active room?    
+        cmp      ebx, [active_room_ptr]      ; active room?    
         jne      .color_set
         mov      esi, 0x00FFFFFF             ; white for active room
 
@@ -147,19 +144,10 @@ draw_window:
 ;-----------------------------
 
 ; display chat text
-        mov      ebx, room_array
-        mov      ecx, [room_count]
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       .chat_done
 
-.find_active_room:
-        mov      eax, [ebx + Room.id]
-        cmp      eax, [active_room]             ; active room?
-        je       .draw_messages
-        add      ebx, sizeof.Room
-        dec      ecx
-        jnz      .find_active_room
-        jmp      .chat_done
-
-.draw_messages:
         mov      ecx, [ebx + Room.msg_count]
         test     ecx, ecx                       ; no messages?
         jz       .chat_done
@@ -234,19 +222,10 @@ send_clicked:
         test     ecx, ecx                       ; input empty?
         jz       .clear_and_draw
 
-        mov      ebx, room_array
-        mov      edx, [room_count]
-        mov      eax, [active_room]
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz      .clear_and_draw
 
-.find_room:
-        cmp      eax, [ebx + Room.id]           ; active room?
-        je       .found_room
-        add      ebx, sizeof.Room
-        dec      edx
-        jnz      .find_room
-        jmp      .clear_and_draw
-
-.found_room:
         push     ebx
         mov      ecx, [edit1.size]
         mcall    SF_SYS_MISC, SSF_MEM_ALLOC, ecx        ; allocate heap memory for the typed text
@@ -315,3 +294,19 @@ send_clicked:
         call     draw_window
         
         jmp      mainloop
+
+
+find_room_by_id:
+        mov      ebx, room_array
+        mov      ecx, [room_count]
+
+.find_room_loop:
+        cmp      eax, [ebx + Room.id]           ; match?
+        je       .found
+        add      ebx, sizeof.Room
+        dec      ecx
+        jnz      .find_room_loop
+        xor      ebx, ebx
+
+.found:
+        ret

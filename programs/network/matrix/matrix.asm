@@ -22,7 +22,7 @@ ROOM_BUTTON_H           equ 25
 MESSAGE_BLOCK_H         equ 32
 
 SCROLLBAR_WIDTH         equ 14
-TOP_Y                   equ 30
+TOP_Y                   equ 0
 INPUTBOX_HEIGHT         equ 30
 
 
@@ -35,18 +35,19 @@ include "../../struct.inc"
 
 
 struct Message
-        sender_ptr    dd ?
-        sender_len    dd ?
-        body_ptr      dd ?
-        body_len      dd ?
+        sender_ptr      dd ?
+        sender_len      dd ?
+        body_ptr        dd ?
+        body_len        dd ?
 ends
 
 struct Room
-        id            dd ?
-        name_ptr      dd ?
-        name_len      dd ?
-        msg_array     dd ?
-        msg_count     dd ?
+        id              dd ?
+        name_ptr        dd ?
+        name_len        dd ?
+        msg_array       dd ?
+        msg_count       dd ?
+        scroll_offset   dd ?
 ends
 
 
@@ -115,6 +116,13 @@ mouse:
 
         mov      eax, [chat_scrollbar.position]
         mov      [chat_scroll_offset], eax              ; update scroll offset
+
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       .mouse_draw
+        mov      [ebx + Room.scroll_offset], eax
+
+.mouse_draw:
         call     draw_window                            ; TODO: optimize to redraw only chat area
 
   @@:
@@ -139,6 +147,19 @@ button:
 room_clicked:
         movzx    eax, ah                        ; get the clicked room ID
         mov      [active_room], eax             ; update the active room
+
+        call     find_room_by_id
+        mov      [active_room_ptr], ebx
+        test     ebx, ebx
+        jz       .not_found
+
+        mov      eax, [ebx + Room.scroll_offset]
+        mov      [chat_scroll_offset], eax
+
+        jmp      redraw
+
+.not_found:
+        mov      dword [chat_scroll_offset], 0
 
         jmp      redraw
 
@@ -199,13 +220,14 @@ szZ msg_room3,            "GSoC 2026."
 
 ; messages
 szZ r1_m1_body,           'Welcome to #kolibrios!'
-szZ r1_m2_body,           'Does the new UI support multiple messages?'
-szZ r1_m3_body,           'Yes, we are building the struct arrays now.'
-szZ r2_m1_body,           'Matrix dev chat initialized.'
+szZ r1_m2_body,           'Hey.'
+szZ r1_m3_body,           'Hey.'
+szZ r2_m1_body,           '...'
 
 
 ; --- App states ---
 active_room               dd 100
+active_room_ptr           dd 0
 room_count                dd 3
 
 align 4
@@ -221,10 +243,10 @@ room2_msgs:
 
 align 4
 room_array:
-;       ID  |  Name Ptr |       Name Len      |  Msg Array   |   Msg Count
-    dd 100,   str_room1,  str_room1.size + 1,    room1_msgs,     3
-    dd 101,   str_room2,  str_room2.size + 1,    room2_msgs,     1
-    dd 102,   str_room3,  str_room3.size + 1,    0,              0
+;       ID  |  Name Ptr |       Name Len      |  Msg Array   |   Msg Count |  Scroll Offset
+    dd 100,   str_room1,  str_room1.size + 1,    room1_msgs,     3,            0
+    dd 101,   str_room2,  str_room2.size + 1,    room2_msgs,     1,            0
+    dd 102,   str_room3,  str_room3.size + 1,    0,              0,            0
 
 
 
