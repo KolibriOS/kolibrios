@@ -299,6 +299,13 @@ send_clicked:
         mov      [ebx + Room.msg_array], eax
         mov      [ebx + Room.msg_count], ecx
 
+; display the latest messages
+        mov      eax, [chat_visible_lines]
+        cmp      ecx, eax                       ; more messages than visible lines?
+        jbe      .clear_and_draw
+        sub      ecx, eax                       ; max scroll offset
+        mov      [chat_scroll_offset], ecx
+
 .clear_and_draw:
         mov      [edit1.size], 0
         mov      [edit1.pos], 0
