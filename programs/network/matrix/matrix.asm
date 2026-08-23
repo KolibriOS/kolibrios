@@ -29,6 +29,8 @@ SCROLLBAR_WIDTH         equ 14
 TOP_Y                   equ 0
 INPUTBOX_HEIGHT         equ 30
 
+JSON_BUF_MAX_SIZE       equ 8192
+
 
 
 include "../../macros.inc"      
@@ -60,6 +62,8 @@ KOS_APP_START
 include "../../dll.inc"
 include "../../debug-fdo.inc"
 include "gui.inc"
+include "json.inc"
+include "data_source.inc"
 
 CODE
 
@@ -238,54 +242,24 @@ chat_len                  dd 0
 ; --- Strings ---
 szZ str_title,            'Matrix Client'
 szZ str_send,             'Send'
-
-; users
-szZ str_bob,              '@bob:matrix.org'
-szZ str_alice,            '@alice:matrix.org'
-szZ str_system,           'System'
 szZ str_you,              'You'
-
-; room names
-szZ str_room1,            '#kolibrios'
-szZ str_room2,            '#matrix-dev'
-szZ str_room3,            '#gsoc2026'
-
-; room default messages
-szZ msg_room1,            "Welcome to kolibrios."
-szZ msg_room2,            "Matrix dev chat."
-szZ msg_room3,            "GSoC 2026."
-
-; messages
-szZ r1_m1_body,           'Welcome to #kolibrios!'
-szZ r1_m2_body,           'Hey.'
-szZ r1_m3_body,           'Hey.'
-szZ r2_m1_body,           '...'
-
 
 ; --- App states ---
 active_room               dd 100
 active_room_ptr           dd 0
 room_count                dd 3
 
-align 4
-room1_msgs:
-;      sender_ptr  |  sender_len          |  body_ptr   |   body_len
-    dd str_system,   str_system.size + 1,    r1_m1_body,    r1_m1_body.size + 1
-    dd str_bob,      str_bob.size    + 1,    r1_m2_body,    r1_m2_body.size + 1
-    dd str_alice,    str_alice.size  + 1,    r1_m3_body,    r1_m3_body.size + 1
-
-room2_msgs:
-;      sender_ptr  |  sender_len          |  body_ptr   |   body_len
-    dd str_system,   str_system.size + 1,    r2_m1_body,    r2_m1_body.size + 1
+; --- Mock data source ---
+szZ mock_path,      '/HD0/1/NETWORK/mock.json'
 
 align 4
-room_array:
-;       ID  |  Name Ptr |       Name Len      |  Msg Array   |   Msg Count |  Scroll Offset
-    dd 100,   str_room1,  str_room1.size + 1,    room1_msgs,     3,            0
-    dd 101,   str_room2,  str_room2.size + 1,    room2_msgs,     1,            0
-    dd 102,   str_room3,  str_room3.size + 1,    0,              0,            0
-
-
+file_info:
+    dd 0                        ; read file
+    dd 0, 0                     ; offset low, high
+    dd JSON_BUF_MAX_SIZE        ; bytes to read
+    dd json_buf                 ; buffer pointer
+    db 0                        ; flags
+    dd mock_path                ; file path pointer
 
 ;------------------------------
 ; Uninitialized Data Section
@@ -296,10 +270,13 @@ UDATA
 ; buffers
 input_text                rb 401
 chat_buffer               rb 400
+json_buf                  rb JSON_BUF_MAX_SIZE
 
 ; system info
 xsize                     dd ?
 ysize                     dd ?
 thread_info               process_information
+
+room_array                rb sizeof.Room * 10
 
 KOS_APP_END

@@ -1,0 +1,26 @@
+[
+  {
+    "id": 200,
+    "name": "#kolibrios",
+    "messages": [
+      {
+        "sender": "System",
+        "body": "Welcome to #kolibrios!"
+      },
+      {
+        "sender": "@bob:matrix.org",
+        "body": "Hey."
+      }
+    ]
+  },
+  {
+    "id": 201,
+    "name": "#matrix-dev",
+    "messages": [
+      {
+        "sender": "System",
+        "body": "Matrix dev chat."
+      }
+    ]
+  }
+]
