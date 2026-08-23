@@ -11,7 +11,11 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 
-version equ '0.1b'
+__DEBUG__               equ 1
+__DEBUG_LEVEL__         equ 1
+
+
+version                 equ '0.1b'
 
 ; CONSTANTS
 WIN_W                   equ 640
@@ -54,15 +58,21 @@ ends
 KOS_APP_START
 
 include "../../dll.inc"
+include "../../debug-fdo.inc"
 include "gui.inc"
 
 CODE
 
+        DEBUGF   1, "--- Matrix Client v%s ---\n", version
+
         mcall    SF_SYS_MISC, SSF_HEAP_INIT
 
-        stdcall  dll.Load, @IMPORT              ; load box_lib
+        DEBUGF   1, " . Loading dependencies..."
+        stdcall  dll.Load, @IMPORT
         test     eax, eax
         jnz      exit
+
+        DEBUGF   1, "ok\n"
 
         mcall    SF_SET_EVENTS_MASK, EVM_REDRAW or EVM_KEY or EVM_BUTTON or EVM_MOUSE
 
@@ -186,6 +196,8 @@ import  boxlib, edit_box_draw,          'edit_box_draw',        \
 ;------------------------------
 
 DATA
+
+include_debug_strings
 
 ; --- UI components & states ---
 align 4
