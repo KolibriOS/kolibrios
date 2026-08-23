@@ -72,6 +72,24 @@ CODE
         test     eax, eax
         jnz      exit
 
+        stdcall  dll.Load, json_imports                 ; soft-load for now
+        test     eax, eax
+        jz       @f
+        DEBUGF   1, " !Error: failed to load json.obj\n"
+        jmp      exit
+
+        DEBUGF   1, "ok\n"
+
+        DEBUGF   1, " . Initializing JSON library..."
+
+        cinvoke  json_init
+        test     eax, eax
+        jz       .init_ok
+        DEBUGF   1, " !Error: failed to initialize JSON library > (%d)\n", eax
+        jmp      exit
+
+.init_ok:
+
         DEBUGF   1, "ok\n"
 
         mcall    SF_SET_EVENTS_MASK, EVM_REDRAW or EVM_KEY or EVM_BUTTON or EVM_MOUSE
@@ -189,6 +207,13 @@ import  boxlib, edit_box_draw,          'edit_box_draw',        \
                 edit_box_mouse,         'edit_box_mouse',       \
                 scrollbar_draw,         'scrollbar_v_draw',     \
                 scrollbar_mouse,        'scrollbar_v_mouse'
+
+align 4
+json_imports:
+library jsonlib, '/HD0/1/NETWORK/json.obj'
+import  jsonlib, json_init,          'json_init',               \
+                 json_parse,         'json_parse',              \
+                 json_value_free,    'json_value_free'
 
 
 ;------------------------------
