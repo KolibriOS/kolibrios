@@ -3,8 +3,6 @@
 ;; Copyright (C) KolibriOS team 2026. All rights reserved.     ;;
 ;; Distributed under terms of the GNU General Public License   ;;
 ;;                                                             ;;
-;;              Matrix Client for KolibriOS                    ;;
-;;                                                             ;;
 ;;              GNU GENERAL PUBLIC LICENSE                     ;;
 ;;                 Version 2, June 1991                        ;;
 ;;                                                             ;;

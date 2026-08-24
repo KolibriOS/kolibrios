@@ -63,6 +63,7 @@ include "../../dll.inc"
 include "../../debug-fdo.inc"
 include "gui.inc"
 include "json.inc"
+include "mapper.inc"
 include "data_source.inc"
 
 CODE
@@ -121,6 +122,20 @@ CODE
         jmp      exit
 
 .parse_ok:
+
+        DEBUGF   1,  "ok\n"
+
+        DEBUGF   1,  " . Initializing app data..."
+        mov      [current_json_root], eax          ; don't forget to free this on exit!
+        call     map_data_from_json
+        test     eax, eax
+        jz       .map_ok
+        DEBUGF   1,  " !Error: failed to initialize app data\n"
+        jmp      exit
+
+.map_ok:
+
+        DEBUGF   1,  "ok\n"
 
         mcall    SF_SET_EVENTS_MASK, EVM_REDRAW or EVM_KEY or EVM_BUTTON or EVM_MOUSE
 
@@ -274,6 +289,16 @@ szZ str_you,              'You'
 active_room               dd 100
 active_room_ptr           dd 0
 room_count                dd 3
+
+; --- JSON keys ---
+align 4
+szZ key_id,               'id'
+szZ key_name,             'name'
+szZ key_msgs,             'messages'
+szZ key_sender,           'sender'
+szZ key_body,             'body'
+
+current_json_root         dd 0
 
 ; --- Mock data source ---
 szZ mock_path,      '/HD0/1/NETWORK/mock.json'
