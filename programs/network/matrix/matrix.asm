@@ -96,6 +96,32 @@ CODE
 
         DEBUGF   1, "ok\n"
 
+        DEBUGF   1,  " . Fetching JSON data..."
+        call     fetch_json
+        test     eax, eax
+        jz       .fetch_ok
+        DEBUGF   1,  " !Error: failed to fetch JSON data\n"
+        jmp      exit
+
+.fetch_ok:
+
+        DEBUGF   1,  "ok\n"
+
+        DEBUGF   1,  " . Parsing JSON data..."
+        cmp      ebx, JSON_BUF_MAX_SIZE
+        jb       @f
+        mov      ebx, JSON_BUF_MAX_SIZE - 1
+  @@:
+        mov      byte[json_buf + ebx], 0                  ; null-terminate the buffer
+
+        cinvoke  json_parse, json_buf, ebx
+        test     eax, eax
+        jnz      .parse_ok
+        DEBUGF   1,  " !Error: failed to parse JSON data\n"
+        jmp      exit
+
+.parse_ok:
+
         mcall    SF_SET_EVENTS_MASK, EVM_REDRAW or EVM_KEY or EVM_BUTTON or EVM_MOUSE
 
         mov      ah, 100
