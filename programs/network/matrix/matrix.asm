@@ -237,6 +237,12 @@ room_clicked:
         jmp      redraw
 
 exit:
+
+        cmp      dword [current_json_root], 0
+        je       @f
+        cinvoke  json_value_free, [current_json_root]           ; free json tree
+
+  @@:
         mcall    -1
 
 
