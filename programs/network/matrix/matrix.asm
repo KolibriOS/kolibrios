@@ -39,28 +39,11 @@ include "../../proc32.inc"
 include "../../develop/libraries/box_lib/box_lib.mac"
 include "../../struct.inc"
 
-
-struct Message
-        sender_ptr      dd ?
-        sender_len      dd ?
-        body_ptr        dd ?
-        body_len        dd ?
-ends
-
-struct Room
-        id              dd ?
-        name_ptr        dd ?
-        name_len        dd ?
-        msg_array       dd ?
-        msg_count       dd ?
-        scroll_offset   dd ?
-ends
-
-
 KOS_APP_START
 
 include "../../dll.inc"
 include "../../debug-fdo.inc"
+include "model.inc"
 include "gui.inc"
 include "json.inc"
 include "mapper.inc"
