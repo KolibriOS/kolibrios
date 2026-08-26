@@ -48,7 +48,7 @@ get_json_key_value:
 
 .match:
         pop      eax
-        mov      edx, [esi + json_object_entry.value]          ; what if value is 0?
+        mov      edx, [esi + json_object_entry.value]
         pop      ebx eax edi esi ecx
         ret
 
@@ -79,8 +79,7 @@ map_data_from_json:
         mov      edi, room_array
 
 .room_loop:
-        push     ecx
-        push     esi
+        push     ecx esi
 
         mov      ebx, [esi]                             ; ebx = json_value* (room object)
 

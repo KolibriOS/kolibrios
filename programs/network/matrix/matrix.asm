@@ -58,18 +58,21 @@ CODE
         DEBUGF   1, " . Loading dependencies..."
         stdcall  dll.Load, @IMPORT
         test     eax, eax
-        jnz      exit
+        jz       @f
+        DEBUGF   1, "!Error: failed to load box_lib.obj\n"
+        jmp      exit
 
+  @@:
         stdcall  dll.Load, json_imports                 ; soft-load for now
         test     eax, eax
         jz       @f
         DEBUGF   1, " !Error: failed to load json.obj\n"
         jmp      exit
 
+  @@:
         DEBUGF   1, "ok\n"
 
         DEBUGF   1, " . Initializing JSON library..."
-
         cinvoke  json_init
         test     eax, eax
         jz       .init_ok
@@ -122,8 +125,11 @@ CODE
 
         mcall    SF_SET_EVENTS_MASK, EVM_REDRAW or EVM_KEY or EVM_BUTTON or EVM_MOUSE
 
-        mov      ah, 100
-        jmp      room_clicked    
+        cmp      dword [room_count], 0
+        jz       redraw
+
+        mov      ah, byte [room_array + Room.id]        ; select first room by default
+        jmp      room_clicked
 
 redraw:
         call     draw_window
@@ -191,14 +197,8 @@ button:
         
         cmp      ah, BTN_SEND_ID
         je       send_clicked
-        cmp      ah, 100
-        je       room_clicked
-        cmp      ah, 101
-        je       room_clicked
-        cmp      ah, 102
-        je       room_clicked
-    
-        jmp      mainloop
+
+        jmp      room_clicked                   ; for now all other buttons are room buttons
 
 room_clicked:
         movzx    eax, ah                        ; get the clicked room ID
