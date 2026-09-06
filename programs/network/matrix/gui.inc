@@ -208,7 +208,7 @@ draw_window:
         mcall    SF_DRAW_TEXT, <545, 416>, 0x000000, str_send, str_send.size + 1
 
 ; draw edit box
-        push     dword edit1
+        push     dword send_input_box
         call     [edit_box_draw]
 
         mcall    SF_REDRAW, SSF_END_DRAW
@@ -216,7 +216,7 @@ draw_window:
 
 
 send_clicked:
-        mov      ecx, [edit1.size]
+        mov      ecx, [send_input_box.size]
         test     ecx, ecx                       ; input empty?
         jz       .clear_and_draw
 
@@ -225,7 +225,7 @@ send_clicked:
         jz      .clear_and_draw
 
         push     ebx
-        mov      ecx, [edit1.size]
+        mov      ecx, [send_input_box.size]
         mcall    SF_SYS_MISC, SSF_MEM_ALLOC, ecx        ; allocate heap memory for the typed text
         pop      ebx
         
@@ -235,11 +235,11 @@ send_clicked:
 ; copy the typed text
         mov      edi, eax                               ; destination: heap memory
         mov      esi, input_text                        ; source
-        mov      ecx, [edit1.size]
+        mov      ecx, [send_input_box.size]
         rep movsb
 
         push     eax                                    ; string pointer
-        push     dword [edit1.size]                     ; string size
+        push     dword [send_input_box.size]                     ; string size
 
         mov      eax, [ebx + Room.msg_count]
         inc      eax
@@ -284,9 +284,9 @@ send_clicked:
         mov      [chat_scroll_offset], ecx
 
 .clear_and_draw:
-        mov      [edit1.size], 0
-        mov      [edit1.pos], 0
-        push     dword edit1
+        mov      [send_input_box.size], 0
+        mov      [send_input_box.pos], 0
+        push     dword send_input_box
         call     [edit_box_draw]
         
         call     draw_window

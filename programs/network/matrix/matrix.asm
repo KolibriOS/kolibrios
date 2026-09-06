@@ -150,7 +150,7 @@ mainloop:
 
 key_pressed:
         mcall    SF_GET_KEY                     ; clear key buffer
-        push     dword edit1
+        push     dword send_input_box
         call     [edit_box_key]
 
         cmp      ah, 13                         ; enter key pressed
@@ -160,7 +160,7 @@ key_pressed:
 
 mouse:
 ; handle edit box mouse events
-        push     dword edit1
+        push     dword send_input_box
         call     [edit_box_mouse]
 
 ; handle scrollbar mouse events        
@@ -260,7 +260,7 @@ include_debug_strings
 
 ; --- UI components & states ---
 align 4
-edit1                     edit_box 360, 160, 412, 0xffffff, 0x888888, 0, 0, 0x000000, 400, input_text, mouse_dd, 0, 0, 0
+send_input_box            edit_box 360, 160, 412, 0xffffff, 0x888888, 0, 0, 0x10000000, 400, input_text, mouse_dd, 0, 0, 0
 chat_scrollbar            scrollbar SCROLLBAR_WIDTH, 0, 0, TOP_Y, SCROLLBAR_WIDTH, 0, 0, 0, 0xDDDDDD, 0x888888, 0x555555, 1
 
 mouse_dd                  dd 0
