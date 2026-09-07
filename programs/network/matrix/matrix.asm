@@ -57,6 +57,7 @@ include "gui.inc"
 include "json.inc"
 include "mapper.inc"
 include "data_source.inc"
+include "utils.inc"
 include "network.inc"
 
 CODE
