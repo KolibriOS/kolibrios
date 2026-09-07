@@ -79,6 +79,13 @@ CODE
         jmp      exit
 
   @@:
+        stdcall  dll.Load, http_imports
+        test     eax, eax
+        jz       .json_init
+        DEBUGF   1, " !Error: failed to load http.obj\n"
+        jmp      exit
+
+.json_init:
         DEBUGF   1, "ok\n"
 
         DEBUGF   1, " . Initializing JSON library..."
@@ -90,55 +97,15 @@ CODE
 
 .init_ok:
 
-        DEBUGF   1, "ok\n"
-
-        DEBUGF   1,  " . Fetching JSON data..."
-        call     fetch_json
-        test     eax, eax
-        jz       .fetch_ok
-        DEBUGF   1,  " !Error: failed to fetch JSON data\n"
-        jmp      exit
-
-.fetch_ok:
-
-        DEBUGF   1,  "ok\n"
-
-        DEBUGF   1,  " . Parsing JSON data..."
-        cmp      ebx, JSON_BUF_MAX_SIZE
-        jb       @f
-        mov      ebx, JSON_BUF_MAX_SIZE - 1
-  @@:
-        mov      byte[json_buf + ebx], 0                  ; null-terminate the buffer
-
-        cinvoke  json_parse, json_buf, ebx
-        test     eax, eax
-        jnz      .parse_ok
-        DEBUGF   1,  " !Error: failed to parse JSON data\n"
-        jmp      exit
-
-.parse_ok:
-
-        DEBUGF   1,  "ok\n"
-
-        DEBUGF   1,  " . Initializing app data..."
-        mov      [current_json_root], eax          ; don't forget to free this on exit!
-        call     map_data_from_json
-        test     eax, eax
-        jz       .map_ok
-        DEBUGF   1,  " !Error: failed to initialize app data\n"
-        jmp      exit
-
-.map_ok:
-
         DEBUGF   1,  "ok\n"
 
         mcall    SF_SET_EVENTS_MASK, EVM_REDRAW or EVM_KEY or EVM_BUTTON or EVM_MOUSE
 
-        cmp      dword [room_count], 0
-        jz       redraw
+        ; cmp      dword [room_count], 0
+        ; jz       redraw
 
-        mov      ah, byte [room_array + Room.id]        ; select first room by default
-        jmp      room_clicked
+        ; mov      ah, byte [room_array + Room.id]        ; select first room by default
+        ; jmp      room_clicked
 
 redraw:
         mov      eax, [current_window]
@@ -290,6 +257,15 @@ import  jsonlib, json_init,          'json_init',               \
                  json_parse,         'json_parse',              \
                  json_value_free,    'json_value_free'
 
+align 4
+http_imports:
+library httplib, '/HD0/1/NETWORK/http.obj'
+import  httplib, HTTP_get,           'get',                     \
+                  HTTP_post,         'post',                    \
+                  HTTP_send,         'send',                    \
+                  HTTP_receive,      'receive',                 \
+                  HTTP_free,         'free'
+
 
 ;------------------------------
 ; Data Section
@@ -348,6 +324,9 @@ file_info:
     dd json_buf                 ; buffer pointer
     db 0                        ; flags
     dd mock_path                ; file path pointer
+
+; --- HTTP state ---
+http_identifier           dd 0
 
 ;------------------------------
 ; Uninitialized Data Section
