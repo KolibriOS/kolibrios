@@ -10,6 +10,48 @@
 
 
 ;;============================================================================;;
+; json_mem_alloc / json_mem_free ;////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Custom memory allocation callbacks for the JSON parser.                    ;;
+;;============================================================================;;
+
+; void* json_mem_alloc(size_t size, int zero, void* user_data)
+align 4
+json_mem_alloc:
+        push     ebp
+        mov      ebp, esp
+        push     ecx edi
+        stdcall  mem.Alloc, [ebp+8]
+        test     eax, eax
+        jz       .done
+        cmp      dword [ebp+12], 0
+        je       .done
+        push     eax
+        mov      edi, eax
+        mov      ecx, [ebp+8]
+        xor      eax, eax
+        cld
+        rep      stosb
+        pop      eax
+  .done:
+        pop      edi ecx
+        pop      ebp
+        ret
+
+; void json_mem_free(void* ptr, void* user_data)
+align 4
+json_mem_free:
+        push     ebp
+        mov      ebp, esp
+        cmp      dword [ebp+8], 0
+        je       .done
+        stdcall  mem.Free, [ebp+8]
+  .done:
+        pop      ebp
+        ret
+
+
+;;============================================================================;;
 ; get_json_key_value ;////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Gets the value for a given key in a JSON object.                           ;;
