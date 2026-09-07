@@ -29,6 +29,13 @@ SCROLLBAR_WIDTH         equ 14
 TOP_Y                   equ 0
 INPUTBOX_HEIGHT         equ 30
 
+LOGIN_FIELD_WIDTH       equ 260
+LOGIN_FIELD_GAP         equ 30
+LOGIN_BUTTON_W          equ 80
+LOGIN_BUTTON_H          equ 22
+LOGIN_BUTTON_GAP        equ 20
+LOGIN_FORM_TOP_MARGIN   equ 0           ; useful for putting intro header and stuff
+
 JSON_BUF_MAX_SIZE       equ 8192
 
 
@@ -261,9 +268,13 @@ include_debug_strings
 ; --- UI components & states ---
 align 4
 send_input_box            edit_box 360, 160, 412, 0xffffff, 0x888888, 0, 0, 0x10000000, 400, input_text, mouse_dd, 0, 0, 0
+user_input_box            edit_box LOGIN_FIELD_WIDTH, 0, 0, 0xffffff, 0x888888, 0x0080ff, 0, 0x10000000, 255, user_input_text, user_mouse_dd, 0, 0, 0
+pass_input_box            edit_box LOGIN_FIELD_WIDTH, 0, 0, 0xffffff, 0x888888, 0x0080ff, 0, 0x10000000, 255, pass_input_text, pass_mouse_dd, ed_pass, 0, 0
 chat_scrollbar            scrollbar SCROLLBAR_WIDTH, 0, 0, TOP_Y, SCROLLBAR_WIDTH, 0, 0, 0, 0xDDDDDD, 0x888888, 0x555555, 1
 
 mouse_dd                  dd 0
+user_mouse_dd             dd 0
+pass_mouse_dd             dd 0
 chat_total_lines          dd 0
 chat_visible_lines        dd 0
 chat_scroll_offset        dd 0
@@ -273,6 +284,7 @@ chat_len                  dd 0
 szZ str_title,            'Matrix Client'
 szZ str_send,             'Send'
 szZ str_you,              'You'
+szZ str_login,            'Login'
 
 ; --- App states ---
 active_room               dd 100
@@ -308,6 +320,8 @@ file_info:
 UDATA
 
 ; buffers
+user_input_text           rb 256
+pass_input_text           rb 256
 input_text                rb 401
 chat_buffer               rb 400
 json_buf                  rb JSON_BUF_MAX_SIZE
