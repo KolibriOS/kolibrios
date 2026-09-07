@@ -309,6 +309,7 @@ chat_scrollbar            scrollbar SCROLLBAR_WIDTH, 0, 0, TOP_Y, SCROLLBAR_WIDT
 mouse_dd                  dd 0
 user_mouse_dd             dd 0
 pass_mouse_dd             dd 0
+login_button_top          dd 0
 chat_total_lines          dd 0
 chat_visible_lines        dd 0
 chat_scroll_offset        dd 0

@@ -10,6 +10,71 @@
 
 
 draw_login_window:
+        mcall    SF_REDRAW, SSF_BEGIN_DRAW
+
+; draw window
+        mcall    SF_CREATE_WINDOW, <100, WIN_W>, <100, WIN_H>, 0x34FFFFFF, 0, str_title
+
+; get current window dimensions
+        mcall    SF_THREAD_INFO, thread_info, -1
+        mov      eax, [thread_info.box.width]
+        mov      [xsize], eax
+        mov      eax, [thread_info.box.height]
+        mov      [ysize], eax
+
+; center the fields horizontally
+        mov      eax, [xsize]
+        sub      eax, LOGIN_FIELD_WIDTH
+        sar      eax, 1
+        mov      [user_input_box.left], eax
+        mov      [pass_input_box.left], eax
+
+; position the fields vertically
+        mov      eax, [ysize]
+        sub      eax, LOGIN_FIELD_GAP * 2
+        sar      eax, 1
+        add      eax, LOGIN_FORM_TOP_MARGIN
+        mov      [user_input_box.top], eax
+
+        add      eax, LOGIN_FIELD_GAP
+        mov      [pass_input_box.top], eax
+
+        add      eax, LOGIN_FIELD_GAP
+        mov      [login_button_top], eax
+
+; draw login form
+        push     dword user_input_box
+        call     [edit_box_draw]
+
+        push     dword pass_input_box
+        call     [edit_box_draw]
+
+; draw login button, centered under the fields
+        mov      ecx, [xsize]
+        sub      ecx, LOGIN_BUTTON_W
+        sar      ecx, 1
+        shl      ecx, 16
+        add      ecx, LOGIN_BUTTON_W             ; ecx = <X, W>
+
+        mov      edx, [login_button_top]
+        shl      edx, 16
+        add      edx, LOGIN_BUTTON_H             ; edx = <Y, H>
+
+        mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_LOGIN_ID, 0xCCCCCC
+
+; center the label text on the button 
+        mov      ecx, [xsize]
+        sub      ecx, LOGIN_BUTTON_W
+        sar      ecx, 1
+        add      ecx, 15
+        shl      ecx, 16
+        mov      eax, [login_button_top]
+        add      eax, 6
+        add      ecx, eax
+
+        mcall    SF_DRAW_TEXT, ecx, 0x000000, str_login, str_login.size + 1
+
+        mcall    SF_REDRAW, SSF_END_DRAW
         ret
 
 
