@@ -57,6 +57,7 @@ include "gui.inc"
 include "json.inc"
 include "mapper.inc"
 include "data_source.inc"
+include "network.inc"
 
 CODE
 
@@ -325,7 +326,9 @@ file_info:
     db 0                        ; flags
     dd mock_path                ; file path pointer
 
-; --- HTTP state ---
+; --- HTTP states ---
+szZ homeserver_url,      'https://matrix.org'
+
 http_identifier           dd 0
 
 ;------------------------------
@@ -340,6 +343,7 @@ pass_input_text           rb 256
 input_text                rb 401
 chat_buffer               rb 400
 json_buf                  rb JSON_BUF_MAX_SIZE
+url_buf                   rb 512
 
 ; system info
 xsize                     dd ?
