@@ -331,6 +331,11 @@ szZ homeserver_url,      'https://matrix.org'
 
 http_identifier           dd 0
 
+; --- Auth states ---
+szZ str_auth_prefix,      'Authorization: Bearer '
+
+access_token_len          dd 0
+
 ;------------------------------
 ; Uninitialized Data Section
 ;------------------------------
@@ -344,6 +349,8 @@ input_text                rb 401
 chat_buffer               rb 400
 json_buf                  rb JSON_BUF_MAX_SIZE
 url_buf                   rb 512
+auth_header_buf           rb 512
+access_token_buf          rb 512
 
 ; system info
 xsize                     dd ?

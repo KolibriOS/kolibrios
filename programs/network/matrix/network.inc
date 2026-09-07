@@ -48,3 +48,41 @@ build_api_url:
         mov      eax, url_buf
         pop      edi esi ebx
         ret
+
+
+;;============================================================================;;
+; build_auth_header ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Builds the "Authorization: Bearer <token>\r\n" header line.                ;;
+;;----------------------------------------------------------------------------;;
+;< OUT: eax = pointer to auth_header_buf (ASCIIZ), or 0 if we have no token   ;;
+;;============================================================================;;
+build_auth_header:
+        cmp      dword [access_token_len], 0
+        jne      @f
+        xor      eax, eax
+        ret
+
+  @@:
+        push     esi edi
+        mov      esi, str_auth_prefix
+        mov      edi, auth_header_buf
+
+.copy_prefix:
+        lodsb
+        stosb
+        test     al, al
+        jnz      .copy_prefix
+        dec      edi                        ; back up over the NUL just written
+
+        mov      esi, access_token_buf
+        mov      ecx, [access_token_len]
+        rep      movsb
+
+        mov      ax, 0x0a0d                 ; CRLF terminates the header line
+        stosw
+        mov      byte [edi], 0
+
+        mov      eax, auth_header_buf
+        pop      edi esi
+        ret
