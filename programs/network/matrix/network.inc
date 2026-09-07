@@ -86,3 +86,63 @@ build_auth_header:
         mov      eax, auth_header_buf
         pop      edi esi
         ret
+
+
+;;============================================================================;;
+; api_post ;//////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Handles a POST request to the configured homeserver.                       ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = pointer to ASCIIZ request path                                  ;;
+;>      esi = pointer to request body bytes (ignored if edx = 0)              ;;
+;>      edx = length of request body, in bytes                                ;;
+;>      ecx = pointer to ASCIIZ add_header string, or 0 for none              ;;
+;< OUT: eax = 0 on success, -1 on failure                                     ;;
+;<      ebx = byte length of response now in json_buf                         ;;
+;;============================================================================;;
+api_post:
+        call     build_api_url
+
+        invoke   HTTP_post, eax, 0, 0, ecx, content_type_json, edx
+        test     eax, eax
+        jnz      .connected
+        mov      eax, -1
+        ret
+
+.connected:
+        mov      [http_identifier], eax
+
+        test     edx, edx
+        jz       .sent
+
+        invoke   HTTP_send, [http_identifier], esi, edx
+        cmp      eax, -1
+        jne      .sent
+
+        invoke   HTTP_free, [http_identifier]
+        mov      eax, -1
+        ret
+
+.sent:
+.wait_for_response:
+        invoke   HTTP_receive, [http_identifier]
+        test     eax, eax
+        jnz      .wait_for_response
+
+        mov      ebp, [http_identifier]
+        mov      eax, [ebp + http_msg.status]
+
+        mov      ecx, [ebp + http_msg.content_length]
+        cmp      ecx, JSON_BUF_MAX_SIZE
+        jb       @f
+        mov      ecx, JSON_BUF_MAX_SIZE - 1
+  @@:
+        mov      esi, [ebp + http_msg.content_ptr]
+        mov      edi, json_buf
+        push     ecx
+        rep      movsb
+        pop      ecx
+
+        invoke   HTTP_free, [http_identifier]
+        xor      eax, eax
+        ret

@@ -333,6 +333,7 @@ http_identifier           dd 0
 
 ; --- Auth states ---
 szZ str_auth_prefix,      'Authorization: Bearer '
+szZ content_type_json,    'application/json'
 
 access_token_len          dd 0
 
