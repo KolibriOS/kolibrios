@@ -9,7 +9,11 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 
-draw_window:
+draw_login_window:
+        ret
+
+
+draw_main_window:
         mcall    SF_REDRAW, SSF_BEGIN_DRAW
 
 ; draw window
@@ -215,6 +219,10 @@ draw_window:
         ret
 
 
+login_clicked:
+        ret
+
+
 send_clicked:
         mov      ecx, [send_input_box.size]
         test     ecx, ecx                       ; input empty?
@@ -289,7 +297,7 @@ send_clicked:
         push     dword send_input_box
         call     [edit_box_draw]
         
-        call     draw_window
+        call     redraw
         
         jmp      mainloop
 
@@ -297,6 +305,8 @@ send_clicked:
 find_room_by_id:
         mov      ebx, room_array
         mov      ecx, [room_count]
+        test     ecx, ecx
+        jz       .not_found
 
 .find_room_loop:
         cmp      eax, [ebx + Room.id]           ; match?
@@ -304,6 +314,9 @@ find_room_by_id:
         add      ebx, sizeof.Room
         dec      ecx
         jnz      .find_room_loop
+        xor      ebx, ebx
+
+.not_found:
         xor      ebx, ebx
 
 .found:

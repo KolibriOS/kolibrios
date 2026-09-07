@@ -20,7 +20,9 @@ version                 equ '0.1b'
 ; CONSTANTS
 WIN_W                   equ 640
 WIN_H                   equ 480
+
 BTN_SEND_ID             equ 10
+BTN_LOGIN_ID            equ 11
 
 ROOM_BUTTON_H           equ 25
 MESSAGE_BLOCK_H         equ 32
@@ -139,7 +141,23 @@ CODE
         jmp      room_clicked
 
 redraw:
-        call     draw_window
+        mov      eax, [current_window]
+
+        cmp      eax, 0
+        je       .handle_login
+
+        cmp      eax, 1
+        je       .handle_main
+
+        jmp      exit
+
+.handle_login:
+        call     draw_login_window
+        jmp      mainloop
+
+.handle_main:
+        call     draw_main_window
+        jmp      mainloop
 
 mainloop:
         mcall    SF_WAIT_EVENT
@@ -166,6 +184,16 @@ key_pressed:
         jmp      mainloop
 
 mouse:
+        cmp      dword [current_window], 1
+        je       .main_mouse
+
+        push     dword user_input_box
+        call     [edit_box_mouse]
+        push     dword pass_input_box
+        call     [edit_box_mouse]
+        jmp      mainloop
+
+.main_mouse:
 ; handle edit box mouse events
         push     dword send_input_box
         call     [edit_box_mouse]
@@ -192,7 +220,7 @@ mouse:
         mov      [ebx + Room.scroll_offset], eax
 
 .mouse_draw:
-        call     draw_window                            ; TODO: optimize to redraw only chat area
+        call     redraw                            ; TODO: optimize to redraw only chat area
 
   @@:
         jmp      mainloop
@@ -205,6 +233,12 @@ button:
         cmp      ah, BTN_SEND_ID
         je       send_clicked
 
+        cmp      ah, BTN_LOGIN_ID
+        jne      @f
+        call     login_clicked
+        jmp      mainloop
+
+  @@:
         jmp      room_clicked                   ; for now all other buttons are room buttons
 
 room_clicked:
@@ -287,9 +321,10 @@ szZ str_you,              'You'
 szZ str_login,            'Login'
 
 ; --- App states ---
-active_room               dd 100
+current_window            dd 0
+active_room               dd 0
 active_room_ptr           dd 0
-room_count                dd 3
+room_count                dd 0
 
 ; --- JSON keys ---
 align 4
