@@ -257,7 +257,9 @@ json_imports:
 library jsonlib, '/HD0/1/NETWORK/json.obj'
 import  jsonlib, json_init,          'json_init',               \
                  json_parse,         'json_parse',              \
-                 json_value_free,    'json_value_free'
+                 json_parse_ex,      'json_parse_ex',           \
+                 json_value_free,    'json_value_free',         \
+                 json_value_free_ex, 'json_value_free_ex'
 
 align 4
 http_imports:
@@ -327,6 +329,15 @@ file_info:
     db 0                        ; flags
     dd mock_path                ; file path pointer
 
+align 4
+app_json_settings:
+    dd 0                        ; max_memory
+    dd 0                        ; settings/flags
+    dd json_mem_alloc           ; mem_alloc callback
+    dd json_mem_free            ; mem_free callback
+    dd 0                        ; user_data
+    dd 0                        ; value_extra
+
 ; --- HTTP states ---
 szZ homeserver_url,      'https://matrix.org'
 
@@ -335,8 +346,27 @@ http_identifier           dd 0
 ; --- Auth states ---
 szZ str_auth_prefix,      'Authorization: Bearer '
 szZ content_type_json,    'application/json'
+szZ str_login_missing,    'Please enter a username and password.'
+szZ str_login_failed,     'Login failed - check your username and password.'
+szZ str_login_net_error,  'Could not reach the homeserver. Please try again.'
+
+; --- JSON login payload ---
+; p1 + username + p2 + password + p3 should do for now
+szZ json_login_p1,        '{"type":"m.login.password","identifier":{"type":"m.id.user","user":"'
+szZ json_login_p2,        '"},"password":"'
+szZ json_login_p3,        '"}'
+
+szZ key_access_token,     'access_token'
+szZ key_error,            'error'
+
+; --- API endpoints ---
+szZ str_login_path,       '/_matrix/client/v3/login'
 
 access_token_len          dd 0
+login_error_flag          dd 0
+login_status_ptr          dd 0
+login_status_len          dd 0
+login_body_len            dd 0
 
 ;------------------------------
 ; Uninitialized Data Section
@@ -353,6 +383,9 @@ json_buf                  rb JSON_BUF_MAX_SIZE
 url_buf                   rb 512
 auth_header_buf           rb 512
 access_token_buf          rb 512
+login_body_buf            rb 2048 
+
+login_error_text          rb 256
 
 ; system info
 xsize                     dd ?

@@ -146,3 +146,155 @@ api_post:
         invoke   HTTP_free, [http_identifier]
         xor      eax, eax
         ret
+
+
+;;============================================================================;;
+; matrix_login ;//////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Initiates a login request to the configured homeserver using the provided  ;;
+;? credentials.                                                               ;;
+;;----------------------------------------------------------------------------;;
+;< OUT: eax = 0 on success, -1 on failure                                     ;;
+;;============================================================================;;
+matrix_login:
+        mov      dword [login_error_flag], 0            ; reset error flag
+
+        cmp      dword [user_input_box.size], 0
+        je       .missing_fields
+        cmp      dword [pass_input_box.size], 0
+        jne      .build_body
+
+.missing_fields:
+        mov      eax, str_login_missing
+        mov      [login_status_ptr], eax
+        mov      eax, str_login_missing.size + 1
+        mov      [login_status_len], eax
+        mov      dword [login_error_flag], 1
+        mov      eax, -1
+        ret
+
+.build_body:
+        mov      edi, login_body_buf
+
+        mov      esi, json_login_p1
+        call     copy_asciiz
+
+        mov      esi, user_input_text
+        mov      ecx, [user_input_box.size]
+        call     append_json_escaped
+
+        mov      esi, json_login_p2
+        call     copy_asciiz
+
+        mov      esi, pass_input_text
+        mov      ecx, [pass_input_box.size]
+        call     append_json_escaped
+
+        mov      esi, json_login_p3
+        call     copy_asciiz
+
+        mov      eax, edi
+        sub      eax, login_body_buf
+        mov      [login_body_len], eax
+
+        DEBUGF   1, " . Initiating login request (%d bytes)...\n", [login_body_len]
+
+        mov      eax, str_login_path
+        mov      esi, login_body_buf
+        mov      edx, [login_body_len]
+        xor      ecx, ecx
+        call     api_post
+        test     eax, eax
+        jz       .response_ok
+
+        DEBUGF   1, " . login request failed (couldn't reach homeserver)\n"
+
+        mov      eax, str_login_net_error
+        mov      [login_status_ptr], eax
+        mov      eax, str_login_net_error.size + 1
+        mov      [login_status_len], eax
+        mov      dword [login_error_flag], 1
+        mov      eax, -1
+        ret
+
+.response_ok:
+        cmp      ebx, JSON_BUF_MAX_SIZE
+        jb       @f
+        mov      ebx, JSON_BUF_MAX_SIZE - 1
+  @@:
+        mov      byte [json_buf + ebx], 0
+
+        cinvoke  json_parse_ex, app_json_settings, json_buf, ebx, 0
+        test     eax, eax
+        jnz      .parse_ok
+
+        mov      eax, str_login_net_error
+        mov      [login_status_ptr], eax
+        mov      eax, str_login_net_error.size + 1
+        mov      [login_status_len], eax
+        mov      dword [login_error_flag], 1
+        mov      eax, -1
+        ret
+
+.parse_ok:
+        push     eax                            ; free the root later
+        mov      ebx, eax
+        mov      eax, key_access_token
+        call     get_json_key_value
+        test     edx, edx
+        jz       .no_token
+
+; copy the access tokeninto the buffer
+        mov      esi, [edx + json_value.u_ptr]
+        mov      ecx, [edx + json_value.u_length]
+        cmp      ecx, 511
+        jbe      @f
+        mov      ecx, 511
+  @@:
+        mov      edi, access_token_buf
+        mov      [access_token_len], ecx
+        rep      movsb
+        mov      byte [edi], 0
+
+        DEBUGF   1, " . login ok, access_token stored (%d bytes)\n", [access_token_len]
+
+        pop      eax
+        cinvoke  json_value_free_ex, app_json_settings, eax
+        xor      eax, eax
+        ret
+
+.no_token:
+        mov      eax, key_error
+        call     get_json_key_value
+        test     edx, edx
+        jz       .generic_error
+
+        mov      esi, [edx + json_value.u_ptr]
+        mov      ecx, [edx + json_value.u_length]
+        cmp      ecx, 255
+        jbe      @f
+        mov      ecx, 255
+  @@:
+        mov      edi, login_error_text
+        push     ecx
+        rep      movsb
+        pop      ecx
+        mov      byte [edi], 0
+        inc      ecx
+        mov      [login_status_len], ecx
+        mov      dword [login_status_ptr], login_error_text
+        jmp      .fail
+
+.generic_error:
+        mov      eax, str_login_failed
+        mov      [login_status_ptr], eax
+        mov      eax, str_login_failed.size + 1
+        mov      [login_status_len], eax
+
+.fail:
+        DEBUGF   1, " . login failed: %s\n", [login_status_ptr]
+        mov      dword [login_error_flag], 1
+        pop      eax
+        cinvoke  json_value_free_ex, app_json_settings, eax
+        mov      eax, -1
+        ret
