@@ -300,6 +300,19 @@ draw_main_window:
 
 
 login_clicked:
+        call     matrix_login
+        test     eax, eax
+        jnz      .show_error
+
+        mov      [current_window], 1            ; change login window to main window
+        call     draw_main_window
+        ret
+
+.show_error:
+        mov      dword [pass_input_box.size], 0
+        mov      dword [pass_input_box.pos], 0
+
+        call     draw_login_window
         ret
 
 
