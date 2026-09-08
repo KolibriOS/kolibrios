@@ -144,6 +144,18 @@ mainloop:
 
 key_pressed:
         mcall    SF_GET_KEY                     ; clear key buffer
+
+        cmp      dword [current_window], 1
+        je       .main_key
+
+        push     dword user_input_box
+        call     [edit_box_key]
+        push     dword pass_input_box
+        call     [edit_box_key]
+
+        jmp      mainloop
+
+.main_key:
         push     dword send_input_box
         call     [edit_box_key]
 
