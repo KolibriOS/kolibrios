@@ -37,6 +37,11 @@ LOGIN_BUTTON_W          equ 80
 LOGIN_BUTTON_H          equ 22
 LOGIN_BUTTON_GAP        equ 20
 LOGIN_FORM_TOP_MARGIN   equ 0           ; useful for putting intro header and stuff
+LOGIN_HEADING_GAP       equ 40
+LOGIN_LABEL_GAP         equ 16
+LOGIN_ERROR_GAP         equ 14
+
+FONT_CHAR_W             equ 6
 
 JSON_BUF_MAX_SIZE       equ 8192
 
@@ -353,6 +358,9 @@ szZ str_title,            'Matrix Client'
 szZ str_send,             'Send'
 szZ str_you,              'You'
 szZ str_login,            'Login'
+szZ str_login_heading,    'Matrix Login'
+szZ str_username_label,   'Username'
+szZ str_password_label,   'Password'
 
 ; --- App states ---
 current_window            dd 0

@@ -30,17 +30,48 @@ draw_login_window:
         mov      [pass_input_box.left], eax
 
 ; position the fields vertically
-        mov      eax, [ysize]
-        sub      eax, LOGIN_FIELD_GAP * 2
-        sar      eax, 1
-        add      eax, LOGIN_FORM_TOP_MARGIN
-        mov      [user_input_box.top], eax
+        mov      edi, [ysize]
+        sub      edi, LOGIN_HEADING_GAP + LOGIN_LABEL_GAP * 2 + LOGIN_FIELD_GAP * 2
+        sar      edi, 1
+        add      edi, LOGIN_FORM_TOP_MARGIN
 
-        add      eax, LOGIN_FIELD_GAP
-        mov      [pass_input_box.top], eax
+; heading, centered by its approximate text width
+        mov      eax, str_login_heading.size
+        imul     eax, FONT_CHAR_W
+        mov      ecx, [xsize]
+        sub      ecx, eax
+        sar      ecx, 1
+        shl      ecx, 16
+        add      ecx, edi
 
-        add      eax, LOGIN_FIELD_GAP
-        mov      [login_button_top], eax
+        mcall    SF_DRAW_TEXT, ecx, 0x000000, str_login_heading, str_login_heading.size + 1
+
+        add      edi, LOGIN_HEADING_GAP
+
+; "Username" label
+        mov      ecx, [user_input_box.left]
+        shl      ecx, 16
+        add      ecx, edi
+
+        mcall    SF_DRAW_TEXT, ecx, 0x00666666, str_username_label, str_username_label.size + 1
+
+        add      edi, LOGIN_LABEL_GAP
+        mov      [user_input_box.top], edi
+
+        add      edi, LOGIN_FIELD_GAP
+
+; "Password" label
+        mov      ecx, [pass_input_box.left]
+        shl      ecx, 16
+        add      ecx, edi
+
+        mcall    SF_DRAW_TEXT, ecx, 0x00666666, str_password_label, str_password_label.size + 1
+
+        add      edi, LOGIN_LABEL_GAP
+        mov      [pass_input_box.top], edi
+
+        add      edi, LOGIN_FIELD_GAP
+        mov      [login_button_top], edi
 
 ; draw login form
         push     dword user_input_box
