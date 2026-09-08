@@ -177,6 +177,8 @@ draw_main_window:
 
         mov      ebx, room_array             
         mov      ecx, [room_count]           
+        test     ecx, ecx                    ; no rooms - skip straight to chat area
+        jz       .rooms_done
         mov      edi, 30                     ; Y coordinate for the first button                     
 
 .draw_rooms:
@@ -225,6 +227,7 @@ draw_main_window:
 ; MAIN CHAT AREA
 ;-----------------------------
 
+.rooms_done:
 ; display chat text
         mov      ebx, [active_room_ptr]
         test     ebx, ebx

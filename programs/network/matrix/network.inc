@@ -141,7 +141,7 @@ api_post:
         mov      edi, json_buf
         push     ecx
         rep      movsb
-        pop      ecx
+        pop      ebx
 
         invoke   HTTP_free, [http_identifier]
         xor      eax, eax
