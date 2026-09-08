@@ -298,3 +298,29 @@ matrix_login:
         cinvoke  json_value_free_ex, app_json_settings, eax
         mov      eax, -1
         ret
+
+
+;;============================================================================;;
+; matrix_logout ;/////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Initiates a logout request to the configured homeserver to invalidate      ;;
+;? the current access token.                                                  ;;
+;;============================================================================;;
+matrix_logout:
+        cmp      dword [access_token_len], 0
+        je       .done
+
+        DEBUGF   1, " . logging out...\n"
+
+        call     build_auth_header
+        mov      ecx, eax                               ; add_header
+
+        mov      eax, str_logout_path
+        xor      esi, esi
+        xor      edx, edx                               ; no body
+        call     api_post
+
+        mov      dword [access_token_len], 0            ; forget it either way, we tried
+
+.done:
+        ret

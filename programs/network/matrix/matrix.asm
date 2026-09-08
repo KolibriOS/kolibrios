@@ -361,6 +361,7 @@ szZ key_error,            'error'
 
 ; --- API endpoints ---
 szZ str_login_path,       '/_matrix/client/v3/login'
+szZ str_logout_path,      '/_matrix/client/v3/logout'
 
 access_token_len          dd 0
 login_error_flag          dd 0
