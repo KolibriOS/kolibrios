@@ -74,6 +74,21 @@ draw_login_window:
 
         mcall    SF_DRAW_TEXT, ecx, 0x000000, str_login, str_login.size + 1
 
+; draw the status/error message
+        cmp      dword [login_error_flag], 0
+        je       .no_status
+
+        mov      eax, [user_input_box.left]
+        shl      eax, 16
+        mov      ecx, [login_button_top]
+        add      ecx, LOGIN_BUTTON_H + 14
+        add      eax, ecx
+
+        mov      edx, [login_status_ptr]
+        mov      esi, [login_status_len]
+        mcall    SF_DRAW_TEXT, eax, 0x00CC0000, edx, esi
+
+.no_status:
         mcall    SF_REDRAW, SSF_END_DRAW
         ret
 
