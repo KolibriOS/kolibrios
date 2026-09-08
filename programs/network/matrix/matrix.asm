@@ -230,6 +230,7 @@ room_clicked:
         jmp      redraw
 
 exit:
+        call     matrix_logout
 
         cmp      dword [current_json_root], 0
         je       @f
