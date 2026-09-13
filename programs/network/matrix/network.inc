@@ -413,3 +413,84 @@ matrix_logout:
 
 .done:
         ret
+
+
+;;============================================================================;;
+; matrix_upload_filter ;//////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Uploads a JSON filter definition to the server and stores a filter ID.     ;;
+;;----------------------------------------------------------------------------;;
+;< OUT: eax = 0 on success, -1 on failure                                     ;;
+;;============================================================================;;
+matrix_upload_filter:
+        mov      edi, filter_path_buf
+
+        mov      esi, str_filter_path_p1
+        call     copy_asciiz
+
+        mov      esi, user_id_buf
+        call     copy_asciiz
+
+        mov      esi, str_filter_path_p2
+        call     copy_asciiz
+
+        call     build_auth_header
+        mov      ecx, eax
+
+        mov      eax, filter_path_buf
+        mov      esi, filter_body
+        mov      edx, filter_body.size
+        call     api_post
+        test     eax, eax
+        jz       .response_ok
+
+        DEBUGF   1, " . filter upload failed (network error)\n"
+        mov      eax, -1
+        ret
+
+.response_ok:
+        cmp      ebx, JSON_BUF_MAX_SIZE
+        jb       @f
+        mov      ebx, JSON_BUF_MAX_SIZE - 1
+  @@:
+        mov      byte [json_buf + ebx], 0
+
+        cinvoke  json_parse_ex, app_json_settings, json_buf, ebx, 0
+        test     eax, eax
+        jnz      .parse_ok
+        DEBUGF   1, " . filter upload: bad response JSON\n"
+        mov      eax, -1
+        ret
+
+.parse_ok:
+        push     eax                            ; free the root later
+        mov      ebx, eax
+        mov      eax, key_filter_id
+        call     get_json_key_value
+        test     edx, edx
+        jz       .no_id
+
+        mov      esi, [edx + json_value.u_ptr]
+        mov      ecx, [edx + json_value.u_length]
+        cmp      ecx, 63
+        jbe      @f
+        mov      ecx, 63
+  @@:
+        mov      edi, filter_id_buf
+        mov      [filter_id_len], ecx
+        rep      movsb
+        mov      byte [edi], 0
+
+        DEBUGF   1, " . filter_id stored: %s\n", filter_id_buf
+
+        pop      eax
+        cinvoke  json_value_free_ex, app_json_settings, eax
+        xor      eax, eax
+        ret
+
+.no_id:
+        DEBUGF   1, " . filter upload: no filter_id in response\n"
+        pop      eax
+        cinvoke  json_value_free_ex, app_json_settings, eax
+        mov      eax, -1
+        ret

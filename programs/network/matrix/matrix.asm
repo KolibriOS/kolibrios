@@ -419,11 +419,16 @@ szZ json_login_p3,        '"}'
 
 szZ key_access_token,     'access_token'
 szZ key_user_id,          'user_id'
+szZ key_filter_id,       'filter_id'
 szZ key_error,            'error'
 
 ; --- API endpoints ---
 szZ str_login_path,       '/_matrix/client/v3/login'
 szZ str_logout_path,      '/_matrix/client/v3/logout'
+szZ str_filter_path_p1,   '/_matrix/client/v3/user/'
+szZ str_filter_path_p2,   '/filter'
+
+szZ filter_body,         '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.avatar"]},"timeline":{"limit":20}}}'
 
 access_token_len          dd 0
 login_error_flag          dd 0
@@ -431,6 +436,7 @@ login_status_ptr          dd 0
 login_status_len          dd 0
 login_body_len            dd 0
 user_id_len               dd 0
+filter_id_len             dd 0
 
 ;------------------------------
 ; Uninitialized Data Section
@@ -449,6 +455,8 @@ auth_header_buf           rb 512
 access_token_buf          rb 512
 login_body_buf            rb 2048
 user_id_buf               rb 256
+filter_id_buf             rb 64
+filter_path_buf           rb 320
 
 login_error_text          rb 256
 
