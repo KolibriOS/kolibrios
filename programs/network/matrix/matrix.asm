@@ -418,6 +418,7 @@ szZ json_login_p2,        '"},"password":"'
 szZ json_login_p3,        '"}'
 
 szZ key_access_token,     'access_token'
+szZ key_user_id,          'user_id'
 szZ key_error,            'error'
 
 ; --- API endpoints ---
@@ -429,6 +430,7 @@ login_error_flag          dd 0
 login_status_ptr          dd 0
 login_status_len          dd 0
 login_body_len            dd 0
+user_id_len               dd 0
 
 ;------------------------------
 ; Uninitialized Data Section
@@ -445,7 +447,8 @@ json_buf                  rb JSON_BUF_MAX_SIZE
 url_buf                   rb 512
 auth_header_buf           rb 512
 access_token_buf          rb 512
-login_body_buf            rb 2048 
+login_body_buf            rb 2048
+user_id_buf               rb 256
 
 login_error_text          rb 256
 

@@ -313,10 +313,32 @@ matrix_login:
 
         DEBUGF   1, " . login ok, access_token stored (%d bytes)\n", [access_token_len]
 
+; get the user ID
+        mov      eax, key_user_id
+        call     get_json_key_value
+        test     edx, edx
+        jz       .no_user_id
+
+        mov      esi, [edx + json_value.u_ptr]
+        mov      ecx, [edx + json_value.u_length]
+        cmp      ecx, 255
+        jbe      @f
+        mov      ecx, 255
+  @@:
+        mov      edi, user_id_buf
+        mov      [user_id_len], ecx
+        rep      movsb
+        mov      byte [edi], 0
+
+        DEBUGF   1, " . user_id stored: %s\n", user_id_buf
+
         pop      eax
         cinvoke  json_value_free_ex, app_json_settings, eax
         xor      eax, eax
         ret
+
+.no_user_id:
+        DEBUGF   1, " . login: no user_id in response\n"
 
 .no_token:
         mov      eax, key_error
