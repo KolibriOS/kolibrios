@@ -89,6 +89,61 @@ build_auth_header:
 
 
 ;;============================================================================;;
+; api_get ;///////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Handles a GET request to the configured homeserver.                        ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = pointer to ASCIIZ request path                                  ;;
+;>      ecx = pointer to ASCIIZ add_header string, or 0 for none              ;;
+;< OUT: eax = 0 on success, -1 on failure                                     ;;
+;<      ebx = byte length of response now in json_buf                         ;;
+;;============================================================================;;
+api_get:
+        call     build_api_url
+
+        invoke   HTTP_get, eax, 0, 0, ecx
+        test     eax, eax
+        jnz      .connected
+        mov      eax, -1
+        ret
+
+.connected:
+        mov      [http_identifier], eax
+
+.wait_for_response:
+        invoke   HTTP_receive, [http_identifier]
+        test     eax, eax
+        jnz      .wait_for_response
+
+        mov      ebp, [http_identifier]
+        mov      eax, [ebp + http_msg.status]
+        cmp      eax, 200
+        je       .status_ok
+
+        DEBUGF   1, " . api_get failed, http status = %d\n", eax
+        invoke   HTTP_free, [http_identifier]
+        mov      eax, -1
+        ret
+
+.status_ok:
+        DEBUGF   1, " . api_get succeeded, http status = %d\n", eax
+        mov      ecx, [ebp + http_msg.content_length]
+        cmp      ecx, JSON_BUF_MAX_SIZE
+        jb       @f
+        mov      ecx, JSON_BUF_MAX_SIZE - 1
+  @@:
+        mov      esi, [ebp + http_msg.content_ptr]
+        mov      edi, json_buf
+        push     ecx
+        rep      movsb
+        pop      ebx
+
+        invoke   HTTP_free, [http_identifier]
+        xor      eax, eax
+        ret
+
+
+;;============================================================================;;
 ; api_post ;//////////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Handles a POST request to the configured homeserver.                       ;;
