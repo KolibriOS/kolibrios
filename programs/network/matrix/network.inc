@@ -363,19 +363,31 @@ matrix_login:
 ;;============================================================================;;
 matrix_logout:
         cmp      dword [access_token_len], 0
-        je       .done
+        jne      @f
+        DEBUGF   1, " . logout skipped (no access token)\n"
+        jmp      .done
+  @@:
 
-        DEBUGF   1, " . logging out...\n"
+        DEBUGF   1, " . logging out..."
 
         call     build_auth_header
-        mov      ecx, eax                               ; add_header
+        mov      ecx, eax                               ; add header
 
         mov      eax, str_logout_path
         xor      esi, esi
         xor      edx, edx                               ; no body
         call     api_post
+        test     eax, eax
+        jz       .ok
 
-        mov      dword [access_token_len], 0            ; forget it either way, we tried
+        DEBUGF   1, " . logout request failed (network error)\n"
+        jmp      @f
+
+.ok:
+        DEBUGF   1, "ok\n"
+
+  @@:
+        mov      dword [access_token_len], 0
 
 .done:
         ret
