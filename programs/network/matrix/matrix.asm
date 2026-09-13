@@ -375,6 +375,8 @@ szZ key_name,             'name'
 szZ key_msgs,             'messages'
 szZ key_sender,           'sender'
 szZ key_body,             'body'
+szZ key_rooms,            'rooms'
+szZ key_join,             'join'
 
 current_json_root         dd 0
 

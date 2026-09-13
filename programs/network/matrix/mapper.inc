@@ -201,3 +201,49 @@ map_data_from_json:
 
         xor      eax, eax
         ret
+
+
+;;============================================================================;;
+; map_rooms_from_sync ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Maps data from a /sync response to application-specific structures.        ;;
+;?                                                                            ;;
+;? Note: This proc always does a full rebuild of the destination structures   ;; 
+;? it does not merge or append.                                               ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = json_value* (root of the full /sync response)                   ;;
+;< OUT: eax = 0 on success, -1 if the response has no rooms.join object       ;;
+;;============================================================================;;
+map_rooms_from_sync:
+        mov      ebx, eax
+        mov      eax, key_rooms
+        call     get_json_key_value                             ; get 'rooms' object
+        test     edx, edx
+        jz       .bad_shape
+
+        mov      ebx, edx
+        mov      eax, key_join
+        call     get_json_key_value                             ; get 'join' object
+        test     edx, edx
+        jz       .bad_shape
+
+        mov      eax, edx
+        cmp      dword [eax + json_value.type], json_object     ; a json object?
+        jne      .bad_shape
+
+        mov      ecx, [eax + json_value.u_length]               ; number of joined rooms
+        mov      [room_count], ecx
+        mov      esi, [eax + json_value.u_ptr]                  ; json_object_entry array
+        mov      ebp, room_array                                ; current Room* slot
+
+        test     ecx, ecx
+        jz       .done
+
+.done:
+        xor      eax, eax
+        ret
+
+.bad_shape:
+        DEBUGF   1, " . sync response has no rooms.join\n"
+        mov      eax, -1
+        ret
