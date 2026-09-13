@@ -427,6 +427,8 @@ szZ str_login_path,       '/_matrix/client/v3/login'
 szZ str_logout_path,      '/_matrix/client/v3/logout'
 szZ str_filter_path_p1,   '/_matrix/client/v3/user/'
 szZ str_filter_path_p2,   '/filter'
+szZ str_sync_path_p1,     '/_matrix/client/v3/sync?filter='
+szZ str_sync_path_p2,     '&timeout=0'
 
 szZ filter_body,         '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.avatar"]},"timeline":{"limit":20}}}'
 
@@ -457,6 +459,7 @@ login_body_buf            rb 2048
 user_id_buf               rb 256
 filter_id_buf             rb 64
 filter_path_buf           rb 320
+sync_path_buf             rb 320
 
 login_error_text          rb 256
 

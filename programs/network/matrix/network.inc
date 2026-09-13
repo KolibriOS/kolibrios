@@ -494,3 +494,53 @@ matrix_upload_filter:
         cinvoke  json_value_free_ex, app_json_settings, eax
         mov      eax, -1
         ret
+
+;;============================================================================;;
+; matrix_sync ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Fetches room updates and events from the server.                           ;;
+;;----------------------------------------------------------------------------;;
+;< OUT: eax = 0 on success, -1 on failure                                     ;;
+;;============================================================================;;
+matrix_sync:
+        mov      edi, sync_path_buf
+
+        mov      esi, str_sync_path_p1
+        call     copy_asciiz
+
+        mov      esi, filter_id_buf
+        call     copy_asciiz
+
+        mov      esi, str_sync_path_p2
+        call     copy_asciiz
+
+        call     build_auth_header
+        mov      ecx, eax
+
+        mov      eax, sync_path_buf
+        call     api_get
+        test     eax, eax
+        jz       .fetch_ok
+        mov      eax, -1
+
+        DEBUGF   1, " . failed to get sync data\n"
+        ret
+
+.fetch_ok:
+        DEBUGF   1, " . got %d bytes of sync JSON\n", ebx
+        cmp      ebx, JSON_BUF_MAX_SIZE
+        jb       @f
+        mov      ebx, JSON_BUF_MAX_SIZE - 1
+  @@:
+        mov      byte [json_buf + ebx], 0
+
+        cinvoke  json_parse_ex, app_json_settings, json_buf, ebx, 0
+        test     eax, eax
+        jnz      .parse_ok
+        DEBUGF   1, " . failed to parse sync JSON\n"
+        mov      eax, -1
+        ret
+
+.parse_ok:
+        xor      eax, eax
+        ret
