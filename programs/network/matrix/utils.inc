@@ -87,3 +87,26 @@ copy_asciiz:
         dec      edi
         pop      eax
         ret
+
+
+;;============================================================================;;
+; strlen_asciiz ;/////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Measures a NUL-terminated string.                                          ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = ASCIIZ pointer                                                  ;;
+;< OUT: eax = length, not including the terminator                           ;;
+;;============================================================================;;
+strlen_asciiz:
+        push     esi
+        mov      esi, eax
+        xor      eax, eax
+.loop:
+        cmp      byte [esi], 0
+        je       .done
+        inc      esi
+        inc      eax
+        jmp      .loop
+.done:
+        pop      esi
+        ret
