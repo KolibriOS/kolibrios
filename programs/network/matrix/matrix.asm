@@ -331,12 +331,14 @@ szZ str_login,            'Login'
 szZ str_login_heading,    'Matrix Login'
 szZ str_username_label,   'Username'
 szZ str_password_label,   'Password'
+szZ str_sync,             'Sync'
 
 ; --- App states ---
 current_window            dd 0
 active_room               dd 0
 active_room_ptr           dd 0
 room_count                dd 0
+initial_sync_done         dd 0
 
 ; --- JSON keys ---
 align 4
@@ -397,9 +399,10 @@ szZ json_login_p1,        '{"type":"m.login.password","identifier":{"type":"m.id
 szZ json_login_p2,        '"},"password":"'
 szZ json_login_p3,        '"}'
 
+szZ key_next_batch,       'next_batch'
 szZ key_access_token,     'access_token'
 szZ key_user_id,          'user_id'
-szZ key_filter_id,       'filter_id'
+szZ key_filter_id,        'filter_id'
 szZ key_error,            'error'
 
 ; --- API endpoints ---
@@ -409,6 +412,7 @@ szZ str_filter_path_p1,   '/_matrix/client/v3/user/'
 szZ str_filter_path_p2,   '/filter'
 szZ str_sync_path_p1,     '/_matrix/client/v3/sync?filter='
 szZ str_sync_path_p2,     '&timeout=0'
+szZ str_sync_path_p3,     '&since='
 szZ str_send_path_p1,     '/_matrix/client/v3/rooms/'
 szZ str_send_path_p2,     '/send/m.room.message/'
 
@@ -418,6 +422,7 @@ szZ filter_body,         '{"presence":{"types":[]},"account_data":{"types":[]},"
 szZ json_send_p1,        '{"msgtype":"m.text","body":"'
 szZ json_send_p2,        '"}'
 
+next_batch_len            dd 0
 access_token_len          dd 0
 login_error_flag          dd 0
 login_status_ptr          dd 0
@@ -450,6 +455,7 @@ filter_path_buf           rb 320
 sync_path_buf             rb 320
 send_path_buf             rb 320
 send_body_buf             rb 2048
+next_batch_buf            rb 512
 
 login_error_text          rb 256
 

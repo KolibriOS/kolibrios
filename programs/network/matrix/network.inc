@@ -580,6 +580,15 @@ matrix_sync:
         mov      esi, str_sync_path_p2
         call     copy_asciiz
 
+        cmp      dword [initial_sync_done], 0
+        je       @f
+        mov      esi, str_sync_path_p3
+        call     copy_asciiz
+
+        mov      esi, next_batch_buf
+        call     copy_asciiz
+
+  @@:
         call     build_auth_header
         mov      ecx, eax
 
@@ -609,23 +618,56 @@ matrix_sync:
 
 .parse_ok:
         push     eax
-        cmp      dword [current_sync_root], 0
-        je       .no_prev_root
-        cinvoke  json_value_free_ex, app_json_settings, [current_sync_root]
 
-.no_prev_root:
+        mov      ebx, eax
+        mov      eax, key_next_batch
+        call     get_json_key_value
+        test     edx, edx
+        jz       .no_next_batch
+
+; copy the next_batch token into the buffer
+        mov      esi, [edx + json_value.u_ptr]
+        mov      ecx, [edx + json_value.u_length]
+        cmp      ecx, 511
+        jbe      @f
+        mov      ecx, 511
+  @@:
+        mov      edi, next_batch_buf
+        mov      [next_batch_len], ecx
+        rep      movsb
+        mov      byte [edi], 0
+
+        DEBUGF   1, " . next_batch stored (%d bytes)\n", [next_batch_len]
+        jmp      .map_rooms
+
+.no_next_batch:
+        DEBUGF   1, " . next_batch not found in sync JSON\n"
+
+.map_rooms:
+; map the rooms and events from the sync data
         mov      eax, [esp]
-        mov      [current_sync_root], eax
 
         DEBUGF   1, " . mapping rooms from sync data..."
         call     map_rooms_from_sync
         test     eax, eax
-        jz       .map_ok
-        DEBUGF   1, " . failed to map rooms from sync data\n"
-
-.map_ok:
+        jnz      .map_failed
         DEBUGF   1, "ok\n"
+
+        cmp      dword [current_sync_root], 0
+        je       @f
+        cinvoke  json_value_free_ex, app_json_settings, [current_sync_root]
+  @@:
         pop      eax
+        mov      [current_sync_root], eax
+        mov      dword [initial_sync_done], 1
+        xor      eax, eax
+        ret
+
+.map_failed:
+        DEBUGF   1, "skipped (nothing to map)\n"
+        pop      eax
+        cinvoke  json_value_free_ex, app_json_settings, eax
+        mov      dword [initial_sync_done], 1
         xor      eax, eax
         ret
 
