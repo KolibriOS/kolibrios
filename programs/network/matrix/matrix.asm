@@ -45,6 +45,10 @@ FONT_CHAR_W             equ 6
 
 JSON_BUF_MAX_SIZE       equ 8192
 
+ROOM_BUTTON_ID_BASE     equ 100
+ROOM_ID_MAX_LEN         equ 128
+ROOM_NAME_MAX_LEN       equ 128
+
 
 
 include "../../macros.inc"      
@@ -106,52 +110,12 @@ CODE
 
         DEBUGF   1,  "ok\n"
 
-        DEBUGF   1,  " . Fetching JSON data..."
-        call     fetch_json
-        test     eax, eax
-        jz       .fetch_ok
-        DEBUGF   1,  " !Error: failed to fetch JSON data\n"
-        jmp      exit
-
-.fetch_ok:
-
-        DEBUGF   1,  "ok\n"
-
-        DEBUGF   1,  " . Parsing JSON data..."
-        cmp      ebx, JSON_BUF_MAX_SIZE
-        jb       @f
-        mov      ebx, JSON_BUF_MAX_SIZE - 1
-  @@:
-        mov      byte[json_buf + ebx], 0
-
-        cinvoke  json_parse, json_buf, ebx
-        test     eax, eax
-        jnz      .parse_ok
-        DEBUGF   1,  " !Error: failed to parse JSON data\n"
-        jmp      exit
-
-.parse_ok:
-
-        DEBUGF   1,  "ok\n"
-
-        DEBUGF   1,  " . Initializing app data..."
-        mov      [current_json_root], eax
-        call     map_data_from_json
-        test     eax, eax
-        jz       .map_ok
-        DEBUGF   1,  " !Error: failed to initialize app data\n"
-        jmp      exit
-
-.map_ok:
-
-        DEBUGF   1,  "ok\n"
-
         mcall    SF_SET_EVENTS_MASK, EVM_REDRAW or EVM_KEY or EVM_BUTTON or EVM_MOUSE
 
         cmp      dword [room_count], 0
         jz       redraw
 
-        mov      ah, byte [room_array + Room.id]        ; select first room by default
+        mov      ah, 0                  ; select first room by default
         jmp      room_clicked
 
 redraw:
@@ -269,9 +233,10 @@ button:
 
 room_clicked:
         movzx    eax, ah                        ; get the clicked room ID
+        sub      eax, ROOM_BUTTON_ID_BASE
         mov      [active_room], eax             ; update the active room
 
-        call     find_room_by_id
+        call     find_room_by_index
         mov      [active_room_ptr], ebx
         test     ebx, ebx
         jz       .not_found

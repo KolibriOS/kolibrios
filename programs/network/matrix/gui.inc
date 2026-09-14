@@ -142,7 +142,7 @@ draw_main_window:
         mov      [ysize], eax
 
         mov     eax, [active_room]
-        call    find_room_by_id
+        call    find_room_by_index
         mov     [active_room_ptr], ebx
 
 
@@ -214,7 +214,8 @@ draw_main_window:
         mov      ecx, [room_count]           
         test     ecx, ecx                    ; no rooms - skip straight to chat area
         jz       .rooms_done
-        mov      edi, 30                     ; Y coordinate for the first button                     
+        mov      edi, 30                     ; Y coordinate for the first button
+        xor      ebp, ebp                    ; ebp = room index - this room's button ID
 
 .draw_rooms:
         pusha                           
@@ -230,7 +231,8 @@ draw_main_window:
         mov      ecx, edi
         shl      ecx, 16
         add      ecx, 25                     ; <Y, 25>
-        mov      edx, [ebx + Room.id]
+        mov      edx, ebp
+        add      edx, ROOM_BUTTON_ID_BASE    ; button ID = base + room index   
         
         mcall    SF_DEFINE_BUTTON, <0, 150>, ecx, edx, esi 
         pop      ebx
@@ -238,7 +240,7 @@ draw_main_window:
 ; draw room name
         push     ebx
         
-        mov      edx, [ebx + Room.name_ptr]
+        lea      edx, [ebx + Room.name]
         mov      esi, [ebx + Room.name_len]
         
         mov      ecx, 10                     ; X coordinate
@@ -254,6 +256,7 @@ draw_main_window:
 
         add      ebx, sizeof.Room            ; next room
         add      edi, ROOM_BUTTON_H          ; update the Y coordinate for the next button
+        inc      ebp                         ; next room's index/button ID
         dec      ecx                         
         jnz      .draw_rooms
 
@@ -433,22 +436,24 @@ send_clicked:
         jmp      mainloop
 
 
-find_room_by_id:
-        mov      ebx, room_array
-        mov      ecx, [room_count]
-        test     ecx, ecx
-        jz       .not_found
+;;============================================================================;;
+; find_room_by_index ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Finds a room by its position in room_array                                 ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = room index                                                      ;;
+;< OUT: ebx = Room* if in range, else 0                                       ;;
+;;============================================================================;;
+find_room_by_index:
+        cmp      eax, [room_count]
+        jae      .not_found
 
-.find_room_loop:
-        cmp      eax, [ebx + Room.id]           ; match?
-        je       .found
-        add      ebx, sizeof.Room
-        dec      ecx
-        jnz      .find_room_loop
-        xor      ebx, ebx
+        mov      ebx, eax
+        imul     ebx, sizeof.Room
+        add      ebx, room_array
+        ret
 
 .not_found:
         xor      ebx, ebx
-
-.found:
         ret
+

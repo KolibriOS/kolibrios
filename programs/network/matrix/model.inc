@@ -9,6 +9,8 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 
+; TODO: keeping track of string lengths may be unnecessary
+
 struct Message
         sender_ptr      dd ?
         sender_len      dd ?
@@ -17,8 +19,9 @@ struct Message
 ends
 
 struct Room
-        id              dd ?
-        name_ptr        dd ?
+        id              rb ROOM_ID_MAX_LEN
+        id_len          dd ?
+        name            rb ROOM_NAME_MAX_LEN
         name_len        dd ?
         msg_array       dd ?
         msg_count       dd ?
