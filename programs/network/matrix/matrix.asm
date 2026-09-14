@@ -23,6 +23,7 @@ WIN_H                   equ 480
 
 BTN_SEND_ID             equ 10
 BTN_LOGIN_ID            equ 11
+BTN_SYNC_ID             equ 12
 
 ROOM_BUTTON_H           equ 25
 MESSAGE_BLOCK_H         equ 32
@@ -219,6 +220,9 @@ button:
         mcall    SF_GET_BUTTON
         cmp      ah, 1                          ; window close
         je       exit
+
+        cmp     ah, BTN_SYNC_ID
+        je       sync_clicked
         
         cmp      ah, BTN_SEND_ID
         je       send_clicked

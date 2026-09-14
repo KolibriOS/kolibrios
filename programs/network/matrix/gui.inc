@@ -328,6 +328,10 @@ draw_main_window:
         jnz      .msg_loop
 
 .chat_done:
+; draw sync button
+        mcall    SF_DEFINE_BUTTON, <530, 60>, <380, 20>, BTN_SYNC_ID, 0xCCCCCC
+        mcall    SF_DRAW_TEXT, <545, 386>, 0x000000, str_sync, str_sync.size + 1
+
 ; draw send button
         mcall    SF_DEFINE_BUTTON, <530, 60>, <410, 20>, BTN_SEND_ID, 0xCCCCCC
         mcall    SF_DRAW_TEXT, <545, 416>, 0x000000, str_send, str_send.size + 1
@@ -338,6 +342,17 @@ draw_main_window:
 
         mcall    SF_REDRAW, SSF_END_DRAW
         ret
+
+
+sync_clicked:
+        call     matrix_sync
+        test     eax, eax
+        jz       @f
+        DEBUGF   1, " !Error: fetching sync data\n"
+
+  @@:
+        call     draw_main_window
+        jmp      mainloop
 
 
 login_clicked:
