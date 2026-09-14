@@ -10,6 +10,49 @@
 
 
 ;;============================================================================;;
+; itoa_decimal ;//////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Converts an unsigned 32-bit integer to its decimal ASCII representation.   ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = value to convert                                                ;;
+;>      edi = destination buffer                                              ;;
+;< OUT: edi = advanced past the digits, positioned at the NUL                 ;;
+;;============================================================================;;
+itoa_decimal:
+        push     eax ebx edx ecx
+        xor      ecx, ecx                     ; digits pushed so far
+        mov      ebx, 10
+
+        test     eax, eax
+        jnz      .divide_loop
+
+; special case for 0
+        push     '0'
+        inc      ecx
+        jmp      .write_digits
+
+.divide_loop:
+        xor      edx, edx
+        div      ebx
+        add      dl, '0'
+        push     edx
+        inc      ecx
+        test     eax, eax
+        jnz      .divide_loop
+
+.write_digits:
+        pop      eax
+        stosb
+        dec      ecx
+        jnz      .write_digits
+
+        mov      byte [edi], 0
+
+        pop      ecx edx ebx eax
+        ret
+
+
+;;============================================================================;;
 ; append_json_escaped ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Escapes a raw byte string for use in a JSON string literal.                ;;
