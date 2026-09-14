@@ -348,6 +348,7 @@ szZ key_state,            'state'
 szZ key_timeline,         'timeline'
 szZ key_events,           'events'
 szZ str_m_room_name,      'm.room.name'
+szZ str_m_room_message,   'm.room.message'
 
 current_json_root         dd 0
 

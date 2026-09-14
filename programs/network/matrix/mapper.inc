@@ -289,6 +289,109 @@ map_rooms_from_sync:
 .name_done:
         pop      ebx
 
+; messages
+        mov      dword [ebp + Room.msg_array], 0
+        mov      dword [ebp + Room.msg_count], 0
+
+        mov      eax, key_timeline
+        call     get_json_key_value                         ; room.timeline
+        test     edx, edx
+        jz       .messages_done
+
+        mov      ebx, edx
+        mov      eax, key_events
+        call     get_json_key_value                         ; timeline.events
+        test     edx, edx
+        jz       .messages_done
+
+        mov      eax, edx
+        cmp      dword [eax + json_value.type], json_array
+        jne      .messages_done
+
+        mov      ecx, [eax + json_value.u_length]
+        test     ecx, ecx
+        jz       .messages_done
+
+; allocate message array memory
+        push     eax                                        ; events array
+        imul     ecx, sizeof.Message
+        pusha
+        mcall    SF_SYS_MISC, SSF_MEM_ALLOC, ecx
+        mov      [ebp + Room.msg_array], eax
+        popa
+        pop      eax
+
+        mov      ecx, [eax + json_value.u_length]
+        mov      esi, [eax + json_value.u_ptr]              ; json_value** (event pointers)
+        mov      edi, [ebp + Room.msg_array]
+
+.msg_scan:
+        push     ecx esi
+
+        mov      ebx, [esi]                                 ; this event object
+        mov      eax, key_type
+        call     get_json_key_value                         ; type
+        test     edx, edx
+        jz       .msg_next
+
+        mov      eax, str_m_room_message
+        call     json_cmp_asciiz                            ; message type?
+        test     eax, eax
+        jz       .msg_next
+
+        mov      eax, key_sender
+        call     get_json_key_value                         ; sender
+
+        test     edx, edx
+        jz       .msg_next
+
+        mov      eax, [edx + json_value.u_ptr]
+        mov      ecx, [edx + json_value.u_length]
+        inc      ecx
+        mov      [edi + Message.sender_ptr], eax
+        mov      [edi + Message.sender_len], ecx
+
+        mov      eax, key_content
+        call     get_json_key_value                         ; content
+        test     edx, edx
+        jz       .msg_next
+
+        mov      ebx, edx
+        mov      eax, key_body
+        call     get_json_key_value                         ; body
+        test     edx, edx
+        jz       .msg_next
+
+        mov      eax, [edx + json_value.u_ptr]
+        mov      ecx, [edx + json_value.u_length]
+        inc      ecx
+        mov      [edi + Message.body_ptr], eax
+        mov      [edi + Message.body_len], ecx
+
+        add      edi, sizeof.Message                        ; only advance on a full message
+
+.msg_next:
+        pop      esi ecx
+        add      esi, 4
+        dec      ecx
+        jnz      .msg_scan
+
+; message count (message is a fixed 16 bytes)
+        mov      eax, edi
+        sub      eax, [ebp + Room.msg_array]
+        shr      eax, 4
+        mov      [ebp + Room.msg_count], eax
+
+.messages_done:
+        mov      dword [ebp + Room.scroll_offset], 0
+
+        add      ebp, sizeof.Room
+        pop      esi
+        add      esi, sizeof.json_object_entry
+        pop      ecx
+        dec      ecx
+        jnz      .room_loop
+
 .done:
         xor      eax, eax
         ret
