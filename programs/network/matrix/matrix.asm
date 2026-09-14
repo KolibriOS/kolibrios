@@ -344,6 +344,10 @@ szZ key_rooms,            'rooms'
 szZ key_join,             'join'
 szZ key_type,             'type'
 szZ key_content,          'content'
+szZ key_state,            'state'
+szZ key_timeline,         'timeline'
+szZ key_events,           'events'
+szZ str_m_room_name,      'm.room.name'
 
 current_json_root         dd 0
 

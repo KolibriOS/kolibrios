@@ -96,114 +96,6 @@ get_json_key_value:
 
 
 ;;============================================================================;;
-; map_data_from_json ;////////////////////////////////////////////////////////;;
-;;----------------------------------------------------------------------------;;
-;? Maps data from a JSON object to application-specific structures.           ;;
-;? Note: This proc always does a full rebuild of the destination structures   ;; 
-;? it does not merge or append.                                               ;;
-;;                                                                            ;;
-;? TODO: implement incremental sync instead of full rebuild                   ;;
-;;----------------------------------------------------------------------------;;
-;> IN : eax = json_value* (root; must be type json_array)                     ;;
-;< OUT: eax = 0 on success, -1 if root isn't an array                         ;;
-;;============================================================================;;
-map_data_from_json:
-        cmp      dword [eax + json_value.type], json_array
-        je       .type_ok
-        mov      eax, -1
-        ret
-
-.type_ok:
-        mov      ecx, [eax + json_value.u_length]
-        mov      [room_count], ecx
-
-        mov      esi, [eax + json_value.u_ptr]          ; json_value**
-        mov      edi, room_array
-
-.room_loop:
-        push     ecx esi
-
-        mov      ebx, [esi]                             ; ebx = json_value* (room object)
-
-; extract ID
-        mov      eax, key_id
-        call     get_json_key_value
-        mov      eax, [edx + json_value.u_length]
-        mov      [edi + Room.id], eax
-
-; extract name
-        mov      eax, key_name
-        call     get_json_key_value
-        mov      eax, [edx + json_value.u_ptr]
-        mov      ecx, [edx + json_value.u_length]
-        inc      ecx
-        mov      [edi + Room.name_ptr], eax
-        mov      [edi + Room.name_len], ecx
-
-; extract messages
-        mov      eax, key_msgs
-        call     get_json_key_value
-        test     edx, edx
-        jz       .next_room
-
-        mov      ecx, [edx + json_value.u_length]
-        mov      [edi + Room.msg_count], ecx
-
-; allocate array memory
-        pusha
-        imul     ecx, sizeof.Message
-        mcall    SF_SYS_MISC, SSF_MEM_ALLOC, ecx
-        mov      [edi + Room.msg_array], eax
-
-; map individual messages
-        mov      ecx, [edx + json_value.u_length]
-        mov      esi, [edx + json_value.u_ptr]          ; json_value**
-        mov      edi, eax                               ; destination: new Message array
-
-.msg_loop:
-        mov      ebx, [esi]                             ; ebx = json_value* (message object)
-
-; extract sender
-        mov      eax, key_sender
-        call     get_json_key_value
-        push     ecx
-        mov      ecx, [edx + json_value.u_ptr]
-        mov      [edi + Message.sender_ptr], ecx
-        mov      ecx, [edx + json_value.u_length]
-        inc      ecx
-        mov      [edi + Message.sender_len], ecx
-        pop      ecx
-
-; extract body
-        mov      eax, key_body
-        call     get_json_key_value
-        push     ecx
-        mov      ecx, [edx + json_value.u_ptr]
-        mov      [edi + Message.body_ptr], ecx
-        mov      ecx, [edx + json_value.u_length]
-        inc      ecx
-        mov      [edi + Message.body_len], ecx
-        pop      ecx
-
-        add      edi, sizeof.Message
-        add      esi, 4
-        dec      ecx
-        jnz      .msg_loop
-        popa
-
-.next_room:
-        add      edi, sizeof.Room
-        pop      esi
-        add      esi, 4                           ; next pointer in json_value array
-        pop      ecx
-        dec      ecx
-        jnz      .room_loop
-
-        xor      eax, eax
-        ret
-
-
-;;============================================================================;;
 ; find_newest_event_of_type ;/////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Scans an events array backward for the first event whose "type" field      ;;
@@ -296,6 +188,106 @@ map_rooms_from_sync:
 
         test     ecx, ecx
         jz       .done
+
+.room_loop:
+        push     ecx esi
+        mov      ebx, [esi + json_object_entry.value]
+
+; store room ID
+        mov      eax, [esi + json_object_entry.name]
+        call     strlen_asciiz                                  ; eax = length
+        cmp      eax, ROOM_ID_MAX_LEN - 1
+        jbe      @f
+        mov      eax, ROOM_ID_MAX_LEN - 1
+  @@:
+        mov      [ebp + Room.id_len], eax
+        mov      ecx, eax
+        mov      esi, [esi + json_object_entry.name]
+        lea      edi, [ebp + Room.id]
+        rep      movsb
+        mov      byte [edi], 0
+
+; room name lookup
+        push     ebx                                ; save the room object
+        xor      edi, edi                           ; newest content.name
+
+        mov      eax, key_state
+        call     get_json_key_value                 ; room.state
+        test     edx, edx
+        jz       .check_timeline
+
+        mov      ebx, edx
+        mov      eax, key_events
+        call     get_json_key_value                 ; state.events array
+        test     edx, edx
+        jz       .check_timeline
+
+        mov      eax, edx
+        mov      ecx, str_m_room_name
+        call     find_newest_event_of_type          ; content of the newest m.room.name
+        mov      edi, edx
+
+.check_timeline:
+        mov      ebx, [esp]
+        mov      eax, key_timeline
+        call     get_json_key_value                 ; room.timeline
+        test     edx, edx
+        jz       .name_lookup_done
+
+        mov      ebx, edx
+        mov      eax, key_events
+        call     get_json_key_value                 ; timeline.events array
+        test     edx, edx
+        jz       .name_lookup_done
+
+        mov      eax, edx
+        mov      ecx, str_m_room_name
+        call     find_newest_event_of_type          ; content of the newest m.room.name
+        test     edx, edx
+        jz       .name_lookup_done
+
+        mov      edi, edx                           ; timeline's m.room.name overrides state's
+
+.name_lookup_done:
+        test     edi, edi
+        jz       .use_id_as_name
+
+; store content.name
+        mov      ebx, edi
+        mov      eax, key_name
+        call     get_json_key_value                 ; content.name value
+        test     edx, edx
+        jz       .use_id_as_name
+
+        mov      esi, [edx + json_value.u_ptr]
+        mov      ecx, [edx + json_value.u_length]
+        cmp      ecx, ROOM_NAME_MAX_LEN - 1
+        jbe      @f
+        mov      ecx, ROOM_NAME_MAX_LEN - 1
+  @@:
+        lea      edi, [ebp + Room.name]
+        push     ecx
+        rep      movsb
+        pop      ecx
+        mov      byte [edi], 0
+        inc      ecx
+        mov      [ebp + Room.name_len], ecx
+        jmp      .name_done
+
+; if no content.name, use the room ID as the name
+.use_id_as_name:
+        mov      ecx, [ebp + Room.id_len]
+        lea      esi, [ebp + Room.id]
+        lea      edi, [ebp + Room.name]
+        push     ecx
+        rep      movsb
+        pop      ecx
+        mov      byte [edi], 0
+        inc      ecx
+        mov      [ebp + Room.name_len], ecx
+
+.name_done:
+        pop      ebx
 
 .done:
         xor      eax, eax
