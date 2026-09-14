@@ -204,6 +204,64 @@ map_data_from_json:
 
 
 ;;============================================================================;;
+; find_newest_event_of_type ;/////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Scans an events array backward for the first event whose "type" field      ;;
+;? matches, and returns that event's "content" value.                         ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = json_value* (events array; must be type json_array)             ;;
+;>      ecx = pointer to ASCIIZ event type string                             ;;
+;< OUT: edx = json_value* for that event's "content", or 0 if none found      ;;
+;;============================================================================;;
+find_newest_event_of_type:
+        cmp      dword [eax + json_value.type], json_array
+        je       .type_ok
+        xor      edx, edx
+        ret
+
+.type_ok:
+        push     ebx esi edi
+        mov      edi, ecx                           ; event type string
+
+        mov      ecx, [eax + json_value.u_length]
+        test     ecx, ecx
+        jz       .not_found
+
+        mov      esi, [eax + json_value.u_ptr]
+        lea      esi, [esi + ecx*4 - 4]             ; pointer to the last array element
+
+.event_loop:
+        mov      ebx, [esi]                         ; this event object
+
+        mov      eax, key_type
+        call     get_json_key_value                 ; "type" value
+        test     edx, edx
+        jz       .next_event
+
+        mov      eax, edi
+        call     json_cmp_asciiz                   ; match?
+        test     eax, eax
+        jz       .next_event
+
+        mov      eax, key_content
+        call     get_json_key_value                 ; "content" value
+        test     edx, edx
+        jnz      .found
+
+.next_event:
+        sub      esi, 4
+        dec      ecx
+        jnz      .event_loop
+
+.not_found:
+        xor      edx, edx
+
+.found:
+        pop      edi esi ebx
+        ret
+
+
+;;============================================================================;;
 ; map_rooms_from_sync ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Maps data from a /sync response to application-specific structures.        ;;

@@ -377,6 +377,8 @@ szZ key_sender,           'sender'
 szZ key_body,             'body'
 szZ key_rooms,            'rooms'
 szZ key_join,             'join'
+szZ key_type,             'type'
+szZ key_content,          'content'
 
 current_json_root         dd 0
 
