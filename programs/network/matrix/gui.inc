@@ -380,6 +380,15 @@ send_clicked:
         test     ebx, ebx
         jz      .clear_and_draw
 
+        mov      esi, input_text
+        mov      ecx, [send_input_box.size]
+        call     matrix_send_message
+        test     eax, eax
+        jz       @f
+        DEBUGF   1, " !Error: failed to send message\n"
+  @@:
+        mov      ebx, [active_room_ptr]
+
         push     ebx
         mov      ecx, [send_input_box.size]
         mcall    SF_SYS_MISC, SSF_MEM_ALLOC, ecx        ; allocate heap memory for the typed text
@@ -395,7 +404,7 @@ send_clicked:
         rep movsb
 
         push     eax                                    ; string pointer
-        push     dword [send_input_box.size]                     ; string size
+        push     dword [send_input_box.size]            ; string size
 
         mov      eax, [ebx + Room.msg_count]
         inc      eax
