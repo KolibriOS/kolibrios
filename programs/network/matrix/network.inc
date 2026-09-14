@@ -542,5 +542,23 @@ matrix_sync:
         ret
 
 .parse_ok:
+        push     eax
+        cmp      dword [current_sync_root], 0
+        je       .no_prev_root
+        cinvoke  json_value_free_ex, app_json_settings, [current_sync_root]
+
+.no_prev_root:
+        mov      eax, [esp]
+        mov      [current_sync_root], eax
+
+        DEBUGF   1, " . mapping rooms from sync data..."
+        call     map_rooms_from_sync
+        test     eax, eax
+        jz       .map_ok
+        DEBUGF   1, " . failed to map rooms from sync data\n"
+
+.map_ok:
+        DEBUGF   1, "ok\n"
+        pop      eax
         xor      eax, eax
         ret

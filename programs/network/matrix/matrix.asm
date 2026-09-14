@@ -351,6 +351,7 @@ szZ str_m_room_name,      'm.room.name'
 szZ str_m_room_message,   'm.room.message'
 
 current_json_root         dd 0
+current_sync_root         dd 0
 
 ; --- Mock data source ---
 szZ mock_path,      '/HD0/1/NETWORK/mock.json'
