@@ -43,7 +43,7 @@ LOGIN_ERROR_GAP         equ 14
 
 FONT_CHAR_W             equ 6
 
-JSON_BUF_MAX_SIZE       equ 8192
+JSON_BUF_MAX_SIZE       equ 8192 * 2
 
 ROOM_BUTTON_ID_BASE     equ 100
 ROOM_ID_MAX_LEN         equ 128

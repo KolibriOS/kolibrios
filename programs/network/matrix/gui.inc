@@ -345,6 +345,20 @@ login_clicked:
         test     eax, eax
         jnz      .show_error
 
+        DEBUGF   1, " . Uploading filters and fetching filter id...\n"
+        call     matrix_upload_filter
+        test     eax, eax
+        jz       @f
+        DEBUGF   1, " !Error: uploading filter\n"
+
+  @@:
+        DEBUGF   1, " . Fetching sync data..."
+        call     matrix_sync
+        test     eax, eax
+        jz       @f
+        DEBUGF   1, " !Error: fetching sync data\n"
+
+  @@:
         mov      [current_window], 1            ; change login window to main window
         call     draw_main_window
         ret
