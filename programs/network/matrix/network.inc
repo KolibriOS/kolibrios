@@ -628,3 +628,71 @@ matrix_sync:
         pop      eax
         xor      eax, eax
         ret
+
+
+;;============================================================================;;
+; matrix_send_message ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Sends a text message to a room.                                            ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Room* (the room to send to)                                     ;;
+;>      esi = pointer to the message text (not necessarily NUL-terminated)    ;;
+;>      ecx = length of the message text, in bytes                            ;;
+;< OUT: eax = 0 on success, -1 on failure                                     ;;
+;;============================================================================;;
+matrix_send_message:
+        push     esi ecx
+
+; build the request path
+        mov      edi, send_path_buf
+
+        mov      esi, str_send_path_p1
+        call     copy_asciiz
+
+        lea      esi, [ebx + Room.id]
+        call     copy_asciiz
+
+        mov      esi, str_send_path_p2
+        call     copy_asciiz
+
+        inc      dword [send_txn_counter]
+        mov      eax, [send_txn_counter]
+        call     itoa_decimal
+
+; build the request body
+        mov      edi, send_body_buf
+
+        mov      esi, json_send_p1
+        call     copy_asciiz
+
+        pop      ecx                          ; message text length
+        pop      esi                          ; message text pointer
+        call     append_json_escaped
+
+        mov      esi, json_send_p2
+        call     copy_asciiz
+
+        mov      eax, edi
+        sub      eax, send_body_buf
+        mov      [send_body_len], eax
+
+        DEBUGF   1, " . sending message (%d bytes)...\n", [send_body_len]
+
+        call     build_auth_header
+        mov      ecx, eax
+
+        mov      eax, send_path_buf
+        mov      esi, send_body_buf
+        mov      edx, [send_body_len]
+        call     api_put
+        test     eax, eax
+        jz       .ok
+
+        DEBUGF   1, " . send failed (network error or non-200 response)\n"
+        mov      eax, -1
+        ret
+
+.ok:
+        DEBUGF   1, " . message sent ok\n"
+        xor      eax, eax
+        ret

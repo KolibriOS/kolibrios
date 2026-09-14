@@ -289,6 +289,7 @@ http_imports:
 library httplib, '/HD0/1/NETWORK/http.obj'
 import  httplib, HTTP_get,           'get',                     \
                   HTTP_post,         'post',                    \
+                  HTTP_put,          'put',                     \
                   HTTP_send,         'send',                    \
                   HTTP_receive,      'receive',                 \
                   HTTP_free,         'free'
@@ -404,8 +405,14 @@ szZ str_filter_path_p1,   '/_matrix/client/v3/user/'
 szZ str_filter_path_p2,   '/filter'
 szZ str_sync_path_p1,     '/_matrix/client/v3/sync?filter='
 szZ str_sync_path_p2,     '&timeout=0'
+szZ str_send_path_p1,     '/_matrix/client/v3/rooms/'
+szZ str_send_path_p2,     '/send/m.room.message/'
 
 szZ filter_body,         '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.avatar"]},"timeline":{"limit":20}}}'
+
+; p1 + escaped message body + p2
+szZ json_send_p1,        '{"msgtype":"m.text","body":"'
+szZ json_send_p2,        '"}'
 
 access_token_len          dd 0
 login_error_flag          dd 0
@@ -414,6 +421,8 @@ login_status_len          dd 0
 login_body_len            dd 0
 user_id_len               dd 0
 filter_id_len             dd 0
+send_body_len             dd 0
+send_txn_counter          dd 0
 
 ;------------------------------
 ; Uninitialized Data Section
@@ -435,6 +444,8 @@ user_id_buf               rb 256
 filter_id_buf             rb 64
 filter_path_buf           rb 320
 sync_path_buf             rb 320
+send_path_buf             rb 320
+send_body_buf             rb 2048
 
 login_error_text          rb 256
 
