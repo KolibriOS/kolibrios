@@ -95,7 +95,7 @@ copy_asciiz:
 ;? Measures a NUL-terminated string.                                          ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = ASCIIZ pointer                                                  ;;
-;< OUT: eax = length, not including the terminator                           ;;
+;< OUT: eax = length, not including the terminator                            ;;
 ;;============================================================================;;
 strlen_asciiz:
         push     esi
@@ -109,4 +109,46 @@ strlen_asciiz:
         jmp      .loop
 .done:
         pop      esi
+        ret
+
+
+;;============================================================================;;
+; json_cmp_asciiz ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Compares a json_string value's characters against an ASCIIZ string.        ;;
+;;----------------------------------------------------------------------------;;
+;> IN : edx = json_value* (must be type json_string), eax = ASCIIZ pointer    ;;
+;>      eax = ASCIIZ pointer                                                  ;;
+;< OUT: eax = 1 if equal, 0 if not                                            ;;
+;;============================================================================;;
+json_cmp_asciiz:
+        push     esi edi ecx
+        mov      esi, [edx + json_value.u_ptr]
+        mov      ecx, [edx + json_value.u_length]
+        mov      edi, eax
+
+.loop:
+        test     ecx, ecx
+        jz       .check_end
+        mov      dl, byte [edi]
+        test     dl, dl
+        jz       .not_equal                    ; json string len > ASCIIZ string len
+        cmp      dl, byte [esi]
+        jne      .not_equal
+        inc      esi
+        inc      edi
+        dec      ecx
+        jmp      .loop
+
+.check_end:
+        cmp      byte [edi], 0
+        jne      .not_equal
+
+        pop      ecx edi esi
+        mov      eax, 1
+        ret
+
+.not_equal:
+        pop      ecx edi esi
+        xor      eax, eax
         ret
