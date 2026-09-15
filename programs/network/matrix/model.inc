@@ -25,5 +25,6 @@ struct Room
         name_len        dd ?
         msg_array       dd ?
         msg_count       dd ?
+        msg_capacity    dd ?
         scroll_offset   dd ?
 ends

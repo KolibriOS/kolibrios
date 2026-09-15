@@ -11,45 +11,47 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 
-__DEBUG__               equ 1
-__DEBUG_LEVEL__         equ 1
+__DEBUG__                               equ 1
+__DEBUG_LEVEL__                         equ 1
 
 
-version                 equ '0.1b'
+version                                 equ '0.1b'
 
-; CONSTANTS
-WIN_W                   equ 640
-WIN_H                   equ 480
+; CONSTANTS             
+WIN_W                                   equ 640
+WIN_H                                   equ 480
 
-BTN_SEND_ID             equ 10
-BTN_LOGIN_ID            equ 11
-BTN_SYNC_ID             equ 12
+BTN_SEND_ID                             equ 10
+BTN_LOGIN_ID                            equ 11
+BTN_SYNC_ID                             equ 12
 
-ROOM_BUTTON_H           equ 25
-MESSAGE_BLOCK_H         equ 32
+ROOM_BUTTON_H                           equ 25
+MESSAGE_BLOCK_H                         equ 32
 
-SCROLLBAR_WIDTH         equ 14
-TOP_Y                   equ 0
-INPUTBOX_HEIGHT         equ 30
+SCROLLBAR_WIDTH                         equ 14
+TOP_Y                                   equ 0
+INPUTBOX_HEIGHT                         equ 30
 
-LOGIN_FIELD_WIDTH       equ 260
-LOGIN_FIELD_GAP         equ 30
-LOGIN_BUTTON_W          equ 80
-LOGIN_BUTTON_H          equ 22
-LOGIN_BUTTON_GAP        equ 20
-LOGIN_FORM_TOP_MARGIN   equ 0           ; useful for putting intro header and stuff
-LOGIN_HEADING_GAP       equ 40
-LOGIN_LABEL_GAP         equ 16
-LOGIN_ERROR_GAP         equ 14
+LOGIN_FIELD_WIDTH                       equ 260
+LOGIN_FIELD_GAP                         equ 30
+LOGIN_BUTTON_W                          equ 80
+LOGIN_BUTTON_H                          equ 22
+LOGIN_BUTTON_GAP                        equ 20
+LOGIN_FORM_TOP_MARGIN                   equ 0           ; useful for putting intro header and stuff
+LOGIN_HEADING_GAP                       equ 40
+LOGIN_LABEL_GAP                         equ 16
+LOGIN_ERROR_GAP                         equ 14
 
-FONT_CHAR_W             equ 6
+FONT_CHAR_W                             equ 6
 
-JSON_BUF_MAX_SIZE       equ 8192 * 2
+JSON_BUF_MAX_SIZE                       equ 8192 * 2
 
-ROOM_BUTTON_ID_BASE     equ 100
-ROOM_ID_MAX_LEN         equ 128
-ROOM_NAME_MAX_LEN       equ 128
-ROOM_ARRAY_CAPACITY     equ 10
+ROOM_BUTTON_ID_BASE                     equ 100
+ROOM_ID_MAX_LEN                         equ 128
+ROOM_NAME_MAX_LEN                       equ 128
+ROOM_ARRAY_CAPACITY                     equ 10
+
+MSG_ARRAY_INITIAL_CAPACITY              equ 16
 
 
 

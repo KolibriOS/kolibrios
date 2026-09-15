@@ -201,12 +201,173 @@ find_room_by_id:
 
 
 ;;============================================================================;;
+; append_message_to_room ;////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Appends one message to a room's message list.                              ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Room*                                                           ;;
+;>      esi = Message*                                                        ;;
+;< OUT: eax = 0 on success, -1 on failure                                     ;;
+;;----------------------------------------------------------------------------;;
+;< All registers are preserved except eax.                                    ;;
+;;============================================================================;;
+struct append_locals
+        room            dd ?    ; Room*
+        src             dd ?    ; Message*
+        sender_len      dd ?    ; raw sender byte count (no NUL)
+        body_len        dd ?    ; raw body byte count (no NUL)
+        text_block      dd ?    ; sender + NUL + body + NUL (for now)
+ends
+
+append_message_to_room:
+        push     ebp
+        mov      ebp, esp
+        push     ebx ecx edx esi edi
+        sub      esp, sizeof.append_locals
+
+        virtual at ebp - sizeof.append_locals
+          locals append_locals
+        end virtual
+
+        mov      [locals.room], ebx
+        mov      [locals.src], esi
+
+        mov      eax, [esi + Message.sender_len]
+        mov      [locals.sender_len], eax
+        mov      eax, [esi + Message.body_len]
+        mov      [locals.body_len], eax
+
+; text block
+        mov      ecx, [locals.sender_len]
+        add      ecx, [locals.body_len]
+        add      ecx, 2                                 ; two NULs
+        mcall    SF_SYS_MISC, SSF_MEM_ALLOC, ecx
+        test     eax, eax
+        jz       .fail
+        mov      [locals.text_block], eax
+
+        cld
+        mov      edi, eax
+        mov      esi, [locals.src]
+        mov      esi, [esi + Message.sender_ptr]
+        mov      ecx, [locals.sender_len]
+        rep      movsb
+        mov      byte [edi], 0
+        inc      edi
+
+        mov      esi, [locals.src]
+        mov      esi, [esi + Message.body_ptr]
+        mov      ecx, [locals.body_len]
+        rep      movsb
+        mov      byte [edi], 0
+
+; message array
+        mov      ebx, [locals.room]
+        mov      eax, [ebx + Room.msg_count]
+        cmp      eax, [ebx + Room.msg_capacity]
+        jb       .have_capacity                         ; enough capacity in the array already 
+
+        call     .grow_array
+        test     eax, eax
+        jz       .have_capacity
+        jmp      .fail_free_text                        ; failed to grow so just free the text block
+
+.have_capacity:
+        mov      ebx, [locals.room]
+        mov      eax, [ebx + Room.msg_count]
+        imul     eax, sizeof.Message
+        add      eax, [ebx + Room.msg_array]            ; pointer to the next free msg slot
+
+; sender
+        mov      ecx, [locals.text_block]
+        mov      [eax + Message.sender_ptr], ecx
+        mov      edx, [locals.sender_len]
+        inc      edx
+        mov      [eax + Message.sender_len], edx        ; includes NUL
+
+; body
+        add      ecx, edx
+        mov      [eax + Message.body_ptr], ecx
+        mov      edx, [locals.body_len]
+        inc      edx
+        mov      [eax + Message.body_len], edx          ; includes NUL
+
+        inc      dword [ebx + Room.msg_count]
+
+        xor      eax, eax
+        jmp      .done
+
+
+; doubling the message array capacity, if needed
+.grow_array:
+        mov      ebx, [locals.room]
+        mov      eax, [ebx + Room.msg_capacity]
+        test     eax, eax
+        jnz      .double
+        mov      eax, MSG_ARRAY_INITIAL_CAPACITY
+        jmp      .have_new_capacity
+
+.double:
+        shl      eax, 1
+
+.have_new_capacity:
+        push     eax                                    ; new capacity
+
+        imul     eax, sizeof.Message
+        mcall    SF_SYS_MISC, SSF_MEM_ALLOC, eax
+        test     eax, eax
+        jnz      @f
+        pop      ecx
+        mov      eax, -1
+        ret
+  @@:
+        push     eax                                    ; new array pointer
+
+; copy the existing message entries across, if any
+        mov      ebx, [locals.room]
+        mov      ecx, [ebx + Room.msg_count]
+        test     ecx, ecx
+        jz       .nothing_to_copy
+
+        imul     ecx, sizeof.Message
+        mov      esi, [ebx + Room.msg_array]
+        mov      edi, [esp]                             ; the new array
+        rep      movsb
+
+.nothing_to_copy:
+        mov      ebx, [locals.room]
+        mov      ecx, [ebx + Room.msg_array]
+        test     ecx, ecx
+        jz       .no_old_array
+        mcall    SF_SYS_MISC, SSF_MEM_FREE, ecx
+
+.no_old_array:
+        pop      eax                                   ; the new array
+        mov      [ebx + Room.msg_array], eax
+        pop      eax                                   ; the new capacity
+        mov      [ebx + Room.msg_capacity], eax
+
+        xor      eax, eax
+        ret
+
+.fail_free_text:
+        mov      ecx, [locals.text_block]
+        mcall    SF_SYS_MISC, SSF_MEM_FREE, ecx
+
+.fail:
+        mov      eax, -1
+
+.done:
+        add      esp, sizeof.append_locals
+        pop      edi esi edx ecx ebx
+        pop      ebp
+        ret
+
+
+;;============================================================================;;
 ; map_rooms_from_sync ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Maps data from a /sync response to application-specific structures.        ;;
-;?                                                                            ;;
-;? Note: This proc always does a full rebuild of the destination structures   ;; 
-;? it does not merge or append.                                               ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = json_value* (root of the full /sync response)                   ;;
 ;< OUT: eax = 0 on success, -1 if the response has nothing to map             ;;
