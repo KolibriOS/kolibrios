@@ -209,7 +209,7 @@ find_room_by_id:
 ;? it does not merge or append.                                               ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = json_value* (root of the full /sync response)                   ;;
-;< OUT: eax = 0 on success, -1 if the response has no rooms.join object       ;;
+;< OUT: eax = 0 on success, -1 if the response has nothing to map             ;;
 ;;============================================================================;;
 map_rooms_from_sync:
         mov      ebx, eax
@@ -228,17 +228,31 @@ map_rooms_from_sync:
         cmp      dword [eax + json_value.type], json_object     ; a json object?
         jne      .bad_shape
 
-        mov      ecx, [eax + json_value.u_length]               ; number of joined rooms
-        mov      [room_count], ecx
         mov      esi, [eax + json_value.u_ptr]                  ; json_object_entry array
-        mov      ebp, room_array                                ; current Room* slot
+        mov      ecx, [eax + json_value.u_length]               ; rooms in this response
 
         test     ecx, ecx
-        jz       .done
+        jz       .nothing_to_map
 
 .room_loop:
         push     ecx esi
-        mov      ebx, [esi + json_object_entry.value]
+
+; find the room by id, or just append a fresh slot for it
+        mov      eax, [esi + json_object_entry.name]            ; room id
+        call     find_room_by_id
+        test     ebx, ebx
+        jnz      .have_room
+
+; new room?
+        mov      ebx, [esi + json_object_entry.value]           ; this room's object
+        mov      eax, [room_count]
+        cmp      eax, ROOM_ARRAY_CAPACITY
+        jae      .room_full
+
+        inc      dword [room_count]
+        imul     eax, sizeof.Room
+        add      eax, room_array
+        mov      ebp, eax                                       ; the slot to fill
 
 ; store room ID
         mov      eax, [esi + json_object_entry.name]
@@ -253,6 +267,15 @@ map_rooms_from_sync:
         lea      edi, [ebp + Room.id]
         rep      movsb
         mov      byte [edi], 0
+
+        mov      dword [ebp + Room.name_len], 0
+        jmp      .name_lookup
+
+.have_room:
+        mov      ebp, ebx                                       ; the existing slot
+        mov      ebx, [esi + json_object_entry.value]           ; this room's object
+
+.name_lookup:
 
 ; room name lookup
         push     ebx                                ; save the room object
@@ -297,14 +320,14 @@ map_rooms_from_sync:
 
 .name_lookup_done:
         test     edi, edi
-        jz       .use_id_as_name
+        jz       .no_name_event
 
 ; store content.name
         mov      ebx, edi
         mov      eax, key_name
         call     get_json_key_value                 ; content.name value
         test     edx, edx
-        jz       .use_id_as_name
+        jz       .no_name_event
 
         mov      esi, [edx + json_value.u_ptr]
         mov      ecx, [edx + json_value.u_length]
@@ -321,8 +344,10 @@ map_rooms_from_sync:
         mov      [ebp + Room.name_len], ecx
         jmp      .name_done
 
-; if no content.name, use the room ID as the name
-.use_id_as_name:
+.no_name_event:
+        cmp      dword [ebp + Room.name_len], 0
+        jnz      .name_done
+
         mov      ecx, [ebp + Room.id_len]
         lea      esi, [ebp + Room.id]
         lea      edi, [ebp + Room.name]
@@ -432,7 +457,7 @@ map_rooms_from_sync:
 .messages_done:
         mov      dword [ebp + Room.scroll_offset], 0
 
-        add      ebp, sizeof.Room
+.next_room:
         pop      esi
         add      esi, sizeof.json_object_entry
         pop      ecx
@@ -441,6 +466,15 @@ map_rooms_from_sync:
 
 .done:
         xor      eax, eax
+        ret
+
+.room_full:
+        DEBUGF   1, " . room_array is full, dropping room\n"
+        jmp      .next_room
+
+.nothing_to_map:
+        DEBUGF   1, " . sync response has an empty rooms.join\n"
+        mov      eax, -1
         ret
 
 .bad_shape:
