@@ -154,6 +154,53 @@ find_newest_event_of_type:
 
 
 ;;============================================================================;;
+; find_room_by_id ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Finds a room in room_array by its room ID, using a linear scan.            ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = pointer to ASCIIZ room ID                                       ;;
+;< OUT: ebx = Room* if found, else 0                                          ;;
+;? Clobbers eax, edx.                                                         ;;
+;;============================================================================;;
+find_room_by_id:
+        push     ecx esi edi ebp
+        mov      edi, eax                           ; the ID we are looking for
+        mov      esi, room_array
+        mov      ecx, [room_count]
+        test     ecx, ecx
+        jz       .not_found
+
+.room_scan:
+        lea      ebp, [esi + Room.id]
+        mov      edx, edi                           ; restart the comparison
+
+.strcmp:
+        mov      al, byte [edx]
+        cmp      al, byte [ebp]
+        jne      .next_room
+        test     al, al
+        jz       .found
+        inc      edx
+        inc      ebp
+        jmp      .strcmp
+
+.next_room:
+        add      esi, sizeof.Room
+        dec      ecx
+        jnz      .room_scan
+
+.not_found:
+        xor      ebx, ebx
+        pop      ebp edi esi ecx
+        ret
+
+.found:
+        mov      ebx, esi
+        pop      ebp edi esi ecx
+        ret
+
+
+;;============================================================================;;
 ; map_rooms_from_sync ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Maps data from a /sync response to application-specific structures.        ;;

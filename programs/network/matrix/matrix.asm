@@ -49,6 +49,7 @@ JSON_BUF_MAX_SIZE       equ 8192 * 2
 ROOM_BUTTON_ID_BASE     equ 100
 ROOM_ID_MAX_LEN         equ 128
 ROOM_NAME_MAX_LEN       equ 128
+ROOM_ARRAY_CAPACITY     equ 10
 
 
 
@@ -464,6 +465,6 @@ xsize                     dd ?
 ysize                     dd ?
 thread_info               process_information
 
-room_array                rb sizeof.Room * 10
+room_array                rb sizeof.Room * ROOM_ARRAY_CAPACITY
 
 KOS_APP_END
