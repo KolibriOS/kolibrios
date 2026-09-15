@@ -348,6 +348,12 @@ append_message_to_room:
         inc      edx
         mov      [eax + Message.body_len], edx          ; includes NUL
 
+; event id
+        mov      esi, [locals.src]
+        lea      esi, [esi + Message.event_id]
+        lea      edi, [eax + Message.event_id]
+        call     copy_asciiz
+
         inc      dword [ebx + Room.msg_count]
 
         xor      eax, eax
@@ -617,8 +623,34 @@ map_rooms_from_sync:
         test     eax, eax
         jz       .msg_next
 
+        mov      eax, key_event_id
+        call     get_json_key_value                         ; event_id
+        test     edx, edx
+        jz       .msg_next
+
+        mov      ecx, [edx + json_value.u_length]
+        cmp      ecx, EVENT_ID_MAX_LEN - 1
+        ja       .msg_next
+        mov      esi, [edx + json_value.u_ptr]
+        mov      edi, event_id_scratch
+        rep      movsb
+        mov      byte [edi], 0
+
+        mov      ebx, ebp
+        mov      eax, event_id_scratch
+        call     find_message_by_event_id
+        test     ebx, ebx
+        jnz      .msg_next
+
+        mov      ebx, [esp]
+        mov      ebx, [ebx]
+
 ; reserve a source descriptor
         sub      esp, sizeof.Message
+
+        mov      esi, event_id_scratch
+        lea      edi, [esp + Message.event_id]
+        call     copy_asciiz
 
         mov      eax, key_sender
         call     get_json_key_value                         ; sender

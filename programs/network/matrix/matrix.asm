@@ -409,6 +409,7 @@ szZ key_access_token,     'access_token'
 szZ key_user_id,          'user_id'
 szZ key_filter_id,        'filter_id'
 szZ key_error,            'error'
+szZ key_event_id,         'event_id'
 
 ; --- API endpoints ---
 szZ str_login_path,       '/_matrix/client/v3/login'
@@ -461,6 +462,8 @@ sync_path_buf             rb 320
 send_path_buf             rb 320
 send_body_buf             rb 2048
 next_batch_buf            rb 512
+send_event_id_buf         rb EVENT_ID_MAX_LEN
+event_id_scratch          rb EVENT_ID_MAX_LEN
 
 login_error_text          rb 256
 
