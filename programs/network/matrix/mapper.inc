@@ -429,6 +429,10 @@ map_rooms_from_sync:
         rep      movsb
         mov      byte [edi], 0
 
+; a fresh start
+        mov      dword [ebp + Room.msg_array], 0
+        mov      dword [ebp + Room.msg_count], 0
+        mov      dword [ebp + Room.msg_capacity], 0
         mov      dword [ebp + Room.name_len], 0
         jmp      .name_lookup
 
@@ -522,10 +526,6 @@ map_rooms_from_sync:
 .name_done:
         pop      ebx
 
-; messages
-        mov      dword [ebp + Room.msg_array], 0
-        mov      dword [ebp + Room.msg_count], 0
-
         mov      eax, key_timeline
         call     get_json_key_value                         ; room.timeline
         test     edx, edx
@@ -545,18 +545,7 @@ map_rooms_from_sync:
         test     ecx, ecx
         jz       .messages_done
 
-; allocate message array memory
-        push     eax                                        ; events array
-        imul     ecx, sizeof.Message
-        pusha
-        mcall    SF_SYS_MISC, SSF_MEM_ALLOC, ecx
-        mov      [ebp + Room.msg_array], eax
-        popa
-        pop      eax
-
-        mov      ecx, [eax + json_value.u_length]
         mov      esi, [eax + json_value.u_ptr]              ; json_value** (event pointers)
-        mov      edi, [ebp + Room.msg_array]
 
 .msg_scan:
         push     ecx esi
@@ -572,48 +561,55 @@ map_rooms_from_sync:
         test     eax, eax
         jz       .msg_next
 
+; reserve a source descriptor
+        sub      esp, sizeof.Message
+
         mov      eax, key_sender
         call     get_json_key_value                         ; sender
-
         test     edx, edx
-        jz       .msg_next
+        jz       .msg_drop
 
         mov      eax, [edx + json_value.u_ptr]
         mov      ecx, [edx + json_value.u_length]
-        inc      ecx
-        mov      [edi + Message.sender_ptr], eax
-        mov      [edi + Message.sender_len], ecx
+        mov      [esp + Message.sender_ptr], eax
+        mov      [esp + Message.sender_len], ecx
 
         mov      eax, key_content
         call     get_json_key_value                         ; content
         test     edx, edx
-        jz       .msg_next
+        jz       .msg_drop
 
         mov      ebx, edx
         mov      eax, key_body
         call     get_json_key_value                         ; body
         test     edx, edx
-        jz       .msg_next
+        jz       .msg_drop
 
         mov      eax, [edx + json_value.u_ptr]
         mov      ecx, [edx + json_value.u_length]
-        inc      ecx
-        mov      [edi + Message.body_ptr], eax
-        mov      [edi + Message.body_len], ecx
+        mov      [esp + Message.body_ptr], eax
+        mov      [esp + Message.body_len], ecx
 
-        add      edi, sizeof.Message                        ; only advance on a full message
+        mov      esi, esp                                   ; source descriptor
+        mov      ebx, ebp                                   ; ebx = Room*
+        call     append_message_to_room
+        test     eax, eax
+        jz       .msg_done
+
+        DEBUGF   1, " . failed to append message\n"
+
+.msg_done:
+        add      esp, sizeof.Message
+        jmp      .msg_next
+
+.msg_drop:
+        add      esp, sizeof.Message
 
 .msg_next:
         pop      esi ecx
         add      esi, 4
         dec      ecx
         jnz      .msg_scan
-
-; message count (message is a fixed 16 bytes)
-        mov      eax, edi
-        sub      eax, [ebp + Room.msg_array]
-        shr      eax, 4
-        mov      [ebp + Room.msg_count], eax
 
 .messages_done:
         mov      dword [ebp + Room.scroll_offset], 0
