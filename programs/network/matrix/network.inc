@@ -684,6 +684,7 @@ matrix_sync:
 ;;============================================================================;;
 matrix_send_message:
         push     esi ecx
+        mov      byte [send_event_id_buf], 0
 
 ; build the request path
         mov      edi, send_path_buf
@@ -735,6 +736,44 @@ matrix_send_message:
         ret
 
 .ok:
+        cmp      ebx, JSON_BUF_MAX_SIZE - 1
+        jb       @f
+        mov      ebx, JSON_BUF_MAX_SIZE - 1
+  @@:
+        mov      byte [json_buf + ebx], 0
+        cinvoke  json_parse_ex, app_json_settings, json_buf, ebx, 0
+        test     eax, eax
+        jz       .parse_error
+        push     eax
+
+        mov      ebx, eax
+        mov      eax, key_event_id
+        call     get_json_key_value
+        test     edx, edx
+        jz       .response_error
+
+        mov      ecx, [edx + json_value.u_length]
+        cmp      ecx, EVENT_ID_MAX_LEN - 1
+        ja       .response_error
+        mov      esi, [edx + json_value.u_ptr]
+        mov      edi, send_event_id_buf
+        rep      movsb
+        mov      byte [edi], 0
+
+        pop      eax
+        cinvoke  json_value_free_ex, app_json_settings, eax
         DEBUGF   1, " . message sent ok\n"
         xor      eax, eax
+        ret
+
+.response_error:
+        pop      eax
+        cinvoke  json_value_free_ex, app_json_settings, eax
+        DEBUGF   1, " . send response has no valid event_id\n"
+        mov      eax, -1
+        ret
+
+.parse_error:
+        DEBUGF   1, " . send response is not valid JSON\n"
+        mov      eax, -1
         ret
