@@ -401,6 +401,8 @@ send_clicked:
         test     eax, eax
         jz       @f
         DEBUGF   1, " !Error: failed to send message\n"
+        jmp      .clear_and_draw
+
   @@:
         mov      ebx, [active_room_ptr]
         test     ebx, ebx
@@ -413,6 +415,9 @@ send_clicked:
         mov      dword [esp + Message.body_ptr], input_text
         mov      eax, [send_input_box.size]
         mov      [esp + Message.body_len], eax
+        mov      esi, send_event_id_buf
+        lea      edi, [esp + Message.event_id]
+        call     copy_asciiz
 
         mov      esi, esp                       ; source descriptor
         call     append_message_to_room
