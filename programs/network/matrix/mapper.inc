@@ -209,6 +209,54 @@ find_room_by_id:
 
 
 ;;============================================================================;;
+; find_message_by_event_id ;//////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Finds a message in a room's message list by its event_id, using a          ;;
+;? linear scan.                                                               ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Room*.                                                          ;;
+;>      eax = pointer to ASCIIZ event_id                                      ;;
+;< OUT: ebx = Message* if found, else 0                                       ;;
+;;============================================================================;;
+find_message_by_event_id:
+        push     ecx esi edi ebp
+        mov      edi, eax                            ; the event_id
+        mov      esi, [ebx + Room.msg_array]
+        mov      ecx, [ebx + Room.msg_count]
+        test     ecx, ecx
+        jz       .not_found
+
+.msg_scan:
+        lea      ebp, [esi + Message.event_id]
+        mov      edx, edi                            ; restart the comparison
+
+.strcmp:
+        mov      al, byte [edx]
+        cmp      al, byte [ebp]
+        jne      .next_msg
+        test     al, al
+        jz       .found
+        inc      edx
+        inc      ebp
+        jmp      .strcmp
+
+.next_msg:
+        add      esi, sizeof.Message
+        dec      ecx
+        jnz      .msg_scan
+
+.not_found:
+        xor      ebx, ebx
+        pop      ebp edi esi ecx
+        ret
+
+.found:
+        mov      ebx, esi
+        pop      ebp edi esi ecx
+        ret
+
+
+;;============================================================================;;
 ; append_message_to_room ;////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Appends one message to a room's message list.                              ;;
