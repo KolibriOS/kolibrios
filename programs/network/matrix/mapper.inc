@@ -61,7 +61,14 @@ json_mem_free:
 ;;============================================================================;;
 get_json_key_value:
         push     ecx esi edi eax ebx
+
+        cmp      dword [ebx + json_value.type], json_object
+        jne      .not_found
+
         mov      ecx, [ebx + json_value.u_length]       ; number of keys
+        test     ecx, ecx
+        jz       .not_found
+
         mov      esi, [ebx + json_value.u_ptr]          ; json_object_entry array
 
 .find_key:
@@ -84,6 +91,7 @@ get_json_key_value:
         dec      ecx
         jnz      .find_key
 
+.not_found:
         pop      ebx eax edi esi ecx
         xor      edx, edx
         ret
