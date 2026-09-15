@@ -403,60 +403,27 @@ send_clicked:
         DEBUGF   1, " !Error: failed to send message\n"
   @@:
         mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       .clear_and_draw
 
-        push     ebx
-        mov      ecx, [send_input_box.size]
-        mcall    SF_SYS_MISC, SSF_MEM_ALLOC, ecx        ; allocate heap memory for the typed text
-        pop      ebx
-        
-        test     eax, eax                   
-        jz      .clear_and_draw
+; add the message to the room's own history
+        sub      esp, sizeof.Message
+        mov      dword [esp + Message.sender_ptr], str_you
+        mov      dword [esp + Message.sender_len], str_you.size
+        mov      dword [esp + Message.body_ptr], input_text
+        mov      eax, [send_input_box.size]
+        mov      [esp + Message.body_len], eax
 
-; copy the typed text
-        mov      edi, eax                               ; destination: heap memory
-        mov      esi, input_text                        ; source
-        mov      ecx, [send_input_box.size]
-        rep movsb
+        mov      esi, esp                       ; source descriptor
+        call     append_message_to_room
+        add      esp, sizeof.Message
+        test     eax, eax
+        jz       @f
+        DEBUGF   1, " !Error: could not append sent message\n"
 
-        push     eax                                    ; string pointer
-        push     dword [send_input_box.size]            ; string size
-
-        mov      eax, [ebx + Room.msg_count]
-        inc      eax
-        push     eax                                    ; new message count
-        
-        imul     eax, sizeof.Message                    ; calculate new array size
-        push     ebx
-        mcall    SF_SYS_MISC, SSF_MEM_ALLOC, eax        ; allocate new array memory
-        pop      ebx
-
-; copy old messages to the new array
-        mov      edi, eax                               ; destination: new array
-        mov      ecx, [ebx + Room.msg_count]
-        imul     ecx, sizeof.Message                    ; calculate size of old array
-        test     ecx, ecx
-        jz       .skip_copy                             ; no old messages to copy
-        
-        mov      esi, [ebx + Room.msg_array]            ; source
-        rep movsb
-
-.skip_copy:
-; add the new message at the end of the array
-        mov      dword [edi + Message.sender_ptr], str_you
-        mov      dword [edi + Message.sender_len], str_you.size + 1
-        
-        pop      ecx                            ; new message count
-        pop      edx                            ; string size
-        pop      esi                            ; string pointer
-        
-        mov      dword [edi + Message.body_ptr], esi
-        mov      dword [edi + Message.body_len], edx
-
-; update the Room data
-        mov      [ebx + Room.msg_array], eax
-        mov      [ebx + Room.msg_count], ecx
-
+  @@:
 ; display the latest messages
+        mov      ecx, [ebx + Room.msg_count]
         mov      eax, [chat_visible_lines]
         cmp      ecx, eax                       ; more messages than visible lines?
         jbe      .clear_and_draw
