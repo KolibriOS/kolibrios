@@ -320,6 +320,18 @@ draw_main_window:
         mcall    SF_DRAW_TEXT, ecx, 0x00000000, edx, esi
         pop      ebx
 
+        test     dword [ebx + Message.flags], MESSAGE_FLAG_EDITED
+        jz       .no_edited_marker
+        mov      ecx, [ebx + Message.body_len]
+        dec      ecx
+        imul     ecx, FONT_CHAR_W
+        add      ecx, 170
+        shl      ecx, 16
+        add      ecx, edi
+        mcall    SF_DRAW_TEXT, ecx, 0x00000000, str_message_edited, str_message_edited.size
+
+.no_edited_marker:
+
         popa
 
         add      ebx, sizeof.Message         ; next message
