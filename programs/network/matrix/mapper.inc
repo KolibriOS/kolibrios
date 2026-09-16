@@ -457,6 +457,7 @@ append_message_to_room:
         lea      esi, [esi + Message.event_id]
         lea      edi, [eax + Message.event_id]
         call     copy_asciiz
+        mov      dword [eax + Message.flags], 0
 
         inc      dword [ebx + Room.msg_count]
 
@@ -736,6 +737,94 @@ map_rooms_from_sync:
         test     eax, eax
         jz       .msg_next
 
+; handles replace event
+        mov      ebx, [esp]
+        mov      ebx, [ebx]
+        mov      eax, key_content
+        call     get_json_key_value                         ; content
+        test     edx, edx
+        jz       .new_message
+
+        mov      ebx, edx
+        mov      eax, key_relates_to
+        call     get_json_key_value                         ; content.m.relates_to
+        test     edx, edx
+        jz       .new_message
+
+        mov      ebx, edx
+        mov      eax, key_rel_type
+        call     get_json_key_value                         ; rel_type
+        test     edx, edx
+        jz       .new_message
+
+        mov      eax, str_m_replace
+        call     json_cmp_asciiz
+        test     eax, eax
+        jz       .new_message
+
+        mov      ebx, [esp]
+        mov      ebx, [ebx]
+        mov      eax, key_content
+        call     get_json_key_value
+        test     edx, edx
+        jz       .msg_next
+        mov      ebx, edx
+        mov      eax, key_relates_to
+        call     get_json_key_value
+        test     edx, edx
+        jz       .msg_next
+        mov      ebx, edx
+        mov      eax, key_event_id
+        call     get_json_key_value                         ; target event_id
+        test     edx, edx
+        jz       .msg_next
+
+        mov      ecx, [edx + json_value.u_length]
+        cmp      ecx, EVENT_ID_MAX_LEN - 1
+        ja       .msg_next
+        mov      esi, [edx + json_value.u_ptr]
+        mov      edi, event_id_scratch
+        rep      movsb
+        mov      byte [edi], 0
+
+        mov      ebx, ebp
+        mov      eax, event_id_scratch
+        call     find_message_by_event_id
+        test     ebx, ebx
+        jz       .msg_next
+        push     ebx                                          ; target message
+
+        mov      ebx, [esp + 4]
+        mov      ebx, [ebx]
+        mov      eax, key_content
+        call     get_json_key_value
+        test     edx, edx
+        jz       .edit_drop
+        mov      ebx, edx
+        mov      eax, key_new_content
+        call     get_json_key_value                           ; content.m.new_content
+        test     edx, edx
+        jz       .edit_drop
+        mov      ebx, edx
+        mov      eax, key_body
+        call     get_json_key_value                           ; replacement body
+        test     edx, edx
+        jz       .edit_drop
+
+        mov      esi, [edx + json_value.u_ptr]
+        mov      ecx, [edx + json_value.u_length]
+        mov      edx, MESSAGE_FLAG_EDITED
+        pop      ebx
+        call     replace_message_body
+        jmp      .msg_next
+
+.edit_drop:
+        pop      ebx
+        jmp      .msg_next
+
+.new_message:
+        mov      ebx, [esp]
+        mov      ebx, [ebx]
         mov      eax, key_event_id
         call     get_json_key_value                         ; event_id
         test     edx, edx

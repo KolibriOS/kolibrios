@@ -359,13 +359,18 @@ szZ key_join,             'join'
 szZ key_type,             'type'
 szZ key_content,          'content'
 szZ key_redacts,          'redacts'
+szZ key_relates_to,       'm.relates_to'
+szZ key_rel_type,         'rel_type'
+szZ key_new_content,      'm.new_content'
 szZ key_state,            'state'
 szZ key_timeline,         'timeline'
 szZ key_events,           'events'
 szZ str_m_room_name,      'm.room.name'
 szZ str_m_room_message,   'm.room.message'
 szZ str_m_room_redaction, 'm.room.redaction'
+szZ str_m_replace,        'm.replace'
 szZ str_message_deleted,  '[message deleted]'
+szZ str_message_edited,   ' (edited)'
 
 current_json_root         dd 0
 current_sync_root         dd 0
