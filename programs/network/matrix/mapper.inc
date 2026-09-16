@@ -282,43 +282,43 @@ append_message_to_room:
         sub      esp, sizeof.append_locals
 
         virtual at ebp - sizeof.append_locals
-          locals append_locals
+          append_frame append_locals
         end virtual
 
-        mov      [locals.room], ebx
-        mov      [locals.src], esi
+        mov      [append_frame.room], ebx
+        mov      [append_frame.src], esi
 
         mov      eax, [esi + Message.sender_len]
-        mov      [locals.sender_len], eax
+        mov      [append_frame.sender_len], eax
         mov      eax, [esi + Message.body_len]
-        mov      [locals.body_len], eax
+        mov      [append_frame.body_len], eax
 
 ; text block
-        mov      ecx, [locals.sender_len]
-        add      ecx, [locals.body_len]
+        mov      ecx, [append_frame.sender_len]
+        add      ecx, [append_frame.body_len]
         add      ecx, 2                                 ; two NULs
         mcall    SF_SYS_MISC, SSF_MEM_ALLOC, ecx
         test     eax, eax
         jz       .fail
-        mov      [locals.text_block], eax
+        mov      [append_frame.text_block], eax
 
         cld
         mov      edi, eax
-        mov      esi, [locals.src]
+        mov      esi, [append_frame.src]
         mov      esi, [esi + Message.sender_ptr]
-        mov      ecx, [locals.sender_len]
+        mov      ecx, [append_frame.sender_len]
         rep      movsb
         mov      byte [edi], 0
         inc      edi
 
-        mov      esi, [locals.src]
+        mov      esi, [append_frame.src]
         mov      esi, [esi + Message.body_ptr]
-        mov      ecx, [locals.body_len]
+        mov      ecx, [append_frame.body_len]
         rep      movsb
         mov      byte [edi], 0
 
 ; message array
-        mov      ebx, [locals.room]
+        mov      ebx, [append_frame.room]
         mov      eax, [ebx + Room.msg_count]
         cmp      eax, [ebx + Room.msg_capacity]
         jb       .have_capacity                         ; enough capacity in the array already 
@@ -329,27 +329,27 @@ append_message_to_room:
         jmp      .fail_free_text                        ; failed to grow so just free the text block
 
 .have_capacity:
-        mov      ebx, [locals.room]
+        mov      ebx, [append_frame.room]
         mov      eax, [ebx + Room.msg_count]
         imul     eax, sizeof.Message
         add      eax, [ebx + Room.msg_array]            ; pointer to the next free msg slot
 
 ; sender
-        mov      ecx, [locals.text_block]
+        mov      ecx, [append_frame.text_block]
         mov      [eax + Message.sender_ptr], ecx
-        mov      edx, [locals.sender_len]
+        mov      edx, [append_frame.sender_len]
         inc      edx
         mov      [eax + Message.sender_len], edx        ; includes NUL
 
 ; body
         add      ecx, edx
         mov      [eax + Message.body_ptr], ecx
-        mov      edx, [locals.body_len]
+        mov      edx, [append_frame.body_len]
         inc      edx
         mov      [eax + Message.body_len], edx          ; includes NUL
 
 ; event id
-        mov      esi, [locals.src]
+        mov      esi, [append_frame.src]
         lea      esi, [esi + Message.event_id]
         lea      edi, [eax + Message.event_id]
         call     copy_asciiz
@@ -362,7 +362,7 @@ append_message_to_room:
 
 ; doubling the message array capacity, if needed
 .grow_array:
-        mov      ebx, [locals.room]
+        mov      ebx, [append_frame.room]
         mov      eax, [ebx + Room.msg_capacity]
         test     eax, eax
         jnz      .double
@@ -386,7 +386,7 @@ append_message_to_room:
         push     eax                                    ; new array pointer
 
 ; copy the existing message entries across, if any
-        mov      ebx, [locals.room]
+        mov      ebx, [append_frame.room]
         mov      ecx, [ebx + Room.msg_count]
         test     ecx, ecx
         jz       .nothing_to_copy
@@ -397,7 +397,7 @@ append_message_to_room:
         rep      movsb
 
 .nothing_to_copy:
-        mov      ebx, [locals.room]
+        mov      ebx, [append_frame.room]
         mov      ecx, [ebx + Room.msg_array]
         test     ecx, ecx
         jz       .no_old_array
@@ -413,7 +413,7 @@ append_message_to_room:
         ret
 
 .fail_free_text:
-        mov      ecx, [locals.text_block]
+        mov      ecx, [append_frame.text_block]
         mcall    SF_SYS_MISC, SSF_MEM_FREE, ecx
 
 .fail:
