@@ -73,7 +73,6 @@ include "model.inc"
 include "gui.inc"
 include "json.inc"
 include "mapper.inc"
-include "data_source.inc"
 include "utils.inc"
 include "network.inc"
 
@@ -264,12 +263,6 @@ room_clicked:
 
 exit:
         call     matrix_logout
-
-        cmp      dword [current_json_root], 0
-        je       @f
-        cinvoke  json_value_free, [current_json_root]           ; free json tree
-
-  @@:
         mcall    -1
 
 
@@ -372,21 +365,6 @@ szZ str_m_replace,        'm.replace'
 szZ str_message_deleted,  '[message deleted]'
 szZ str_message_edited,   ' (edited)'
 
-current_json_root         dd 0
-current_sync_root         dd 0
-
-; --- Mock data source ---
-szZ mock_path,      '/HD0/1/NETWORK/mock.json'
-
-align 4
-file_info:
-    dd 0                        ; read file
-    dd 0, 0                     ; offset low, high
-    dd JSON_BUF_MAX_SIZE        ; bytes to read
-    dd json_buf                 ; buffer pointer
-    db 0                        ; flags
-    dd mock_path                ; file path pointer
-
 align 4
 app_json_settings:
     dd 0                        ; max_memory
@@ -398,8 +376,6 @@ app_json_settings:
 
 ; --- HTTP states ---
 szZ homeserver_url,      'https://matrix.org'
-
-http_identifier           dd 0
 
 ; --- Auth states ---
 szZ str_auth_prefix,      'Authorization: Bearer '
@@ -455,25 +431,18 @@ send_txn_counter          dd 0
 
 UDATA
 
+sync_context              rb sizeof.network_context
+send_context              rb sizeof.network_context
+
 ; buffers
 user_input_text           rb 256
 pass_input_text           rb 256
 input_text                rb 401
 chat_buffer               rb 400
-json_buf                  rb JSON_BUF_MAX_SIZE
-url_buf                   rb 512
-auth_header_buf           rb 512
 access_token_buf          rb 512
-login_body_buf            rb 2048
 user_id_buf               rb 256
 filter_id_buf             rb 64
-filter_path_buf           rb 320
-sync_path_buf             rb 320
-send_path_buf             rb 320
-send_body_buf             rb 2048
 next_batch_buf            rb 512
-send_event_id_buf         rb EVENT_ID_MAX_LEN
-event_id_scratch          rb EVENT_ID_MAX_LEN
 
 login_error_text          rb 256
 

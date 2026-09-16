@@ -16,19 +16,36 @@ virtual at 0
 end virtual
 
 ;;============================================================================;;
+; network_context ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Per-operation buffers and HTTP state.                                      ;;
+;;============================================================================;;
+struct network_context
+        ctx_http_id     dd ?
+        ctx_response    rb JSON_BUF_MAX_SIZE
+        ctx_url         rb 512
+        ctx_auth        rb 512
+        ctx_path        rb 512
+        ctx_body        rb 2048
+        ctx_event_id    rb EVENT_ID_MAX_LEN
+        ctx_scratch     rb EVENT_ID_MAX_LEN
+ends
+
+;;============================================================================;;
 ; build_api_url ;/////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Concatenates the configured homeserver base URL with a request path.       ;;
 ;;----------------------------------------------------------------------------;;
-;> IN : eax = pointer to ASCIIZ path (e.g. "/_matrix/client/versions")        ;;
-;< OUT: eax = pointer to url_buf, containing the full ASCIIZ URL              ;;
+;> IN : eax = pointer to ASCIIZ path                                          ;;
+;>      ebp = network_context*                                                ;;
+;< OUT: eax = pointer to context URL buffer                                   ;;
 ;;============================================================================;;
 build_api_url:
         push     ebx esi edi
         mov      ebx, eax                  ; save path pointer
 
         mov      esi, homeserver_url
-        mov      edi, url_buf
+        lea      edi, [ebp + network_context.ctx_url]
 
 .copy_base:
         lodsb
@@ -45,7 +62,7 @@ build_api_url:
         test     al, al
         jnz      .copy_path
 
-        mov      eax, url_buf
+        lea      eax, [ebp + network_context.ctx_url]
         pop      edi esi ebx
         ret
 
@@ -55,7 +72,8 @@ build_api_url:
 ;;----------------------------------------------------------------------------;;
 ;? Builds the "Authorization: Bearer <token>\r\n" header line.                ;;
 ;;----------------------------------------------------------------------------;;
-;< OUT: eax = pointer to auth_header_buf (ASCIIZ), or 0 if we have no token   ;;
+;> IN : ebp = network_context*                                                ;;
+;< OUT: eax = pointer to context auth header, or 0 if no token                ;;
 ;;============================================================================;;
 build_auth_header:
         cmp      dword [access_token_len], 0
@@ -66,7 +84,7 @@ build_auth_header:
   @@:
         push     esi edi
         mov      esi, str_auth_prefix
-        mov      edi, auth_header_buf
+        lea      edi, [ebp + network_context.ctx_auth]
 
 .copy_prefix:
         lodsb
@@ -83,7 +101,7 @@ build_auth_header:
         stosw
         mov      byte [edi], 0
 
-        mov      eax, auth_header_buf
+        lea      eax, [ebp + network_context.ctx_auth]
         pop      edi esi
         ret
 
@@ -94,34 +112,42 @@ build_auth_header:
 ;? Handles a GET request to the configured homeserver.                        ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = pointer to ASCIIZ request path                                  ;;
+;>      ebp = network_context*                                                ;;
 ;>      ecx = pointer to ASCIIZ add_header string, or 0 for none              ;;
 ;< OUT: eax = 0 on success, -1 on failure                                     ;;
-;<      ebx = byte length of response now in json_buf                         ;;
+;<      ebx = byte length of response now in context response_buf             ;;
 ;;============================================================================;;
 api_get:
+        push     ebp
         call     build_api_url
 
         invoke   HTTP_get, eax, 0, 0, ecx
         test     eax, eax
         jnz      .connected
+        pop      ebp
         mov      eax, -1
         ret
 
 .connected:
-        mov      [http_identifier], eax
+        mov      edx, [esp]
+        mov      [edx + network_context.ctx_http_id], eax
 
 .wait_for_response:
-        invoke   HTTP_receive, [http_identifier]
+        mov      edx, [esp]
+        invoke   HTTP_receive, [edx + network_context.ctx_http_id]
         test     eax, eax
         jnz      .wait_for_response
 
-        mov      ebp, [http_identifier]
+        mov      edx, [esp]
+        mov      ebp, [edx + network_context.ctx_http_id]
         mov      eax, [ebp + http_msg.status]
         cmp      eax, 200
         je       .status_ok
 
         DEBUGF   1, " . api_get failed, http status = %d\n", eax
-        invoke   HTTP_free, [http_identifier]
+        mov      edx, [esp]
+        invoke   HTTP_free, [edx + network_context.ctx_http_id]
+        pop      ebp
         mov      eax, -1
         ret
 
@@ -133,12 +159,15 @@ api_get:
         mov      ecx, JSON_BUF_MAX_SIZE - 1
   @@:
         mov      esi, [ebp + http_msg.content_ptr]
-        mov      edi, json_buf
+        mov      edx, [esp]
+        lea      edi, [edx + network_context.ctx_response]
         push     ecx
         rep      movsb
         pop      ebx
 
-        invoke   HTTP_free, [http_identifier]
+        mov      edx, [esp]
+        invoke   HTTP_free, [edx + network_context.ctx_http_id]
+        pop      ebp
         xor      eax, eax
         ret
 
@@ -152,39 +181,48 @@ api_get:
 ;>      esi = pointer to request body bytes (ignored if edx = 0)              ;;
 ;>      edx = length of request body, in bytes                                ;;
 ;>      ecx = pointer to ASCIIZ add_header string, or 0 for none              ;;
+;>      ebp = network_context*                                                ;;
 ;< OUT: eax = 0 on success, -1 on failure                                     ;;
-;<      ebx = byte length of response now in json_buf                         ;;
+;<      ebx = byte length of response now in context response buffer          ;;
 ;;============================================================================;;
 api_post:
+        push     ebp
         call     build_api_url
 
         invoke   HTTP_post, eax, 0, 0, ecx, content_type_json, edx
         test     eax, eax
         jnz      .connected
+        pop      ebp
         mov      eax, -1
         ret
 
 .connected:
-        mov      [http_identifier], eax
+        mov      edx, [esp]
+        mov      [edx + network_context.ctx_http_id], eax
 
         test     edx, edx
         jz       .sent
 
-        invoke   HTTP_send, [http_identifier], esi, edx
+        mov      ebx, [esp]
+        invoke   HTTP_send, [ebx + network_context.ctx_http_id], esi, edx
         cmp      eax, -1
         jne      .sent
 
-        invoke   HTTP_free, [http_identifier]
+        mov      ebx, [esp]
+        invoke   HTTP_free, [ebx + network_context.ctx_http_id]
+        pop      ebp
         mov      eax, -1
         ret
 
 .sent:
 .wait_for_response:
-        invoke   HTTP_receive, [http_identifier]
+        mov      ebx, [esp]
+        invoke   HTTP_receive, [ebx + network_context.ctx_http_id]
         test     eax, eax
         jnz      .wait_for_response
 
-        mov      ebp, [http_identifier]
+        mov      edx, [esp]
+        mov      ebp, [edx + network_context.ctx_http_id]
         mov      eax, [ebp + http_msg.status]
 
         mov      ecx, [ebp + http_msg.content_length]
@@ -193,12 +231,15 @@ api_post:
         mov      ecx, JSON_BUF_MAX_SIZE - 1
   @@:
         mov      esi, [ebp + http_msg.content_ptr]
-        mov      edi, json_buf
+        mov      edx, [esp]
+        lea      edi, [edx + network_context.ctx_response]
         push     ecx
         rep      movsb
         pop      ebx
 
-        invoke   HTTP_free, [http_identifier]
+        mov      edx, [esp]
+        invoke   HTTP_free, [edx + network_context.ctx_http_id]
+        pop      ebp
         xor      eax, eax
         ret
 
@@ -212,42 +253,53 @@ api_post:
 ;>      esi = pointer to request body bytes                                   ;;
 ;>      edx = length of request body, in bytes                                ;;
 ;>      ecx = pointer to ASCIIZ add_header string, or 0 for none              ;;
+;>      ebp = network_context*                                                ;;
 ;< OUT: eax = 0 on success, -1 on failure                                     ;;
-;<      ebx = byte length of response now in json_buf                         ;;
+;<      ebx = byte length of response now in context response buffer          ;;
 ;;============================================================================;;
 api_put:
+        push     ebp
         call     build_api_url
 
         invoke   HTTP_put, eax, 0, 0, ecx, content_type_json, edx
         test     eax, eax
         jnz      .connected
+        pop      ebp
         mov      eax, -1
         ret
 
 .connected:
-        mov      [http_identifier], eax
+        mov      edx, [esp]
+        mov      [edx + network_context.ctx_http_id], eax
 
-        invoke   HTTP_send, [http_identifier], esi, edx
+        mov      ebx, [esp]
+        invoke   HTTP_send, [ebx + network_context.ctx_http_id], esi, edx
         cmp      eax, -1
         jne      .sent
 
-        invoke   HTTP_free, [http_identifier]
+        mov      ebx, [esp]
+        invoke   HTTP_free, [ebx + network_context.ctx_http_id]
+        pop      ebp
         mov      eax, -1
         ret
 
 .sent:
 .wait_for_response:
-        invoke   HTTP_receive, [http_identifier]
+        mov      ebx, [esp]
+        invoke   HTTP_receive, [ebx + network_context.ctx_http_id]
         test     eax, eax
         jnz      .wait_for_response
 
-        mov      ebp, [http_identifier]
+        mov      edx, [esp]
+        mov      ebp, [edx + network_context.ctx_http_id]
         mov      eax, [ebp + http_msg.status]
         cmp      eax, 200
         je       .status_ok
 
         DEBUGF   1, " . api_put failed, http status = %d\n", eax
-        invoke   HTTP_free, [http_identifier]
+        mov      edx, [esp]
+        invoke   HTTP_free, [edx + network_context.ctx_http_id]
+        pop      ebp
         mov      eax, -1
         ret
 
@@ -258,12 +310,16 @@ api_put:
         mov      ecx, JSON_BUF_MAX_SIZE - 1
   @@:
         mov      esi, [ebp + http_msg.content_ptr]
-        mov      edi, json_buf
+        mov      edx, [esp]
+        lea      edi, [edx + network_context.ctx_response]
         push     ecx
         rep      movsb
         pop      ebx
 
-        invoke   HTTP_free, [http_identifier]
+        mov      edx, [esp]
+        invoke   HTTP_free, [edx + network_context.ctx_http_id]
+        pop      ebp
+        pop      ebp
         xor      eax, eax
         ret
 
@@ -294,7 +350,7 @@ matrix_login:
         ret
 
 .build_body:
-        mov      edi, login_body_buf
+        lea      edi, [sync_context + network_context.ctx_body]
 
         mov      esi, json_login_p1
         call     copy_asciiz
@@ -314,15 +370,16 @@ matrix_login:
         call     copy_asciiz
 
         mov      eax, edi
-        sub      eax, login_body_buf
+        sub      eax, sync_context + network_context.ctx_body
         mov      [login_body_len], eax
 
         DEBUGF   1, " . Initiating login request (%d bytes)...\n", [login_body_len]
 
         mov      eax, str_login_path
-        mov      esi, login_body_buf
+        lea      esi, [sync_context + network_context.ctx_body]
         mov      edx, [login_body_len]
         xor      ecx, ecx
+        mov      ebp, sync_context
         call     api_post
         test     eax, eax
         jz       .response_ok
@@ -342,9 +399,11 @@ matrix_login:
         jb       @f
         mov      ebx, JSON_BUF_MAX_SIZE - 1
   @@:
-        mov      byte [json_buf + ebx], 0
+        mov      edx, sync_context
+        mov      byte [edx + network_context.ctx_response + ebx], 0
 
-        cinvoke  json_parse_ex, app_json_settings, json_buf, ebx, 0
+        lea      esi, [sync_context + network_context.ctx_response]
+        cinvoke  json_parse_ex, app_json_settings, esi, ebx, 0
         test     eax, eax
         jnz      .parse_ok
 
@@ -457,12 +516,14 @@ matrix_logout:
 
         DEBUGF   1, " . logging out..."
 
+        mov      ebp, send_context
         call     build_auth_header
         mov      ecx, eax                               ; add header
 
         mov      eax, str_logout_path
         xor      esi, esi
         xor      edx, edx                               ; no body
+        mov      ebp, send_context
         call     api_post
         test     eax, eax
         jz       .ok
@@ -488,7 +549,7 @@ matrix_logout:
 ;< OUT: eax = 0 on success, -1 on failure                                     ;;
 ;;============================================================================;;
 matrix_upload_filter:
-        mov      edi, filter_path_buf
+        lea      edi, [sync_context + network_context.ctx_path]
 
         mov      esi, str_filter_path_p1
         call     copy_asciiz
@@ -499,10 +560,11 @@ matrix_upload_filter:
         mov      esi, str_filter_path_p2
         call     copy_asciiz
 
+        mov      ebp, sync_context
         call     build_auth_header
         mov      ecx, eax
 
-        mov      eax, filter_path_buf
+        lea      eax, [sync_context + network_context.ctx_path]
         mov      esi, filter_body
         mov      edx, filter_body.size
         call     api_post
@@ -518,9 +580,11 @@ matrix_upload_filter:
         jb       @f
         mov      ebx, JSON_BUF_MAX_SIZE - 1
   @@:
-        mov      byte [json_buf + ebx], 0
+        mov      edx, sync_context
+        mov      byte [edx + network_context.ctx_response + ebx], 0
 
-        cinvoke  json_parse_ex, app_json_settings, json_buf, ebx, 0
+        lea      esi, [sync_context + network_context.ctx_response]
+        cinvoke  json_parse_ex, app_json_settings, esi, ebx, 0
         test     eax, eax
         jnz      .parse_ok
         DEBUGF   1, " . filter upload: bad response JSON\n"
@@ -569,7 +633,7 @@ matrix_upload_filter:
 ;< OUT: eax = 0 on success, -1 on failure                                     ;;
 ;;============================================================================;;
 matrix_sync:
-        mov      edi, sync_path_buf
+        lea      edi, [sync_context + network_context.ctx_path]
 
         mov      esi, str_sync_path_p1
         call     copy_asciiz
@@ -589,10 +653,11 @@ matrix_sync:
         call     copy_asciiz
 
   @@:
+        mov      ebp, sync_context
         call     build_auth_header
         mov      ecx, eax
 
-        mov      eax, sync_path_buf
+        lea      eax, [sync_context + network_context.ctx_path]
         call     api_get
         test     eax, eax
         jz       .fetch_ok
@@ -607,9 +672,11 @@ matrix_sync:
         jb       @f
         mov      ebx, JSON_BUF_MAX_SIZE - 1
   @@:
-        mov      byte [json_buf + ebx], 0
+        mov      edx, sync_context
+        mov      byte [edx + network_context.ctx_response + ebx], 0
 
-        cinvoke  json_parse_ex, app_json_settings, json_buf, ebx, 0
+        lea      esi, [sync_context + network_context.ctx_response]
+        cinvoke  json_parse_ex, app_json_settings, esi, ebx, 0
         test     eax, eax
         jnz      .parse_ok
         DEBUGF   1, " . failed to parse sync JSON\n"
@@ -653,12 +720,8 @@ matrix_sync:
         jnz      .map_failed
         DEBUGF   1, "ok\n"
 
-        cmp      dword [current_sync_root], 0
-        je       @f
-        cinvoke  json_value_free_ex, app_json_settings, [current_sync_root]
-  @@:
         pop      eax
-        mov      [current_sync_root], eax
+          cinvoke  json_value_free_ex, app_json_settings, eax
         mov      dword [initial_sync_done], 1
         xor      eax, eax
         ret
@@ -684,10 +747,10 @@ matrix_sync:
 ;;============================================================================;;
 matrix_send_message:
         push     esi ecx
-        mov      byte [send_event_id_buf], 0
+        mov      byte [send_context + network_context.ctx_event_id], 0
 
 ; build the request path
-        mov      edi, send_path_buf
+        lea      edi, [send_context + network_context.ctx_path]
 
         mov      esi, str_send_path_p1
         call     copy_asciiz
@@ -703,7 +766,7 @@ matrix_send_message:
         call     itoa_decimal
 
 ; build the request body
-        mov      edi, send_body_buf
+        lea      edi, [send_context + network_context.ctx_body]
 
         mov      esi, json_send_p1
         call     copy_asciiz
@@ -716,16 +779,17 @@ matrix_send_message:
         call     copy_asciiz
 
         mov      eax, edi
-        sub      eax, send_body_buf
+        sub      eax, send_context + network_context.ctx_body
         mov      [send_body_len], eax
 
         DEBUGF   1, " . sending message (%d bytes)...\n", [send_body_len]
 
+        mov      ebp, send_context
         call     build_auth_header
         mov      ecx, eax
 
-        mov      eax, send_path_buf
-        mov      esi, send_body_buf
+        lea      eax, [send_context + network_context.ctx_path]
+        lea      esi, [send_context + network_context.ctx_body]
         mov      edx, [send_body_len]
         call     api_put
         test     eax, eax
@@ -740,8 +804,10 @@ matrix_send_message:
         jb       @f
         mov      ebx, JSON_BUF_MAX_SIZE - 1
   @@:
-        mov      byte [json_buf + ebx], 0
-        cinvoke  json_parse_ex, app_json_settings, json_buf, ebx, 0
+        mov      edx, send_context
+        mov      byte [edx + network_context.ctx_response + ebx], 0
+        lea      esi, [send_context + network_context.ctx_response]
+        cinvoke  json_parse_ex, app_json_settings, esi, ebx, 0
         test     eax, eax
         jz       .parse_error
         push     eax
@@ -756,7 +822,7 @@ matrix_send_message:
         cmp      ecx, EVENT_ID_MAX_LEN - 1
         ja       .response_error
         mov      esi, [edx + json_value.u_ptr]
-        mov      edi, send_event_id_buf
+        lea      edi, [send_context + network_context.ctx_event_id]
         rep      movsb
         mov      byte [edi], 0
 
