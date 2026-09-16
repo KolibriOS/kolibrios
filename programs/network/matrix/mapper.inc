@@ -257,6 +257,80 @@ find_message_by_event_id:
 
 
 ;;============================================================================;;
+; mark_message_deleted ;//////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Replaces a message's text block with the deleted-message placeholder.      ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Message*                                                        ;;
+;< OUT: eax = 0 on success, -1 on allocation failure                          ;;
+;;============================================================================;;
+struct delete_locals
+        delete_target   dd ?
+        delete_block    dd ?
+ends
+
+mark_message_deleted:
+        push     ebp
+        mov      ebp, esp
+        push     ebx ecx edx esi edi
+        sub      esp, sizeof.delete_locals
+
+        virtual at esp
+          delete_frame delete_locals
+        end virtual
+
+        mov      [delete_frame.delete_target], ebx
+
+; allocate one replacement block
+        mov      ecx, [ebx + Message.sender_len]
+        mov      edx, str_message_deleted.size
+        mov      eax, ecx
+        add      eax, edx
+        cld
+        mcall    SF_SYS_MISC, SSF_MEM_ALLOC, eax
+        test     eax, eax
+        jz       .fail
+        mov      [delete_frame.delete_block], eax
+
+; write the placeholder body into the new block
+        mov      esi, [delete_frame.delete_target]
+        mov      edx, [esi + Message.sender_ptr]
+        mov      edi, [delete_frame.delete_block]
+        mov      ecx, [esi + Message.sender_len]
+        mov      esi, edx
+        rep      movsb
+        mov      esi, str_message_deleted
+        mov      ecx, str_message_deleted.size
+        rep      movsb
+
+; free the old block
+        mov      esi, [delete_frame.delete_target]
+        mov      edx, [esi + Message.sender_ptr]
+        mcall    SF_SYS_MISC, SSF_MEM_FREE, edx
+
+; replace the message's text block with the new one
+        mov      esi, [delete_frame.delete_target]
+        mov      eax, [delete_frame.delete_block]
+        mov      [esi + Message.sender_ptr], eax
+        mov      [esi + Message.body_ptr], eax
+        mov      edx, [esi + Message.sender_len]
+        add      [esi + Message.body_ptr], edx
+        mov      dword [esi + Message.body_len], str_message_deleted.size
+        or       dword [esi + Message.flags], MESSAGE_FLAG_DELETED
+        xor      eax, eax
+        jmp      .done
+
+.fail:
+        mov      eax, -1
+
+.done:
+        add      esp, sizeof.delete_locals
+        pop      edi esi edx ecx ebx
+        pop      ebp
+        ret
+
+
+;;============================================================================;;
 ; append_message_to_room ;////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Appends one message to a room's message list.                              ;;

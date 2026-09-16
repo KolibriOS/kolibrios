@@ -53,6 +53,8 @@ ROOM_ARRAY_CAPACITY                     equ 10
 
 EVENT_ID_MAX_LEN                        equ 64
 
+MESSAGE_FLAG_DELETED                    equ 1
+MESSAGE_FLAG_EDITED                     equ 2
 MSG_ARRAY_INITIAL_CAPACITY              equ 16
 
 
@@ -356,11 +358,14 @@ szZ key_rooms,            'rooms'
 szZ key_join,             'join'
 szZ key_type,             'type'
 szZ key_content,          'content'
+szZ key_redacts,          'redacts'
 szZ key_state,            'state'
 szZ key_timeline,         'timeline'
 szZ key_events,           'events'
 szZ str_m_room_name,      'm.room.name'
 szZ str_m_room_message,   'm.room.message'
+szZ str_m_room_redaction, 'm.room.redaction'
+szZ str_message_deleted,  '[message deleted]'
 
 current_json_root         dd 0
 current_sync_root         dd 0

@@ -17,6 +17,7 @@ struct Message
         body_ptr        dd ?
         body_len        dd ?
         event_id        rb EVENT_ID_MAX_LEN
+        flags           dd ?
 ends
 
 struct Room
