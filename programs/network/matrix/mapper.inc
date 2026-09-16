@@ -692,6 +692,15 @@ map_rooms_from_sync:
         test     edx, edx
         jz       .msg_next
 
+        mov      eax, str_m_room_redaction
+        call     json_cmp_asciiz                            ; redaction type?
+        test     eax, eax
+        jnz      .redaction_event
+
+        mov      ebx, [esi]
+        mov      eax, key_type
+        call     get_json_key_value                         ; type
+
         mov      eax, str_m_room_message
         call     json_cmp_asciiz                            ; message type?
         test     eax, eax
@@ -762,6 +771,44 @@ map_rooms_from_sync:
 
 .msg_done:
         add      esp, sizeof.Message
+        jmp      .msg_next
+
+.redaction_event:
+        mov      ebx, [esi]
+        mov      eax, key_content
+        call     get_json_key_value                         ; content
+        test     edx, edx
+        jz       .redaction_top_level
+
+        mov      ebx, edx
+        mov      eax, key_redacts
+        call     get_json_key_value                         ; content.redacts
+        test     edx, edx
+        jnz      .redaction_id_found
+
+.redaction_top_level:
+        mov      ebx, [esi]
+        mov      eax, key_redacts
+        call     get_json_key_value                         ; top-level redacts
+        test     edx, edx
+        jz       .msg_next
+
+.redaction_id_found:
+        mov      ecx, [edx + json_value.u_length]
+        cmp      ecx, EVENT_ID_MAX_LEN - 1
+        ja       .msg_next
+        mov      esi, [edx + json_value.u_ptr]
+        mov      edi, event_id_scratch
+        rep      movsb
+        mov      byte [edi], 0
+
+        mov      ebx, ebp
+        mov      eax, event_id_scratch
+        call     find_message_by_event_id
+        test     ebx, ebx
+        jz       .msg_next
+
+        call     mark_message_deleted
         jmp      .msg_next
 
 .msg_drop:
