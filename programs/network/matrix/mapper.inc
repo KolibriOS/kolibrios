@@ -783,12 +783,12 @@ map_rooms_from_sync:
         cmp      ecx, EVENT_ID_MAX_LEN - 1
         ja       .msg_next
         mov      esi, [edx + json_value.u_ptr]
-        mov      edi, event_id_scratch
+        lea      edi, [sync_context + network_context.ctx_scratch]
         rep      movsb
         mov      byte [edi], 0
 
         mov      ebx, ebp
-        mov      eax, event_id_scratch
+        lea      eax, [sync_context + network_context.ctx_scratch]
         call     find_message_by_event_id
         test     ebx, ebx
         jz       .msg_next
@@ -834,12 +834,12 @@ map_rooms_from_sync:
         cmp      ecx, EVENT_ID_MAX_LEN - 1
         ja       .msg_next
         mov      esi, [edx + json_value.u_ptr]
-        mov      edi, event_id_scratch
+        lea      edi, [sync_context + network_context.ctx_scratch]
         rep      movsb
         mov      byte [edi], 0
 
         mov      ebx, ebp
-        mov      eax, event_id_scratch
+        lea      eax, [sync_context + network_context.ctx_scratch]
         call     find_message_by_event_id
         test     ebx, ebx
         jnz      .msg_next
@@ -850,7 +850,7 @@ map_rooms_from_sync:
 ; reserve a source descriptor
         sub      esp, sizeof.Message
 
-        mov      esi, event_id_scratch
+        lea      esi, [sync_context + network_context.ctx_scratch]
         lea      edi, [esp + Message.event_id]
         call     copy_asciiz
 
@@ -917,12 +917,12 @@ map_rooms_from_sync:
         cmp      ecx, EVENT_ID_MAX_LEN - 1
         ja       .msg_next
         mov      esi, [edx + json_value.u_ptr]
-        mov      edi, event_id_scratch
+        lea      edi, [sync_context + network_context.ctx_scratch]
         rep      movsb
         mov      byte [edi], 0
 
         mov      ebx, ebp
-        mov      eax, event_id_scratch
+        lea      eax, [sync_context + network_context.ctx_scratch]
         call     find_message_by_event_id
         test     ebx, ebx
         jz       .msg_next

@@ -427,7 +427,7 @@ send_clicked:
         mov      dword [esp + Message.body_ptr], input_text
         mov      eax, [send_input_box.size]
         mov      [esp + Message.body_len], eax
-        mov      esi, send_event_id_buf
+        lea      esi, [send_context + network_context.ctx_event_id]
         lea      edi, [esp + Message.event_id]
         call     copy_asciiz
 
