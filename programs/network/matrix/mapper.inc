@@ -257,66 +257,81 @@ find_message_by_event_id:
 
 
 ;;============================================================================;;
-; mark_message_deleted ;//////////////////////////////////////////////////////;;
+; replace_message_body ;//////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Replaces a message's text block with the deleted-message placeholder.      ;;
+;? Replaces a message body while preserving its sender and array position.    ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Message*                                                        ;;
+;>      esi = body pointer                                                    ;;
+;>      ecx = body length                                                     ;;
+;>      edx = flags to set                                                    ;;
 ;< OUT: eax = 0 on success, -1 on allocation failure                          ;;
 ;;============================================================================;;
-struct delete_locals
-        delete_target   dd ?
-        delete_block    dd ?
+struct replace_locals
+        replace_target  dd ?
+        replace_body    dd ?
+        replace_length  dd ?
+        replace_flags   dd ?
+        replace_block   dd ?
 ends
 
-mark_message_deleted:
+replace_message_body:
         push     ebp
         mov      ebp, esp
         push     ebx ecx edx esi edi
-        sub      esp, sizeof.delete_locals
+        sub      esp, sizeof.replace_locals
 
         virtual at esp
-          delete_frame delete_locals
+          replace_frame replace_locals
         end virtual
 
-        mov      [delete_frame.delete_target], ebx
+        mov      [replace_frame.replace_target], ebx
+        mov      [replace_frame.replace_body], esi
+        mov      [replace_frame.replace_length], ecx
+        mov      [replace_frame.replace_flags], edx
 
-; allocate one replacement block
+; allocate one replacement block: sender + NUL + new body + NUL
         mov      ecx, [ebx + Message.sender_len]
-        mov      edx, str_message_deleted.size
+        add      ecx, [replace_frame.replace_length]
+        add      ecx, 1
         mov      eax, ecx
-        add      eax, edx
         cld
         mcall    SF_SYS_MISC, SSF_MEM_ALLOC, eax
         test     eax, eax
         jz       .fail
-        mov      [delete_frame.delete_block], eax
+        mov      [replace_frame.replace_block], eax
 
-; write the placeholder body into the new block
-        mov      esi, [delete_frame.delete_target]
+; copy the sender into the new block
+        mov      esi, [replace_frame.replace_target]
         mov      edx, [esi + Message.sender_ptr]
-        mov      edi, [delete_frame.delete_block]
+        mov      edi, [replace_frame.replace_block]
         mov      ecx, [esi + Message.sender_len]
         mov      esi, edx
         rep      movsb
-        mov      esi, str_message_deleted
-        mov      ecx, str_message_deleted.size
+
+; copy the replacement body
+        mov      esi, [replace_frame.replace_body]
+        mov      ecx, [replace_frame.replace_length]
         rep      movsb
+        mov      byte [edi], 0
 
 ; free the old block
-        mov      esi, [delete_frame.delete_target]
+        mov      esi, [replace_frame.replace_target]
         mov      edx, [esi + Message.sender_ptr]
         mcall    SF_SYS_MISC, SSF_MEM_FREE, edx
 
-; replace the message's text block with the new one
-        mov      esi, [delete_frame.delete_target]
-        mov      eax, [delete_frame.delete_block]
+; update text pointers, length, and flags without moving the message slot
+        mov      esi, [replace_frame.replace_target]
+        mov      eax, [replace_frame.replace_block]
         mov      [esi + Message.sender_ptr], eax
         mov      [esi + Message.body_ptr], eax
         mov      edx, [esi + Message.sender_len]
         add      [esi + Message.body_ptr], edx
-        mov      dword [esi + Message.body_len], str_message_deleted.size
-        or       dword [esi + Message.flags], MESSAGE_FLAG_DELETED
+        mov      eax, [replace_frame.replace_length]
+        inc      eax
+        mov      [esi + Message.body_len], eax
+        mov      eax, [replace_frame.replace_flags]
+        or       [esi + Message.flags], eax
         xor      eax, eax
         jmp      .done
 
@@ -324,10 +339,25 @@ mark_message_deleted:
         mov      eax, -1
 
 .done:
-        add      esp, sizeof.delete_locals
+        add      esp, sizeof.replace_locals
         pop      edi esi edx ecx ebx
         pop      ebp
         ret
+
+
+;;============================================================================;;
+; mark_message_deleted ;//////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Replaces a message's text block with the deleted-message placeholder.      ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Message*                                                        ;;
+;< OUT: eax = 0 on success, -1 on allocation failure                          ;;
+;;============================================================================;;
+mark_message_deleted:
+        mov      esi, str_message_deleted
+        mov      ecx, str_message_deleted.size - 1
+        mov      edx, MESSAGE_FLAG_DELETED
+        jmp      replace_message_body
 
 
 ;;============================================================================;;
