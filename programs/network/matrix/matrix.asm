@@ -45,6 +45,8 @@ LOGIN_ERROR_GAP                         equ 14
 FONT_CHAR_W                             equ 6
 
 JSON_BUF_MAX_SIZE                       equ 8192 * 4
+SYNC_WORKER_STACK_SIZE                  equ 16384
+SYNC_UI_TIMEOUT                         equ 20
 
 ROOM_BUTTON_ID_BASE                     equ 100
 ROOM_ID_MAX_LEN                         equ 128
@@ -64,6 +66,7 @@ include "../../KOSfuncs.inc"
 include "../../proc32.inc"
 include "../../develop/libraries/box_lib/box_lib.mac"
 include "../../struct.inc"
+include "../../network.inc"
 
 KOS_APP_START
 
@@ -145,7 +148,16 @@ redraw:
         jmp      mainloop
 
 mainloop:
-        mcall    SF_WAIT_EVENT
+        xor      eax, eax
+        xchg     eax, [sync_dirty]
+        test     eax, eax
+        jz       .wait_event
+        cmp      dword [current_window], 1
+        jne      .wait_event
+        call     redraw
+
+.wait_event:
+        mcall    SF_WAIT_EVENT_TIMEOUT, SYNC_UI_TIMEOUT
 
         cmp      eax, 1                  
         je       redraw
@@ -339,6 +351,11 @@ active_room               dd 0
 active_room_ptr           dd 0
 room_count                dd 0
 initial_sync_done         dd 0
+state_lock                dd 0
+sync_dirty                dd 0
+sync_stop                 dd 0
+sync_worker_alive         dd 0
+sync_worker_tid           dd 0
 
 ; --- JSON keys ---
 align 4
@@ -403,7 +420,7 @@ szZ str_logout_path,      '/_matrix/client/v3/logout'
 szZ str_filter_path_p1,   '/_matrix/client/v3/user/'
 szZ str_filter_path_p2,   '/filter'
 szZ str_sync_path_p1,     '/_matrix/client/v3/sync?filter='
-szZ str_sync_path_p2,     '&timeout=0'
+szZ str_sync_path_p2,     '&timeout=30000'
 szZ str_sync_path_p3,     '&since='
 szZ str_send_path_p1,     '/_matrix/client/v3/rooms/'
 szZ str_send_path_p2,     '/send/m.room.message/'
@@ -431,8 +448,11 @@ send_txn_counter          dd 0
 
 UDATA
 
+socket_to_close           dd ?
+
 sync_context              rb sizeof.network_context
 send_context              rb sizeof.network_context
+sync_worker_stack         rb SYNC_WORKER_STACK_SIZE
 
 ; buffers
 user_input_text           rb 256
