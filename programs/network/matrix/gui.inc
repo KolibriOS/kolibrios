@@ -129,6 +129,7 @@ draw_login_window:
 
 
 draw_main_window:
+        call     acquire_state_lock
         mcall    SF_REDRAW, SSF_BEGIN_DRAW
 
 ; draw window
@@ -353,16 +354,12 @@ draw_main_window:
         call     [edit_box_draw]
 
         mcall    SF_REDRAW, SSF_END_DRAW
+        call     release_state_lock
         ret
 
 
 sync_clicked:
-        call     matrix_sync
-        test     eax, eax
-        jz       @f
-        DEBUGF   1, " !Error: fetching sync data\n"
-
-  @@:
+        DEBUGF   1, " . sync worker is running\n"
         call     draw_main_window
         jmp      mainloop
 
@@ -388,6 +385,7 @@ login_clicked:
   @@:
         mov      [current_window], 1            ; change login window to main window
         call     draw_main_window
+        call     start_sync_worker
         ret
 
 .show_error:
@@ -432,7 +430,9 @@ send_clicked:
         call     copy_asciiz
 
         mov      esi, esp                       ; source descriptor
+        call     acquire_state_lock
         call     append_message_to_room
+        call     release_state_lock
         add      esp, sizeof.Message
         test     eax, eax
         jz       @f
@@ -440,12 +440,16 @@ send_clicked:
 
   @@:
 ; display the latest messages
+        call     acquire_state_lock
         mov      ecx, [ebx + Room.msg_count]
         mov      eax, [chat_visible_lines]
         cmp      ecx, eax                       ; more messages than visible lines?
-        jbe      .clear_and_draw
+        jbe      .send_state_done
         sub      ecx, eax                       ; max scroll offset
         mov      [chat_scroll_offset], ecx
+
+.send_state_done:
+        call     release_state_lock
 
 .clear_and_draw:
         mov      [send_input_box.size], 0

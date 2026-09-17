@@ -147,6 +147,7 @@ api_get:
         DEBUGF   1, " . api_get failed, http status = %d\n", eax
         mov      edx, [esp]
         invoke   HTTP_free, [edx + network_context.ctx_http_id]
+        mov      dword [edx + network_context.ctx_http_id], 0
         pop      ebp
         mov      eax, -1
         ret
@@ -167,6 +168,7 @@ api_get:
 
         mov      edx, [esp]
         invoke   HTTP_free, [edx + network_context.ctx_http_id]
+        mov      dword [edx + network_context.ctx_http_id], 0
         pop      ebp
         xor      eax, eax
         ret
@@ -210,6 +212,7 @@ api_post:
 
         mov      ebx, [esp]
         invoke   HTTP_free, [ebx + network_context.ctx_http_id]
+        mov      dword [ebx + network_context.ctx_http_id], 0
         pop      ebp
         mov      eax, -1
         ret
@@ -239,6 +242,7 @@ api_post:
 
         mov      edx, [esp]
         invoke   HTTP_free, [edx + network_context.ctx_http_id]
+        mov      dword [edx + network_context.ctx_http_id], 0
         pop      ebp
         xor      eax, eax
         ret
@@ -279,6 +283,7 @@ api_put:
 
         mov      ebx, [esp]
         invoke   HTTP_free, [ebx + network_context.ctx_http_id]
+        mov      dword [ebx + network_context.ctx_http_id], 0
         pop      ebp
         mov      eax, -1
         ret
@@ -299,6 +304,7 @@ api_put:
         DEBUGF   1, " . api_put failed, http status = %d\n", eax
         mov      edx, [esp]
         invoke   HTTP_free, [edx + network_context.ctx_http_id]
+        mov      dword [edx + network_context.ctx_http_id], 0
         pop      ebp
         mov      eax, -1
         ret
@@ -318,7 +324,7 @@ api_put:
 
         mov      edx, [esp]
         invoke   HTTP_free, [edx + network_context.ctx_http_id]
-        pop      ebp
+        mov      dword [edx + network_context.ctx_http_id], 0
         pop      ebp
         xor      eax, eax
         ret
@@ -658,6 +664,7 @@ matrix_sync:
         mov      ecx, eax
 
         lea      eax, [sync_context + network_context.ctx_path]
+        DEBUGF   1, " . sync request: %s\n", eax
         call     api_get
         test     eax, eax
         jz       .fetch_ok
@@ -713,21 +720,24 @@ matrix_sync:
 .map_rooms:
 ; map the rooms and events from the sync data
         mov      eax, [esp]
+        push     eax
 
-        DEBUGF   1, " . mapping rooms from sync data..."
+        call     acquire_state_lock
+        pop      eax
         call     map_rooms_from_sync
+        call     release_state_lock
         test     eax, eax
         jnz      .map_failed
-        DEBUGF   1, "ok\n"
+        DEBUGF   1, " . sync rooms mapped, room_count=%d\n", [room_count]
 
         pop      eax
-          cinvoke  json_value_free_ex, app_json_settings, eax
+        cinvoke  json_value_free_ex, app_json_settings, eax
         mov      dword [initial_sync_done], 1
         xor      eax, eax
         ret
 
 .map_failed:
-        DEBUGF   1, "skipped (nothing to map)\n"
+        DEBUGF   1, " . sync mapping skipped, room_count=%d\n", [room_count]
         pop      eax
         cinvoke  json_value_free_ex, app_json_settings, eax
         mov      dword [initial_sync_done], 1

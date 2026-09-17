@@ -223,10 +223,16 @@ mouse:
         mov      eax, [chat_scrollbar.position]
         mov      [chat_scroll_offset], eax              ; update scroll offset
 
+        push     eax
+        call     acquire_state_lock
+        pop      eax
         mov      ebx, [active_room_ptr]
         test     ebx, ebx
-        jz       .mouse_draw
+        jz       .mouse_unlock
         mov      [ebx + Room.scroll_offset], eax
+
+.mouse_unlock:
+        call     release_state_lock
 
 .mouse_draw:
         call     redraw                            ; TODO: optimize to redraw only chat area
@@ -254,8 +260,11 @@ button:
         jmp      room_clicked                   ; for now all other buttons are room buttons
 
 room_clicked:
-        movzx    eax, ah                        ; get the clicked room ID
+        movzx    eax, ah                        ; save clicked room index
         sub      eax, ROOM_BUTTON_ID_BASE
+        push     eax
+        call     acquire_state_lock
+        pop      eax
         mov      [active_room], eax             ; update the active room
 
         call     find_room_by_index
