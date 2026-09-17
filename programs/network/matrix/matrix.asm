@@ -274,17 +274,47 @@ room_clicked:
 
         mov      eax, [ebx + Room.scroll_offset]
         mov      [chat_scroll_offset], eax
+        call     release_state_lock
 
         jmp      redraw
 
 .not_found:
         mov      dword [chat_scroll_offset], 0
+        call     release_state_lock
 
         jmp      redraw
 
 exit:
+        DEBUGF   1, " . stopping sync worker (alive=%d)\n", [sync_worker_alive]
+        mov      dword [sync_stop], 1
+        
+; close the sync worker's socket 
+        lea      edx, [sync_context]
+        mov      eax, [edx + network_context.ctx_http_id]
+        test     eax, eax
+        jz       .wait_worker
+
+        mov      eax, [eax + http_msg.socket]
+        test     eax, eax
+        jz       .wait_worker
+        mov      [socket_to_close], eax
+
+        mcall    close, [socket_to_close]
+
+        lea      edx, [sync_context]
+        mov      dword [edx + network_context.ctx_http_id], 0
+
+.wait_worker:
+        cmp      dword [sync_worker_alive], 0
+        je       .worker_stopped
+        mcall    SF_SLEEP, 1
+        jmp      .wait_worker
+
+.worker_stopped:
+        mcall    SF_SLEEP, 1
+        mcall    SF_SLEEP, 1
         call     matrix_logout
-        mcall    -1
+        mcall    SF_TERMINATE_PROCESS
 
 
 ;------------------------------
