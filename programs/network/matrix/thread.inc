@@ -32,6 +32,12 @@ sync_worker_thread:
         DEBUGF   1, " . sync worker started\n"
 
 .loop:
+        cmp      dword [sync_worker_stack], 0xDEADBEEF
+        je       @f
+        DEBUGF   1, "!! worker stack overflow !!\n"
+        mov      dword [sync_worker_stack], 0xDEADBEEF
+
+  @@:
         cmp      dword [sync_stop], 0
         jnz      .done
 
@@ -61,6 +67,8 @@ start_sync_worker:
         mov      dword [sync_worker_alive], 1
 
         DEBUGF   1, " . creating sync worker\n"
+
+        mov      dword [sync_worker_stack], 0xDEADBEEF 
 
         mcall    SF_CREATE_THREAD, SSF_CREATE_THREAD, sync_worker_thread, \
                  sync_worker_stack + SYNC_WORKER_STACK_SIZE
