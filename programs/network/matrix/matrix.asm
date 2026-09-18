@@ -73,6 +73,7 @@ KOS_APP_START
 include "../../dll.inc"
 include "../../debug-fdo.inc"
 include "model.inc"
+include "thread.inc"
 include "gui.inc"
 include "json.inc"
 include "mapper.inc"

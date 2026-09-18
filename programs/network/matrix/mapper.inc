@@ -385,7 +385,7 @@ append_message_to_room:
         push     ebx ecx edx esi edi
         sub      esp, sizeof.append_locals
 
-        virtual at ebp - sizeof.append_locals
+        virtual at ebp - (5*4) - sizeof.append_locals
           append_frame append_locals
         end virtual
 
@@ -509,6 +509,7 @@ append_message_to_room:
         mcall    SF_SYS_MISC, SSF_MEM_FREE, ecx
 
 .no_old_array:
+        ; mov      ebx, [append_frame.room]
         pop      eax                                   ; the new array
         mov      [ebx + Room.msg_array], eax
         pop      eax                                   ; the new capacity
@@ -518,6 +519,7 @@ append_message_to_room:
         ret
 
 .fail_free_text:
+        DEBUGF   1, " !Error: could not append message to room\n"
         mov      ecx, [append_frame.text_block]
         mcall    SF_SYS_MISC, SSF_MEM_FREE, ecx
 
@@ -544,18 +546,24 @@ map_rooms_from_sync:
         mov      eax, key_rooms
         call     get_json_key_value                             ; get 'rooms' object
         test     edx, edx
-        jz       .bad_shape
+        jnz      .rooms_found
+        jmp      .bad_shape
 
+.rooms_found:
         mov      ebx, edx
         mov      eax, key_join
         call     get_json_key_value                             ; get 'join' object
         test     edx, edx
-        jz       .bad_shape
+        jnz      .join_found
+        jmp      .bad_shape
 
+.join_found:
         mov      eax, edx
         cmp      dword [eax + json_value.type], json_object     ; a json object?
-        jne      .bad_shape
+        je       .join_object
+        jmp      .bad_shape
 
+.join_object:
         mov      esi, [eax + json_value.u_ptr]                  ; json_object_entry array
         mov      ecx, [eax + json_value.u_length]               ; rooms in this response
 
@@ -958,11 +966,11 @@ map_rooms_from_sync:
         jmp      .next_room
 
 .nothing_to_map:
-        DEBUGF   1, " . sync response has an empty rooms.join\n"
+        DEBUGF   1, " . map: rooms.join is empty\n"
         mov      eax, -1
         ret
 
 .bad_shape:
-        DEBUGF   1, " . sync response has no rooms.join\n"
+        DEBUGF   1, " . map: sync response has no usable rooms.join\n"
         mov      eax, -1
         ret
