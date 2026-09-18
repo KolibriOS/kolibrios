@@ -355,7 +355,7 @@ replace_message_body:
 ;;============================================================================;;
 mark_message_deleted:
         mov      esi, str_message_deleted
-        mov      ecx, str_message_deleted.size - 1
+        mov      ecx, str_message_deleted.size
         mov      edx, MESSAGE_FLAG_DELETED
         jmp      replace_message_body
 
@@ -509,7 +509,7 @@ append_message_to_room:
         mcall    SF_SYS_MISC, SSF_MEM_FREE, ecx
 
 .no_old_array:
-        ; mov      ebx, [append_frame.room]
+        mov      ebx, [append_frame.room]
         pop      eax                                   ; the new array
         mov      [ebx + Room.msg_array], eax
         pop      eax                                   ; the new capacity
@@ -571,6 +571,8 @@ map_rooms_from_sync:
         jz       .nothing_to_map
 
 .room_loop:
+        DEBUGF   1, " . room_loop iter, remaining=%d\n", ecx
+
         push     ecx esi
 
 ; find the room by id, or just append a fresh slot for it
@@ -723,6 +725,8 @@ map_rooms_from_sync:
         mov      esi, [eax + json_value.u_ptr]              ; json_value** (event pointers)
 
 .msg_scan:
+        DEBUGF   1, " . msg_scan iter, remaining=%d\n", ecx
+
         push     ecx esi
 
         mov      ebx, [esi]                                 ; this event object
