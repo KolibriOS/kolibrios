@@ -429,9 +429,20 @@ send_clicked:
         lea      edi, [esp + Message.event_id]
         call     copy_asciiz
 
-        mov      esi, esp                       ; source descriptor
-        call     acquire_state_lock
+; if sync already added this event, skip the local echo
+        mov      ebx, [active_room_ptr]
+        lea      eax, [esp + Message.event_id]
+        test     byte [eax], byte 0xFF
+        jz       .skip_local_echo            ; empty event_id
+        call     find_message_by_event_id
+        test     ebx, ebx
+        jnz      .skip_local_echo
+
+        mov      esi, esp
+        mov      ebx, [active_room_ptr]
         call     append_message_to_room
+
+.skip_local_echo:
         call     release_state_lock
         add      esp, sizeof.Message
         test     eax, eax
