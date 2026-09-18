@@ -348,7 +348,8 @@ import  httplib, HTTP_get,           'get',                     \
                   HTTP_put,          'put',                     \
                   HTTP_send,         'send',                    \
                   HTTP_receive,      'receive',                 \
-                  HTTP_free,         'free'
+                  HTTP_free,         'free',                    \
+                  HTTP_disconnect,   'disconnect'
 
 
 ;------------------------------

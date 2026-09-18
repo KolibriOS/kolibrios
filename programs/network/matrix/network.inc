@@ -32,6 +32,19 @@ struct network_context
 ends
 
 ;;============================================================================;;
+; api_locals ;////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Local variables for the API functions.                                     ;;
+;;============================================================================;;
+struct api_locals
+        resp_len        dd ?
+        path            dd ?
+        add_header      dd ?
+        body_ptr        dd ?
+        body_len        dd ?
+ends
+
+;;============================================================================;;
 ; build_api_url ;/////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Concatenates the configured homeserver base URL with a request path.       ;;
@@ -119,58 +132,94 @@ build_auth_header:
 ;;============================================================================;;
 api_get:
         push     ebp
+        push     ebx esi edi
+        sub      esp, sizeof.api_locals
+
+        virtual at esp
+          get_frame api_locals
+        end virtual
+
+        mov      [get_frame.path], eax
+        mov      [get_frame.add_header], ecx
+        mov      dword [get_frame.resp_len], 0
+
+; try existing connection first
+        mov      edx, [ebp + network_context.ctx_http_id]
+        test     edx, edx
+        jz       .open_fresh
+
+        mov      eax, [get_frame.path]
+        mov      ebx, [get_frame.add_header]
         call     build_api_url
-
-        invoke   HTTP_get, eax, 0, 0, ecx
+        invoke   HTTP_get, eax, edx, FLAG_KEEPALIVE, ebx
         test     eax, eax
-        jnz      .connected
-        pop      ebp
-        mov      eax, -1
-        ret
+        jnz      .got_connection
 
-.connected:
-        mov      edx, [esp]
-        mov      [edx + network_context.ctx_http_id], eax
+        DEBUGF   1, " . api_get: stale id, reopening\n"
+        mov      dword [ebp + network_context.ctx_http_id], 0
+
+.open_fresh:
+        mov      eax, [get_frame.path]
+        mov      ebx, [get_frame.add_header]
+        call     build_api_url
+        invoke   HTTP_get, eax, 0, FLAG_KEEPALIVE, ebx
+        test     eax, eax
+        jz       .fail
+
+.got_connection:
+        mov      [ebp + network_context.ctx_http_id], eax
 
 .wait_for_response:
-        mov      edx, [esp]
-        invoke   HTTP_receive, [edx + network_context.ctx_http_id]
+        invoke   HTTP_receive, [ebp + network_context.ctx_http_id]
         test     eax, eax
         jnz      .wait_for_response
 
-        mov      edx, [esp]
-        mov      ebp, [edx + network_context.ctx_http_id]
-        mov      eax, [ebp + http_msg.status]
+        mov      edx, [ebp + network_context.ctx_http_id]
+        mov      eax, [edx + http_msg.status]
         cmp      eax, 200
         je       .status_ok
 
         DEBUGF   1, " . api_get failed, http status = %d\n", eax
-        mov      edx, [esp]
-        invoke   HTTP_free, [edx + network_context.ctx_http_id]
-        mov      dword [edx + network_context.ctx_http_id], 0
-        pop      ebp
-        mov      eax, -1
-        ret
+        jmp      .cleanup
 
 .status_ok:
         DEBUGF   1, " . api_get succeeded, http status = %d\n", eax
-        mov      ecx, [ebp + http_msg.content_length]
+        mov      ecx, [edx + http_msg.content_length]
         cmp      ecx, JSON_BUF_MAX_SIZE
         jb       @f
         mov      ecx, JSON_BUF_MAX_SIZE - 1
   @@:
-        mov      esi, [ebp + http_msg.content_ptr]
-        mov      edx, [esp]
-        lea      edi, [edx + network_context.ctx_response]
-        push     ecx
+        mov      [get_frame.resp_len], ecx
+        mov      esi, [edx + http_msg.content_ptr]
+        lea      edi, [ebp + network_context.ctx_response]
         rep      movsb
-        pop      ebx
 
-        mov      edx, [esp]
-        invoke   HTTP_free, [edx + network_context.ctx_http_id]
-        mov      dword [edx + network_context.ctx_http_id], 0
-        pop      ebp
+        test     [edx + http_msg.flags], FLAG_CONNECTED
+        jnz      .success
+
+        DEBUGF   1, " . api_get: server closed, freeing ctx\n"
+        invoke   HTTP_free, edx
+        mov      dword [ebp + network_context.ctx_http_id], 0
+
+.success:
         xor      eax, eax
+        jmp      .epilogue
+
+.cleanup:
+        invoke   HTTP_disconnect, [ebp + network_context.ctx_http_id]
+        invoke   HTTP_free, [ebp + network_context.ctx_http_id]
+        mov      dword [ebp + network_context.ctx_http_id], 0
+        jmp      .fail
+
+.fail:
+        mov      eax, -1
+
+.epilogue:
+        mov      ecx, [get_frame.resp_len]
+        add      esp, sizeof.api_locals
+        pop      edi esi ebx
+        pop      ebp
+        mov      ebx, ecx
         ret
 
 
@@ -189,62 +238,109 @@ api_get:
 ;;============================================================================;;
 api_post:
         push     ebp
-        call     build_api_url
+        push     ebx esi edi
+        sub      esp, sizeof.api_locals
 
-        invoke   HTTP_post, eax, 0, 0, ecx, content_type_json, edx
-        test     eax, eax
-        jnz      .connected
-        pop      ebp
-        mov      eax, -1
-        ret
+        virtual at esp
+          post_frame api_locals
+        end virtual
 
-.connected:
-        mov      edx, [esp]
-        mov      [edx + network_context.ctx_http_id], eax
+        mov      [post_frame.path], eax
+        mov      [post_frame.add_header], ecx
+        mov      [post_frame.body_ptr], esi
+        mov      [post_frame.body_len], edx
+        mov      dword [post_frame.resp_len], 0
 
+        mov      edx, [ebp + network_context.ctx_http_id]
         test     edx, edx
-        jz       .sent
+        jz       .open_fresh
 
-        mov      ebx, [esp]
-        invoke   HTTP_send, [ebx + network_context.ctx_http_id], esi, edx
+        mov      eax, [post_frame.path]
+        mov      ebx, [post_frame.add_header]
+        mov      esi, [post_frame.body_len]
+        call     build_api_url
+        invoke   HTTP_post, eax, edx, FLAG_KEEPALIVE, ebx, content_type_json, esi
+        test     eax, eax
+        jnz      .got_connection
+
+        DEBUGF   1, " . api_post: stale id, reopening\n"
+        mov      dword [ebp + network_context.ctx_http_id], 0
+
+.open_fresh:
+        mov      eax, [post_frame.path]
+        mov      ebx, [post_frame.add_header]
+        mov      esi, [post_frame.body_len]
+        call     build_api_url
+        invoke   HTTP_post, eax, 0, FLAG_KEEPALIVE, ebx, content_type_json, esi
+        test     eax, eax
+        jz       .fail
+
+.got_connection:
+        mov      [ebp + network_context.ctx_http_id], eax
+
+; send body if any
+        mov      esi, [post_frame.body_ptr]
+        mov      ecx, [post_frame.body_len]
+        test     ecx, ecx
+        jz       .wait_for_response
+
+        invoke   HTTP_send, [ebp + network_context.ctx_http_id], esi, ecx
         cmp      eax, -1
-        jne      .sent
+        jne      .wait_for_response
 
-        mov      ebx, [esp]
-        invoke   HTTP_free, [ebx + network_context.ctx_http_id]
-        mov      dword [ebx + network_context.ctx_http_id], 0
-        pop      ebp
-        mov      eax, -1
-        ret
+        DEBUGF   1, " . api_post: HTTP_send failed\n"
+        jmp      .cleanup
 
-.sent:
 .wait_for_response:
-        mov      ebx, [esp]
-        invoke   HTTP_receive, [ebx + network_context.ctx_http_id]
+        invoke   HTTP_receive, [ebp + network_context.ctx_http_id]
         test     eax, eax
         jnz      .wait_for_response
 
-        mov      edx, [esp]
-        mov      ebp, [edx + network_context.ctx_http_id]
-        mov      eax, [ebp + http_msg.status]
+        mov      edx, [ebp + network_context.ctx_http_id]
+        mov      eax, [edx + http_msg.status]
+        cmp      eax, 200
+        je       .status_ok
 
-        mov      ecx, [ebp + http_msg.content_length]
+        DEBUGF   1, " . api_post failed, http status = %d\n", eax
+
+.status_ok:
+        DEBUGF   1, " . api_post succeeded, http status = %d\n", eax
+        mov      ecx, [edx + http_msg.content_length]
         cmp      ecx, JSON_BUF_MAX_SIZE
         jb       @f
         mov      ecx, JSON_BUF_MAX_SIZE - 1
   @@:
-        mov      esi, [ebp + http_msg.content_ptr]
-        mov      edx, [esp]
-        lea      edi, [edx + network_context.ctx_response]
-        push     ecx
+        mov      [post_frame.resp_len], ecx
+        mov      esi, [edx + http_msg.content_ptr]
+        lea      edi, [ebp + network_context.ctx_response]
         rep      movsb
-        pop      ebx
 
-        mov      edx, [esp]
-        invoke   HTTP_free, [edx + network_context.ctx_http_id]
-        mov      dword [edx + network_context.ctx_http_id], 0
-        pop      ebp
+        test     [edx + http_msg.flags], FLAG_CONNECTED
+        jnz      .success
+
+        DEBUGF   1, " . api_post: server closed, freeing ctx\n"
+        invoke   HTTP_free, edx
+        mov      dword [ebp + network_context.ctx_http_id], 0
+
+.success:
         xor      eax, eax
+        jmp      .epilogue
+
+.cleanup:
+        invoke   HTTP_disconnect, [ebp + network_context.ctx_http_id]
+        invoke   HTTP_free, [ebp + network_context.ctx_http_id]
+        mov      dword [ebp + network_context.ctx_http_id], 0
+        jmp      .fail
+
+.fail:
+        mov      eax, -1
+
+.epilogue:
+        mov      ecx, [post_frame.resp_len]
+        add      esp, sizeof.api_locals
+        pop      edi esi ebx
+        pop      ebp
+        mov      ebx, ecx
         ret
 
 
@@ -263,70 +359,113 @@ api_post:
 ;;============================================================================;;
 api_put:
         push     ebp
+        push     ebx esi edi
+        sub      esp, sizeof.api_locals
+
+        virtual at esp
+          put_frame api_locals
+        end virtual
+
+        mov      [put_frame.path], eax
+        mov      [put_frame.add_header], ecx
+        mov      [put_frame.body_ptr], esi
+        mov      [put_frame.body_len], edx
+        mov      dword [put_frame.resp_len], 0
+
+        mov      edx, [ebp + network_context.ctx_http_id]
+        test     edx, edx
+        jz       .open_fresh
+
+        mov      eax, [put_frame.path]
+        mov      ebx, [put_frame.add_header]
+        mov      esi, [put_frame.body_len]
         call     build_api_url
-
-        invoke   HTTP_put, eax, 0, 0, ecx, content_type_json, edx
+        invoke   HTTP_put, eax, edx, FLAG_KEEPALIVE, ebx, content_type_json, esi
         test     eax, eax
-        jnz      .connected
-        pop      ebp
-        mov      eax, -1
-        ret
+        jnz      .got_connection
 
-.connected:
-        mov      edx, [esp]
-        mov      [edx + network_context.ctx_http_id], eax
+        DEBUGF   1, " . api_put: stale id, reopening\n"
+        mov      dword [ebp + network_context.ctx_http_id], 0
 
-        mov      ebx, [esp]
-        invoke   HTTP_send, [ebx + network_context.ctx_http_id], esi, edx
+.open_fresh:
+        mov      eax, [put_frame.path]
+        mov      ebx, [put_frame.add_header]
+        mov      esi, [put_frame.body_len]
+        call     build_api_url
+        invoke   HTTP_put, eax, 0, FLAG_KEEPALIVE, ebx, content_type_json, esi
+        test     eax, eax
+        jz       .fail
+
+.got_connection:
+        mov      [ebp + network_context.ctx_http_id], eax
+
+        mov      esi, [put_frame.body_ptr]
+        mov      ecx, [put_frame.body_len]
+        test     ecx, ecx
+        jz       .wait_for_response
+
+        invoke   HTTP_send, [ebp + network_context.ctx_http_id], esi, ecx
         cmp      eax, -1
-        jne      .sent
+        jne      .wait_for_response
 
-        mov      ebx, [esp]
-        invoke   HTTP_free, [ebx + network_context.ctx_http_id]
-        mov      dword [ebx + network_context.ctx_http_id], 0
-        pop      ebp
-        mov      eax, -1
-        ret
+        DEBUGF   1, " . api_put: HTTP_send failed\n"
+        invoke   HTTP_disconnect, [ebp + network_context.ctx_http_id]
+        invoke   HTTP_free, [ebp + network_context.ctx_http_id]
+        mov      dword [ebp + network_context.ctx_http_id], 0
+        jmp      .fail
 
-.sent:
 .wait_for_response:
-        mov      ebx, [esp]
-        invoke   HTTP_receive, [ebx + network_context.ctx_http_id]
+        invoke   HTTP_receive, [ebp + network_context.ctx_http_id]
         test     eax, eax
         jnz      .wait_for_response
 
-        mov      edx, [esp]
-        mov      ebp, [edx + network_context.ctx_http_id]
-        mov      eax, [ebp + http_msg.status]
+        mov      edx, [ebp + network_context.ctx_http_id]
+        mov      eax, [edx + http_msg.status]
         cmp      eax, 200
         je       .status_ok
 
         DEBUGF   1, " . api_put failed, http status = %d\n", eax
-        mov      edx, [esp]
-        invoke   HTTP_free, [edx + network_context.ctx_http_id]
-        mov      dword [edx + network_context.ctx_http_id], 0
-        pop      ebp
-        mov      eax, -1
-        ret
+
+        jmp     .cleanup
 
 .status_ok:
-        mov      ecx, [ebp + http_msg.content_length]
+        DEBUGF   1, " . api_put succeeded, http status = %d\n", eax
+        mov      ecx, [edx + http_msg.content_length]
         cmp      ecx, JSON_BUF_MAX_SIZE
         jb       @f
         mov      ecx, JSON_BUF_MAX_SIZE - 1
   @@:
-        mov      esi, [ebp + http_msg.content_ptr]
-        mov      edx, [esp]
-        lea      edi, [edx + network_context.ctx_response]
-        push     ecx
+        mov      [put_frame.resp_len], ecx
+        mov      esi, [edx + http_msg.content_ptr]
+        lea      edi, [ebp + network_context.ctx_response]
         rep      movsb
-        pop      ebx
 
-        mov      edx, [esp]
-        invoke   HTTP_free, [edx + network_context.ctx_http_id]
-        mov      dword [edx + network_context.ctx_http_id], 0
-        pop      ebp
+        test     [edx + http_msg.flags], FLAG_CONNECTED
+        jnz      .success
+
+        DEBUGF   1, " . api_put: server closed, freeing ctx\n"
+        invoke   HTTP_free, edx
+        mov      dword [ebp + network_context.ctx_http_id], 0
+
+.success:
         xor      eax, eax
+        jmp      .epilogue
+
+.cleanup:
+        invoke   HTTP_disconnect, [ebp + network_context.ctx_http_id]
+        invoke   HTTP_free, [ebp + network_context.ctx_http_id]
+        mov      dword [ebp + network_context.ctx_http_id], 0
+        jmp      .fail
+
+.fail:
+        mov      eax, -1
+
+.epilogue:
+        mov      ecx, [put_frame.resp_len]
+        add      esp, sizeof.api_locals
+        pop      edi esi ebx
+        pop      ebp
+        mov      ebx, ecx
         ret
 
 
