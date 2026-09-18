@@ -45,7 +45,7 @@ LOGIN_ERROR_GAP                         equ 14
 FONT_CHAR_W                             equ 6
 
 JSON_BUF_MAX_SIZE                       equ 8192 * 4
-SYNC_WORKER_STACK_SIZE                  equ 16384
+SYNC_WORKER_STACK_SIZE                  equ 16384 * 4
 SYNC_UI_TIMEOUT                         equ 20
 
 ROOM_BUTTON_ID_BASE                     equ 100
@@ -288,28 +288,28 @@ room_clicked:
 exit:
         DEBUGF   1, " . stopping sync worker (alive=%d)\n", [sync_worker_alive]
         mov      dword [sync_stop], 1
-        
-; close the sync worker's socket 
+        mov      dword [wait_ticks], 0
+
+; snapshot the socket id, then close it
         lea      edx, [sync_context]
         mov      eax, [edx + network_context.ctx_http_id]
+        mov      dword [edx + network_context.ctx_http_id], 0           ; clear early
         test     eax, eax
         jz       .wait_worker
-
         mov      eax, [eax + http_msg.socket]
         test     eax, eax
         jz       .wait_worker
         mov      [socket_to_close], eax
-
         mcall    close, [socket_to_close]
-
-        lea      edx, [sync_context]
-        mov      dword [edx + network_context.ctx_http_id], 0
 
 .wait_worker:
         cmp      dword [sync_worker_alive], 0
         je       .worker_stopped
         mcall    SF_SLEEP, 1
-        jmp      .wait_worker
+        inc      dword [wait_ticks]
+        cmp      dword [wait_ticks], 3000                               ; 3 seconds max
+        jb       .wait_worker
+        DEBUGF   1, " ! worker didn't exit, proceeding anyway\n"
 
 .worker_stopped:
         mcall    SF_SLEEP, 1
@@ -396,6 +396,7 @@ sync_dirty                dd 0
 sync_stop                 dd 0
 sync_worker_alive         dd 0
 sync_worker_tid           dd 0
+wait_ticks                dd 0
 
 ; --- JSON keys ---
 align 4
