@@ -535,60 +535,6 @@ append_message_to_room:
         xor      eax, eax
         jmp      .done
 
-
-; doubling the message array capacity, if needed
-.grow_array:
-        mov      ebx, [append_frame.room]
-        mov      eax, [ebx + Room.msg_capacity]
-        test     eax, eax
-        jnz      .double
-        mov      eax, MSG_ARRAY_INITIAL_CAPACITY
-        jmp      .have_new_capacity
-
-.double:
-        shl      eax, 1
-
-.have_new_capacity:
-        push     eax                                    ; new capacity
-
-        imul     eax, sizeof.Message
-        mcall    SF_SYS_MISC, SSF_MEM_ALLOC, eax
-        test     eax, eax
-        jnz      @f
-        pop      ecx
-        mov      eax, -1
-        ret
-  @@:
-        push     eax                                    ; new array pointer
-
-; copy the existing message entries across, if any
-        mov      ebx, [append_frame.room]
-        mov      ecx, [ebx + Room.msg_count]
-        test     ecx, ecx
-        jz       .nothing_to_copy
-
-        imul     ecx, sizeof.Message
-        mov      esi, [ebx + Room.msg_array]
-        mov      edi, [esp]                             ; the new array
-        rep      movsb
-
-.nothing_to_copy:
-        mov      ebx, [append_frame.room]
-        mov      ecx, [ebx + Room.msg_array]
-        test     ecx, ecx
-        jz       .no_old_array
-        mcall    SF_SYS_MISC, SSF_MEM_FREE, ecx
-
-.no_old_array:
-        mov      ebx, [append_frame.room]
-        pop      eax                                   ; the new array
-        mov      [ebx + Room.msg_array], eax
-        pop      eax                                   ; the new capacity
-        mov      [ebx + Room.msg_capacity], eax
-
-        xor      eax, eax
-        ret
-
 .fail_free_text:
         DEBUGF   1, " !Error: could not append message to room\n"
         mov      ecx, [append_frame.text_block]
@@ -599,6 +545,146 @@ append_message_to_room:
 
 .done:
         add      esp, sizeof.append_locals
+        pop      edi esi edx ecx ebx
+        pop      ebp
+        ret
+
+
+
+;;============================================================================;;
+; prepend_message_to_room ;///////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Prepends one message to the front of a room's message list.                ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Room*                                                           ;;
+;>      esi = Message*                                                        ;;
+;< OUT: eax = 0 on success, -1 on failure                                     ;;
+;;============================================================================;;
+struct prepend_locals
+        room            dd ?
+        src             dd ?
+        sender_len      dd ?
+        body_len        dd ?
+        text_block      dd ?
+ends
+
+prepend_message_to_room:
+        push     ebp
+        mov      ebp, esp
+        push     ebx ecx edx esi edi
+        sub      esp, sizeof.prepend_locals
+
+        virtual at ebp - (5*4) - sizeof.prepend_locals
+          prepend_frame prepend_locals
+        end virtual
+
+        mov      [prepend_frame.room], ebx
+        mov      [prepend_frame.src], esi
+
+        mov      eax, [esi + Message.sender_len]
+        mov      [prepend_frame.sender_len], eax
+        mov      eax, [esi + Message.body_len]
+        mov      [prepend_frame.body_len], eax
+
+; allocate text block (sender + NUL + body + NUL)
+        mov      ecx, [prepend_frame.sender_len]
+        add      ecx, [prepend_frame.body_len]
+        add      ecx, 2
+        mcall    SF_SYS_MISC, SSF_MEM_ALLOC, ecx
+        test     eax, eax
+        jz       .fail
+        mov      [prepend_frame.text_block], eax
+
+        cld
+        mov      edi, eax
+        mov      esi, [prepend_frame.src]
+        mov      esi, [esi + Message.sender_ptr]
+        mov      ecx, [prepend_frame.sender_len]
+        rep      movsb
+        mov      byte [edi], 0
+        inc      edi
+
+        mov      esi, [prepend_frame.src]
+        mov      esi, [esi + Message.body_ptr]
+        mov      ecx, [prepend_frame.body_len]
+        rep      movsb
+        mov      byte [edi], 0
+
+; ensure capacity
+        mov      ebx, [prepend_frame.room]
+        mov      eax, [ebx + Room.msg_count]
+        cmp      eax, [ebx + Room.msg_capacity]
+        jb       .have_capacity
+
+        call     room_grow_array
+        test     eax, eax
+        jz       .have_capacity
+        jmp      .fail_free_text
+
+.have_capacity:
+; shift existing entries up by one slot (backward copy to avoid overwrite)
+        mov      ebx, [prepend_frame.room]
+        mov      ecx, [ebx + Room.msg_count]
+        test     ecx, ecx
+        jz       .write_new
+
+; esi: last byte of message [n-1]
+; edi: last byte of message [n]
+        mov      eax, ecx
+        imul     eax, sizeof.Message                    ; N bytes to move
+
+        mov      esi, [ebx + Room.msg_array]
+        add      esi, eax
+        dec      esi                                    ; &array[n] - 1
+
+        mov      edi, esi
+        add      edi, sizeof.Message
+
+        mov      ecx, eax
+        std
+        rep      movsb
+        cld
+
+.write_new:
+; write the new message at slot 0
+        mov      ebx, [prepend_frame.room]
+        mov      eax, [ebx + Room.msg_array]
+
+; sender
+        mov      ecx, [prepend_frame.text_block]
+        mov      [eax + Message.sender_ptr], ecx
+        mov      edx, [prepend_frame.sender_len]
+        inc      edx
+        mov      [eax + Message.sender_len], edx
+
+; body
+        add      ecx, edx
+        mov      [eax + Message.body_ptr], ecx
+        mov      edx, [prepend_frame.body_len]
+        inc      edx
+        mov      [eax + Message.body_len], edx
+
+; event id
+        mov      esi, [prepend_frame.src]
+        lea      esi, [esi + Message.event_id]
+        lea      edi, [eax + Message.event_id]
+        call     copy_asciiz
+        mov      dword [eax + Message.flags], 0
+
+        inc      dword [ebx + Room.msg_count]
+
+        xor      eax, eax
+        jmp      .done
+
+.fail_free_text:
+        mov      ecx, [prepend_frame.text_block]
+        mcall    SF_SYS_MISC, SSF_MEM_FREE, ecx
+
+.fail:
+        mov      eax, -1
+
+.done:
+        add      esp, sizeof.prepend_locals
         pop      edi esi edx ecx ebx
         pop      ebp
         ret
@@ -841,8 +927,7 @@ apply_matrix_event:
         jmp     .msg_cleanup
 
 .msg_prepend:
-; append for now
-        call    append_message_to_room
+        call    prepend_message_to_room
         jmp     .msg_cleanup
 
 .msg_drop:
