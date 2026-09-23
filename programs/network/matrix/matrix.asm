@@ -53,6 +53,8 @@ FONT_CHAR_W                             equ 6
 
 JSON_BUF_MAX_SIZE                       equ 8192 * 4
 SYNC_WORKER_STACK_SIZE                  equ 16384 * 4
+PAG_WORKER_STACK_SIZE                   equ 16384 * 4
+PAG_QUEUE_CAP                           equ 4
 SYNC_UI_TIMEOUT                         equ 20
 
 ROOM_BUTTON_ID_BASE                     equ 100
@@ -298,26 +300,24 @@ exit:
         mov      dword [sync_stop], 1
         mov      dword [wait_ticks], 0
 
-; snapshot the socket id, then close it
         lea      edx, [sync_context]
-        mov      eax, [edx + network_context.ctx_http_id]
-        mov      dword [edx + network_context.ctx_http_id], 0           ; clear early
-        test     eax, eax
-        jz       .wait_worker
-        mov      eax, [eax + http_msg.socket]
-        test     eax, eax
-        jz       .wait_worker
-        mov      [socket_to_close], eax
-        mcall    close, [socket_to_close]
+        call     force_close_context_socket
+
+        lea      edx, [pag_context]
+        call     force_close_context_socket
 
 .wait_worker:
         cmp      dword [sync_worker_alive], 0
+        jne      .still_waiting
+        cmp      dword [pag_worker_alive], 0
         je       .worker_stopped
+
+.still_waiting:
         mcall    SF_SLEEP, 1
         inc      dword [wait_ticks]
-        cmp      dword [wait_ticks], 3000                               ; 3 seconds max
+        cmp      dword [wait_ticks], 3000
         jb       .wait_worker
-        DEBUGF   1, " ! worker didn't exit, proceeding anyway\n"
+        DEBUGF   1, " ! workers didn't exit, proceeding anyway\n"
 
 .worker_stopped:
         mcall    SF_SLEEP, 1
@@ -425,6 +425,14 @@ sync_worker_alive         dd 0
 sync_worker_tid           dd 0
 wait_ticks                dd 0
 
+pag_worker_alive          dd 0
+pag_worker_tid            dd 0
+  
+pag_queue_room            rd PAG_QUEUE_CAP
+pag_queue_head            dd 0
+pag_queue_tail            dd 0
+pag_queue_lock            dd 0
+
 ; --- JSON keys ---
 align 4
 szZ key_id,               'id'
@@ -461,7 +469,7 @@ app_json_settings:
     dd 0                        ; value_extra
 
 ; --- HTTP states ---
-szZ homeserver_url,      'https://matrix.org'
+szZ homeserver_url,       'https://matrix.org'
 
 ; --- Auth states ---
 szZ str_auth_prefix,      'Authorization: Bearer '
@@ -523,6 +531,9 @@ socket_to_close           dd ?
 sync_context              rb sizeof.network_context
 send_context              rb sizeof.network_context
 sync_worker_stack         rb SYNC_WORKER_STACK_SIZE
+
+pag_context               rb sizeof.network_context
+pag_worker_stack          rb PAG_WORKER_STACK_SIZE
 
 ; buffers
 user_input_text           rb 256

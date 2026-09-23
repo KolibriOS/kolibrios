@@ -559,6 +559,7 @@ login_clicked:
         mov      [current_window], 1            ; change login window to main window
         call     draw_main_window
         call     start_sync_worker
+        call     start_pag_worker
         ret
 
 .show_error:
