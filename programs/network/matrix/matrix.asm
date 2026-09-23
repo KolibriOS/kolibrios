@@ -419,6 +419,7 @@ sync_stop                 dd 0
 sync_worker_alive         dd 0
 sync_worker_tid           dd 0
 wait_ticks                dd 0
+map_room_obj              dd 0
 
 ; --- JSON keys ---
 align 4
@@ -477,6 +478,7 @@ szZ key_user_id,          'user_id'
 szZ key_filter_id,        'filter_id'
 szZ key_error,            'error'
 szZ key_event_id,         'event_id'
+szZ key_prev_batch,       'prev_batch'
 
 ; --- API endpoints ---
 szZ str_login_path,       '/_matrix/client/v3/login'

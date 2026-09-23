@@ -587,6 +587,8 @@ map_rooms_from_sync:
         cmp      eax, ROOM_ARRAY_CAPACITY
         jae      .room_full
 
+        mov      [map_room_obj], ebx
+
         inc      dword [room_count]
         imul     eax, sizeof.Room
         add      eax, room_array
@@ -611,11 +613,15 @@ map_rooms_from_sync:
         mov      dword [ebp + Room.msg_count], 0
         mov      dword [ebp + Room.msg_capacity], 0
         mov      dword [ebp + Room.name_len], 0
+        mov      dword [ebp + Room.prev_batch_len], 0
+        mov      byte  [ebp + Room.prev_batch], 0
+        mov      dword [ebp + Room.pag_state], 0
         jmp      .name_lookup
 
 .have_room:
         mov      ebp, ebx                                       ; the existing slot
         mov      ebx, [esi + json_object_entry.value]           ; this room's object
+        mov      [map_room_obj], ebx
 
 .name_lookup:
 
@@ -953,6 +959,39 @@ map_rooms_from_sync:
 
 .messages_done:
         mov      dword [ebp + Room.scroll_offset], 0
+
+; capture timeline.prev_batch if we don't already have one for this room
+        cmp      dword [ebp + Room.prev_batch_len], 0
+        jnz      .next_room                                     ; already have a token
+
+        mov      ebx, [map_room_obj]
+        mov      eax, key_timeline
+        call     get_json_key_value
+        test     edx, edx
+        jz       .no_prev_batch
+
+        mov      ebx, edx
+        mov      eax, key_prev_batch
+        call     get_json_key_value
+        test     edx, edx
+        jz       .no_prev_batch
+
+        mov      ecx, [edx + json_value.u_length]
+        cmp      ecx, 511
+        jbe      @f
+        mov      ecx, 511
+
+  @@:
+        mov      [ebp + Room.prev_batch_len], ecx
+        mov      esi, [edx + json_value.u_ptr]
+        lea      edi, [ebp + Room.prev_batch]
+        rep      movsb
+        mov      byte [edi], 0
+        DEBUGF   1, " . room prev_batch stored (%d bytes)\n", [ebp + Room.prev_batch_len]
+        jmp      .next_room
+
+.no_prev_batch:
+        DEBUGF   1, " . room has no prev_batch\n"
 
 .next_room:
         pop      esi

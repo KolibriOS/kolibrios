@@ -29,4 +29,7 @@ struct Room
         msg_count       dd ?
         msg_capacity    dd ?
         scroll_offset   dd ?
+        prev_batch      rb 512
+        prev_batch_len  dd ?
+        pag_state       dd ?                ; 0 = idle, 1 = loading, 2 = exhausted
 ends
