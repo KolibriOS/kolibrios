@@ -360,6 +360,77 @@ mark_message_deleted:
         jmp      replace_message_body
 
 
+
+;;============================================================================;;
+; room_grow_array ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Doubles a room's message array capacity, if needed.                        ;;
+;-----------------------------------------------------------------------------;;
+;> IN : ebx = Room*                                                           ;;
+;< OUT: eax = 0 on success, -1 on failure                                     ;;
+;;============================================================================;;
+room_grow_array:
+        push    ebp
+        mov     ebp, ebx                                ; ebp = Room*
+        push    ebx ecx edx esi edi
+
+        mov     eax, [ebp + Room.msg_capacity]
+        test    eax, eax
+        jnz     .double
+        mov     eax, MSG_ARRAY_INITIAL_CAPACITY
+        jmp     .have_new_capacity
+
+.double:
+        shl     eax, 1
+
+.have_new_capacity:
+        push    eax                                     ; save new capacity
+
+        mov     ecx, eax
+        imul    ecx, sizeof.Message
+        mcall   SF_SYS_MISC, SSF_MEM_ALLOC, ecx
+        test    eax, eax
+        jz      .alloc_fail
+
+        push    eax                                     ; new array
+
+; copy existing messages into the new array
+        mov     edx, [ebp + Room.msg_count]
+        test    edx, edx
+        jz      .nothing_to_copy
+
+        imul    edx, sizeof.Message
+        mov     esi, [ebp + Room.msg_array]
+        mov     edi, [esp]                              ; new array
+        mov     ecx, edx
+        cld
+        rep     movsb
+
+.nothing_to_copy:
+        mov     esi, [ebp + Room.msg_array]
+        test    esi, esi
+        jz      .no_old_array
+        mcall   SF_SYS_MISC, SSF_MEM_FREE, esi
+
+.no_old_array:
+        pop     eax                                     ; new array
+        mov     [ebp + Room.msg_array], eax
+        pop     eax                                     ; new capacity
+        mov     [ebp + Room.msg_capacity], eax
+        xor     eax, eax
+        jmp     .done
+
+.alloc_fail:
+        pop     eax                                     ; discard saved capacity
+        mov     eax, -1
+
+.done:
+        pop     edi esi edx ecx ebx
+        pop     ebp
+        ret
+
+
+
 ;;============================================================================;;
 ; append_message_to_room ;////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
@@ -427,7 +498,7 @@ append_message_to_room:
         cmp      eax, [ebx + Room.msg_capacity]
         jb       .have_capacity                         ; enough capacity in the array already 
 
-        call     .grow_array
+        call     room_grow_array
         test     eax, eax
         jz       .have_capacity
         jmp      .fail_free_text                        ; failed to grow so just free the text block
