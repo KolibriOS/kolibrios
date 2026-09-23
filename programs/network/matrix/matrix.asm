@@ -26,18 +26,25 @@ BTN_LOGIN_ID                            equ 11
 BTN_SYNC_ID                             equ 12
 
 ROOM_BUTTON_H                           equ 25
-MESSAGE_BLOCK_H                         equ 32
+SIDEBAR_WIDTH                           equ 150
+CHAT_LEFT_MARGIN                        equ 20
+CHAT_RIGHT_MARGIN                       equ 8
+CHAT_TOP_MARGIN                         equ 30
+SENDER_LINE_H                           equ 12
+BODY_LINE_H                             equ 14
+MESSAGE_GAP                             equ 8
 
 SCROLLBAR_WIDTH                         equ 14
 TOP_Y                                   equ 0
-INPUTBOX_HEIGHT                         equ 30
+
+INPUTBOX_TOP                            equ 412
 
 LOGIN_FIELD_WIDTH                       equ 260
 LOGIN_FIELD_GAP                         equ 30
 LOGIN_BUTTON_W                          equ 80
 LOGIN_BUTTON_H                          equ 22
 LOGIN_BUTTON_GAP                        equ 20
-LOGIN_FORM_TOP_MARGIN                   equ 0           ; useful for putting intro header and stuff
+LOGIN_FORM_TOP_MARGIN                   equ 0
 LOGIN_HEADING_GAP                       equ 40
 LOGIN_LABEL_GAP                         equ 16
 LOGIN_ERROR_GAP                         equ 14
@@ -371,10 +378,23 @@ mouse_dd                  dd 0
 user_mouse_dd             dd 0
 pass_mouse_dd             dd 0
 login_button_top          dd 0
-chat_total_lines          dd 0
-chat_visible_lines        dd 0
 chat_scroll_offset        dd 0
 chat_len                  dd 0
+chat_text_x               dd 0
+chat_wrap_chars           dd 0
+chat_visible_h            dd 0
+chat_total_h              dd 0
+wrap_line_len             dd 0
+wrap_line_next            dd 0
+dwt_ptr                   dd 0
+dwt_len                   dd 0
+dwt_color                 dd 0
+dwt_x                     dd 0
+dwt_last_line_len         dd 0
+msg_loop_cur              dd 0
+msg_loop_y                dd 0
+msg_loop_remaining        dd 0
+msg_loop_h                dd 0
 
 ; --- Strings ---
 szZ str_title,            'Matrix Client'
@@ -423,6 +443,7 @@ szZ str_m_room_redaction, 'm.room.redaction'
 szZ str_m_replace,        'm.replace'
 szZ str_message_deleted,  '[message deleted]'
 szZ str_message_edited,   ' (edited)'
+szZ str_ellipsis,         '...'
 
 align 4
 app_json_settings:
