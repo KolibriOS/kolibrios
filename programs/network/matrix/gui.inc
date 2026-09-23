@@ -9,6 +9,116 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 
+;;============================================================================;;
+; layout_compute ;////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Translates window dimensions into named layout parameters.                 ;;
+;;============================================================================;;
+layout_compute:
+
+; chat text X
+        mov     eax, SIDEBAR_WIDTH
+        add     eax, CHAT_LEFT_MARGIN
+        mov     [chat_text_x], eax
+
+; wrap width in chars
+        mov     ecx, [xsize]                                    ; window width
+        sub     ecx, eax
+        sub     ecx, SCROLLBAR_WIDTH + CHAT_RIGHT_MARGIN        ; available width
+        test    ecx, ecx
+        jns     .wrap_ok
+        xor     ecx, ecx                                        ; no space for chat text
+
+.wrap_ok:
+        mov     eax, ecx
+        xor     edx, edx
+        mov     ecx, FONT_CHAR_W
+        div     ecx
+        test    eax, eax
+        jnz     .wrap_min_ok
+        mov     eax, 1                                          ; minimum 1 char per line
+
+.wrap_min_ok:
+        mov     [chat_wrap_chars], eax
+
+; visible chat height in pixels
+        mov     eax, INPUTBOX_TOP
+        sub     eax, CHAT_TOP_MARGIN
+        test    eax, eax
+        jns     .vis_ok
+        xor     eax, eax
+
+.vis_ok:
+        mov     [chat_visible_h], eax
+        ret
+
+
+;;============================================================================;;
+; draw_sender ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws a message's sender name.                                             ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Message*                                                        ;;
+;>      edi = Y pixel                                                         ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+draw_sender:
+        push    ebx esi edx ecx edi eax
+
+        mov     edx, [ebx + Message.sender_ptr]
+        mov     esi, [ebx + Message.sender_len]
+        test    esi, esi
+        jz      .done
+        dec     esi                                             ; drop trailing NUL
+        test    esi, esi
+        jz      .done
+
+        mov     eax, [chat_wrap_chars]
+        cmp     esi, eax
+        jbe     .full
+
+; truncate the sender name to fit the wrap width
+        sub     eax, 3
+        jns     @f
+        xor     eax, eax
+  @@:
+        test    eax, eax
+        jz      .dots_only
+
+        mov     ecx, [chat_text_x]
+        shl     ecx, 16
+        add     ecx, edi
+        mov     esi, eax                                        ; length
+        mcall   SF_DRAW_TEXT, ecx, 0x00444499, edx, esi
+
+; draw ellipsis at the end of the truncated name
+        imul    eax, FONT_CHAR_W
+        add     eax, [chat_text_x]
+        shl     eax, 16
+        add     eax, edi
+        mov     ecx, eax
+        mcall   SF_DRAW_TEXT, ecx, 0x00444499, str_ellipsis, 3
+        jmp     .done
+
+.dots_only:
+        mov     ecx, [chat_text_x]
+        shl     ecx, 16
+        add     ecx, edi
+        mcall   SF_DRAW_TEXT, ecx, 0x00444499, str_ellipsis, 3
+        jmp     .done
+
+.full:
+        mov     ecx, [chat_text_x]
+        shl     ecx, 16
+        add     ecx, edi
+        mcall   SF_DRAW_TEXT, ecx, 0x00444499, edx, esi
+
+.done:
+        pop     eax edi ecx edx esi ebx
+        ret
+
+
+
 draw_login_window:
         mcall    SF_REDRAW, SSF_BEGIN_DRAW
 
