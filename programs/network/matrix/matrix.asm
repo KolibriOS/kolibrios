@@ -396,6 +396,11 @@ msg_loop_cur              dd 0
 msg_loop_y                dd 0
 msg_loop_remaining        dd 0
 msg_loop_h                dd 0
+map_room_obj              dd 0
+aev_room                  dd 0
+aev_event                 dd 0
+aev_scratch               dd 0
+aev_mode                  dd 0
 
 ; --- Strings ---
 szZ str_title,            'Matrix Client'
@@ -419,7 +424,6 @@ sync_stop                 dd 0
 sync_worker_alive         dd 0
 sync_worker_tid           dd 0
 wait_ticks                dd 0
-map_room_obj              dd 0
 
 ; --- JSON keys ---
 align 4

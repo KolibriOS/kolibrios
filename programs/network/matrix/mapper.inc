@@ -533,6 +533,258 @@ append_message_to_room:
         ret
 
 
+
+;;============================================================================;;
+; apply_matrix_event ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Applies one Matrix event to a room's message list. Handles redactions,     ;;
+;? edits (m.replace), and plain m.room.message events.                        ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Room*                                                           ;;
+;>      edx = json_value* (the event object)                                  ;;
+;>      edi = scratch buffer                                                  ;;
+;>      esi = mode: 0 = append, 1 = prepend                                   ;;
+;< OUT: eax = 0 on success, -1 on failure                                     ;;
+;? Clobbers eax, ecx, edx. Preserves ebx, esi, edi, ebp.                      ;;
+;;============================================================================;;
+apply_matrix_event:
+        push    ebx ecx edx esi edi
+
+        mov     [aev_room], ebx
+        mov     [aev_event], edx
+        mov     [aev_scratch], edi
+        mov     [aev_mode], esi
+
+; get event type
+        mov     ebx, edx
+        mov     eax, key_type
+        call    get_json_key_value
+        test    edx, edx
+        jz      .done
+
+; redaction?
+        mov     eax, str_m_room_redaction
+        call    json_cmp_asciiz
+        test    eax, eax
+        jnz     .redaction
+
+; re-fetch type
+        mov     ebx, [aev_event]
+        mov     eax, key_type
+        call    get_json_key_value
+        test    edx, edx
+        jz      .done
+
+; m.room.message?
+        mov     eax, str_m_room_message
+        call    json_cmp_asciiz
+        test    eax, eax
+        jz      .done                                   ; not a message, ignore
+
+; handles replace event
+        mov     ebx, [aev_event]
+        mov     eax, key_content
+        call    get_json_key_value                      ; content
+        test    edx, edx
+        jz      .new_message
+
+        mov     ebx, edx
+        mov     eax, key_relates_to                     ; content.m.relates_to
+        call    get_json_key_value
+        test    edx, edx
+        jz      .new_message
+
+        mov     ebx, edx
+        mov     eax, key_rel_type
+        call    get_json_key_value                      ; rel_type
+        test    edx, edx
+        jz      .new_message
+
+        mov     eax, str_m_replace
+        call    json_cmp_asciiz
+        test    eax, eax
+        jz      .new_message
+
+; --- edit path ---
+        mov     ebx, [aev_event]
+        mov     eax, key_content
+        call    get_json_key_value
+        test    edx, edx
+        jz      .done
+        mov     ebx, edx
+        mov     eax, key_relates_to
+        call    get_json_key_value
+        test    edx, edx
+        jz      .done
+        mov     ebx, edx
+        mov     eax, key_event_id
+        call    get_json_key_value                      ; target event_id
+        test    edx, edx
+        jz      .done
+
+        mov     ecx, [edx + json_value.u_length]
+        cmp     ecx, EVENT_ID_MAX_LEN - 1
+        ja      .done
+        mov     esi, [edx + json_value.u_ptr]
+        mov     edi, [aev_scratch]
+        rep     movsb
+        mov     byte [edi], 0
+
+        mov     ebx, [aev_room]
+        mov     eax, [aev_scratch]
+        call    find_message_by_event_id
+        test    ebx, ebx
+        jz      .done
+
+        push    ebx                                     ; target Message*
+        mov     ebx, [aev_event]
+        mov     eax, key_content
+        call    get_json_key_value
+        test    edx, edx
+        jz      .edit_drop
+        mov     ebx, edx
+        mov     eax, key_new_content
+        call    get_json_key_value                      ; content.m.new_content
+        test    edx, edx
+        jz      .edit_drop
+        mov     ebx, edx
+        mov     eax, key_body
+        call    get_json_key_value                      ; m.new_content.body
+        test    edx, edx
+        jz      .edit_drop
+
+        mov     esi, [edx + json_value.u_ptr]
+        mov     ecx, [edx + json_value.u_length]
+        mov     edx, MESSAGE_FLAG_EDITED
+        pop     ebx
+        call    replace_message_body
+        jmp     .done
+
+.edit_drop:
+        pop     ebx
+        jmp     .done
+
+; --- redaction path ---
+.redaction:
+        mov     ebx, [aev_event]
+        mov     eax, key_content
+        call    get_json_key_value
+        test    edx, edx
+        jz      .redaction_top
+
+        mov     ebx, edx
+        mov     eax, key_redacts
+        call    get_json_key_value                      ; content.redacts
+        test    edx, edx
+        jnz     .redaction_found
+
+.redaction_top:
+        mov     ebx, [aev_event]
+        mov     eax, key_redacts
+        call    get_json_key_value
+        test    edx, edx
+        jz      .done
+
+.redaction_found:
+        mov     ecx, [edx + json_value.u_length]
+        cmp     ecx, EVENT_ID_MAX_LEN - 1
+        ja      .done
+        mov     esi, [edx + json_value.u_ptr]
+        mov     edi, [aev_scratch]
+        rep     movsb
+        mov     byte [edi], 0
+
+        mov     ebx, [aev_room]
+        mov     eax, [aev_scratch]
+        call    find_message_by_event_id
+        test    ebx, ebx
+        jz      .done
+
+        call    mark_message_deleted
+        jmp     .done
+
+; --- new message path ---
+.new_message:
+        mov     ebx, [aev_event]
+        mov     eax, key_event_id
+        call    get_json_key_value
+        test    edx, edx
+        jz      .done
+
+        mov     ecx, [edx + json_value.u_length]
+        cmp     ecx, EVENT_ID_MAX_LEN - 1
+        ja      .done
+        mov     esi, [edx + json_value.u_ptr]
+        mov     edi, [aev_scratch]
+        rep     movsb
+        mov     byte [edi], 0
+
+; dedup
+        mov     ebx, [aev_room]
+        mov     eax, [aev_scratch]
+        call    find_message_by_event_id
+        test    ebx, ebx
+        jnz     .done
+
+; build a source descriptor on the stack
+        sub     esp, sizeof.Message
+
+        lea     edi, [esp + Message.event_id]
+        mov     esi, [aev_scratch]
+        call    copy_asciiz
+
+        mov     ebx, [aev_event]
+        mov     eax, key_sender
+        call    get_json_key_value                      ; sender
+        test    edx, edx
+        jz      .msg_drop
+
+        mov     eax, [edx + json_value.u_ptr]
+        mov     ecx, [edx + json_value.u_length]
+        mov     [esp + Message.sender_ptr], eax
+        mov     [esp + Message.sender_len], ecx
+
+        mov     ebx, [aev_event]
+        mov     eax, key_content
+        call    get_json_key_value                      ; content
+        test    edx, edx
+        jz      .msg_drop
+
+        mov     ebx, edx
+        mov     eax, key_body
+        call    get_json_key_value                      ; content.body
+        test    edx, edx
+        jz      .msg_drop
+
+        mov     eax, [edx + json_value.u_ptr]
+        mov     ecx, [edx + json_value.u_length]
+        mov     [esp + Message.body_ptr], eax
+        mov     [esp + Message.body_len], ecx
+
+        mov     esi, esp
+        mov     ebx, [aev_room]
+        cmp     dword [aev_mode], 0
+        jne     .msg_prepend
+
+        call    append_message_to_room
+        jmp     .msg_cleanup
+
+.msg_prepend:
+; append for now
+        call    append_message_to_room
+        jmp     .msg_cleanup
+
+.msg_drop:
+.msg_cleanup:
+        add     esp, sizeof.Message
+
+.done:
+        xor     eax, eax
+        pop     edi esi edx ecx ebx
+        ret
+
+
+
 ;;============================================================================;;
 ; map_rooms_from_sync ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
@@ -735,224 +987,15 @@ map_rooms_from_sync:
 
         push     ecx esi
 
-        mov      ebx, [esi]                                 ; this event object
-        mov      eax, key_type
-        call     get_json_key_value                         ; type
-        test     edx, edx
-        jz       .msg_next
+        mov      ebx, ebp                                   ; Room*
+        mov      edx, [esi]                                 ; current event object
 
-        mov      eax, str_m_room_redaction
-        call     json_cmp_asciiz                            ; redaction type?
-        test     eax, eax
-        jnz      .redaction_event
-
-        mov      ebx, [esi]
-        mov      eax, key_type
-        call     get_json_key_value                         ; type
-
-        mov      eax, str_m_room_message
-        call     json_cmp_asciiz                            ; message type?
-        test     eax, eax
-        jz       .msg_next
-
-; handles replace event
-        mov      ebx, [esp]
-        mov      ebx, [ebx]
-        mov      eax, key_content
-        call     get_json_key_value                         ; content
-        test     edx, edx
-        jz       .new_message
-
-        mov      ebx, edx
-        mov      eax, key_relates_to
-        call     get_json_key_value                         ; content.m.relates_to
-        test     edx, edx
-        jz       .new_message
-
-        mov      ebx, edx
-        mov      eax, key_rel_type
-        call     get_json_key_value                         ; rel_type
-        test     edx, edx
-        jz       .new_message
-
-        mov      eax, str_m_replace
-        call     json_cmp_asciiz
-        test     eax, eax
-        jz       .new_message
-
-        mov      ebx, [esp]
-        mov      ebx, [ebx]
-        mov      eax, key_content
-        call     get_json_key_value
-        test     edx, edx
-        jz       .msg_next
-        mov      ebx, edx
-        mov      eax, key_relates_to
-        call     get_json_key_value
-        test     edx, edx
-        jz       .msg_next
-        mov      ebx, edx
-        mov      eax, key_event_id
-        call     get_json_key_value                         ; target event_id
-        test     edx, edx
-        jz       .msg_next
-
-        mov      ecx, [edx + json_value.u_length]
-        cmp      ecx, EVENT_ID_MAX_LEN - 1
-        ja       .msg_next
-        mov      esi, [edx + json_value.u_ptr]
         lea      edi, [sync_context + network_context.ctx_scratch]
-        rep      movsb
-        mov      byte [edi], 0
+        xor      esi, esi                                   ; mode = APPEND
+        call     apply_matrix_event
 
-        mov      ebx, ebp
-        lea      eax, [sync_context + network_context.ctx_scratch]
-        call     find_message_by_event_id
-        test     ebx, ebx
-        jz       .msg_next
-        push     ebx                                          ; target message
-
-        mov      ebx, [esp + 4]
-        mov      ebx, [ebx]
-        mov      eax, key_content
-        call     get_json_key_value
-        test     edx, edx
-        jz       .edit_drop
-        mov      ebx, edx
-        mov      eax, key_new_content
-        call     get_json_key_value                           ; content.m.new_content
-        test     edx, edx
-        jz       .edit_drop
-        mov      ebx, edx
-        mov      eax, key_body
-        call     get_json_key_value                           ; replacement body
-        test     edx, edx
-        jz       .edit_drop
-
-        mov      esi, [edx + json_value.u_ptr]
-        mov      ecx, [edx + json_value.u_length]
-        mov      edx, MESSAGE_FLAG_EDITED
-        pop      ebx
-        call     replace_message_body
-        jmp      .msg_next
-
-.edit_drop:
-        pop      ebx
-        jmp      .msg_next
-
-.new_message:
-        mov      ebx, [esp]
-        mov      ebx, [ebx]
-        mov      eax, key_event_id
-        call     get_json_key_value                         ; event_id
-        test     edx, edx
-        jz       .msg_next
-
-        mov      ecx, [edx + json_value.u_length]
-        cmp      ecx, EVENT_ID_MAX_LEN - 1
-        ja       .msg_next
-        mov      esi, [edx + json_value.u_ptr]
-        lea      edi, [sync_context + network_context.ctx_scratch]
-        rep      movsb
-        mov      byte [edi], 0
-
-        mov      ebx, ebp
-        lea      eax, [sync_context + network_context.ctx_scratch]
-        call     find_message_by_event_id
-        test     ebx, ebx
-        jnz      .msg_next
-
-        mov      ebx, [esp]
-        mov      ebx, [ebx]
-
-; reserve a source descriptor
-        sub      esp, sizeof.Message
-
-        lea      esi, [sync_context + network_context.ctx_scratch]
-        lea      edi, [esp + Message.event_id]
-        call     copy_asciiz
-
-        mov      eax, key_sender
-        call     get_json_key_value                         ; sender
-        test     edx, edx
-        jz       .msg_drop
-
-        mov      eax, [edx + json_value.u_ptr]
-        mov      ecx, [edx + json_value.u_length]
-        mov      [esp + Message.sender_ptr], eax
-        mov      [esp + Message.sender_len], ecx
-
-        mov      eax, key_content
-        call     get_json_key_value                         ; content
-        test     edx, edx
-        jz       .msg_drop
-
-        mov      ebx, edx
-        mov      eax, key_body
-        call     get_json_key_value                         ; body
-        test     edx, edx
-        jz       .msg_drop
-
-        mov      eax, [edx + json_value.u_ptr]
-        mov      ecx, [edx + json_value.u_length]
-        mov      [esp + Message.body_ptr], eax
-        mov      [esp + Message.body_len], ecx
-
-        mov      esi, esp                                   ; source descriptor
-        mov      ebx, ebp                                   ; ebx = Room*
-        call     append_message_to_room
-        test     eax, eax
-        jz       .msg_done
-
-        DEBUGF   1, " . failed to append message\n"
-
-.msg_done:
-        add      esp, sizeof.Message
-        jmp      .msg_next
-
-.redaction_event:
-        mov      ebx, [esi]
-        mov      eax, key_content
-        call     get_json_key_value                         ; content
-        test     edx, edx
-        jz       .redaction_top_level
-
-        mov      ebx, edx
-        mov      eax, key_redacts
-        call     get_json_key_value                         ; content.redacts
-        test     edx, edx
-        jnz      .redaction_id_found
-
-.redaction_top_level:
-        mov      ebx, [esi]
-        mov      eax, key_redacts
-        call     get_json_key_value                         ; top-level redacts
-        test     edx, edx
-        jz       .msg_next
-
-.redaction_id_found:
-        mov      ecx, [edx + json_value.u_length]
-        cmp      ecx, EVENT_ID_MAX_LEN - 1
-        ja       .msg_next
-        mov      esi, [edx + json_value.u_ptr]
-        lea      edi, [sync_context + network_context.ctx_scratch]
-        rep      movsb
-        mov      byte [edi], 0
-
-        mov      ebx, ebp
-        lea      eax, [sync_context + network_context.ctx_scratch]
-        call     find_message_by_event_id
-        test     ebx, ebx
-        jz       .msg_next
-
-        call     mark_message_deleted
-        jmp      .msg_next
-
-.msg_drop:
-        add      esp, sizeof.Message
-
-.msg_next:
         pop      esi ecx
+
         add      esi, 4
         dec      ecx
         jnz      .msg_scan
