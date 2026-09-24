@@ -2423,6 +2423,7 @@ socket_process_end:
         DEBUGF  DEBUG_NETWORK_VERBOSE, "SOCKET_process_end: killing socket %x\n", ebx
 
         mov     [ebx + SOCKET.PID], 0
+        or      [ebx + SOCKET.state], SS_NOFDREF
         mov     eax, ebx
         mov     ebx, [ebx + SOCKET.NextPtr]
 
