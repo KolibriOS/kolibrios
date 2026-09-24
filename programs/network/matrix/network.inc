@@ -469,6 +469,318 @@ api_put:
         ret
 
 
+
+;;============================================================================;;
+; process_pagination ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Fetches older messages for a room and prepends them.                       ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = pointer to room id string                                       ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+struct pag_locals
+        room_id_ptr     dd ?
+        room_ptr        dd ?
+        json_root       dd ?
+        chunk           dd ?
+        end_token       dd ?
+ends
+
+process_pagination:
+        push     ebp
+        push     ebx esi edi
+        sub      esp, sizeof.pag_locals
+
+        virtual at esp
+          pframe pag_locals
+        end virtual
+
+; bail out early if the app is shutting down
+        cmp      dword [sync_stop], 0
+        jnz      .done
+
+        mov      [pframe.room_id_ptr], eax
+
+        call     acquire_state_lock
+
+; copy prev_batch into a local buffer
+        mov      eax, [pframe.room_id_ptr]
+        call     find_room_by_id
+        test     ebx, ebx
+        jz       .abort_initial
+
+        cmp      dword [ebx + Room.pag_state], 1
+        jne      .abort_initial                         ; not in loading state
+
+; if the token is gone, the room is exhausted
+        cmp      dword [ebx + Room.prev_batch_len], 0
+        jne      .have_batch
+        mov      dword [ebx + Room.pag_state], 0        ; reset state to idle
+        jmp      .abort_initial
+
+.have_batch:
+        mov      [pframe.room_ptr], ebx
+
+; copy prev_batch into a worker-local buffer
+        push     edi
+        lea      esi, [ebx + Room.prev_batch]
+        mov      edi, pag_current_prev_batch
+        mov      ecx, [ebx + Room.prev_batch_len]
+        inc      ecx                                    ; include the NUL terminator
+        rep      movsb
+        pop      edi
+
+        call     release_state_lock
+
+; build the request URL and fetch
+        lea      edi, [pag_context + network_context.ctx_path]
+
+        mov      esi, str_send_path_p1
+        call     copy_asciiz
+
+        mov      esi, [pframe.room_id_ptr]
+        call     copy_asciiz
+
+        mov      esi, str_messages_path_p2
+        call     copy_asciiz
+
+        mov      esi, pag_current_prev_batch
+        call     copy_asciiz
+
+        mov      esi, str_messages_path_p3
+        call     copy_asciiz
+
+        mov      edx, pag_context
+        add      edx, network_context.ctx_path
+        DEBUGF   1, "pp: url=%s\n", edx
+
+; refuse to send if the URL filled the buffer
+        mov      eax, edi
+        sub      eax, pag_context + network_context.ctx_path
+        cmp      eax, 500
+        jb       @f
+        DEBUGF   1, "pp: URL too long (%d), aborting\n", eax
+        jmp      .abort_idle
+
+  @@:
+; attach the bearer token and issue the GET
+        mov      ebp, pag_context
+        call     build_auth_header
+        mov      ecx, eax
+
+        lea      eax, [pag_context + network_context.ctx_path]
+        mov      ebp, pag_context
+        call     api_get
+        DEBUGF   1, "pp: api_get ret=%d\n", eax
+        test     eax, eax
+        jnz      .abort_idle
+
+; parse response
+        cmp      ebx, JSON_BUF_MAX_SIZE
+        jb       @f
+        mov      ebx, JSON_BUF_MAX_SIZE - 1
+
+  @@:
+        mov      edx, pag_context
+        mov      byte [edx + network_context.ctx_response + ebx], 0     ; NUL-terminate
+
+        lea      esi, [pag_context + network_context.ctx_response]
+        cinvoke  json_parse_ex, app_json_settings, esi, ebx, 0
+        test     eax, eax
+        jz       .abort_idle
+
+        mov      [pframe.json_root], eax
+
+; get "chunk"
+        mov      ebx, eax
+        mov      eax, key_chunk
+        call     get_json_key_value
+        test     edx, edx
+        jz       .abort_parse
+
+        cmp      dword [edx + json_value.type], json_array
+        jne      .abort_parse
+
+        mov      [pframe.chunk], edx
+
+; get "end", if missing, the room is exhausted
+        mov      ebx, [pframe.json_root]
+        mov      eax, key_end
+        call     get_json_key_value
+        mov      [pframe.end_token], edx
+
+; apply the events under the lock
+        call     acquire_state_lock
+
+        mov      eax, [pframe.room_id_ptr]
+        call     find_room_by_id
+        test     ebx, ebx
+        jz       .abort_apply_unlock
+
+        cmp      dword [ebx + Room.pag_state], 1
+        jne      .abort_apply_unlock
+
+        mov      [pframe.room_ptr], ebx
+
+; if chunk is empty, just skip
+        mov      edx, [pframe.chunk]
+        mov      ecx, [edx + json_value.u_length]
+        test     ecx, ecx
+        jz       .no_events
+
+; prepare to iterate the chunk array
+        mov      eax, [pframe.room_ptr]
+        mov      [pag_work_room_ptr], eax
+        mov      eax, [edx + json_value.u_ptr]
+        mov      [pag_work_chunk_array], eax
+        mov      [pag_work_chunk_count], ecx
+        mov      dword [pag_work_chunk_idx], 0
+
+; snapshot the current msg_count before we start prepending
+        mov      eax, [pframe.room_ptr]
+        mov      eax, [eax + Room.msg_count]
+        mov      [pag_work_msg_count_before], eax
+
+.chunk_loop:
+; iterate chunk from 0 to n-1, prepending each event
+        cmp      dword [sync_stop], 0                   ; abandon on shutdown
+        jnz      .apply_done
+
+        mov      eax, [pag_work_chunk_idx]
+        cmp      eax, [pag_work_chunk_count]
+        jae      .chunk_done
+
+        mov      ecx, [pag_work_chunk_array]
+        mov      edx, [ecx + eax*4]                     ; this event object
+
+        mov      ebx, [pag_work_room_ptr]
+        lea      edi, [pag_context + network_context.ctx_scratch]
+        mov      esi, 1                                 ; mode = PREPEND
+        call     apply_matrix_event
+
+        inc      dword [pag_work_chunk_idx]
+        jmp      .chunk_loop
+
+.chunk_done:
+; bump the scroll offset by however many messages were actually added
+        mov      eax, [pframe.room_ptr]
+        mov      ecx, [eax + Room.msg_count]
+        sub      ecx, [pag_work_msg_count_before]       ; messages prepended
+        test     ecx, ecx
+        jz       .no_events                             ; nothing to anchor
+
+
+; only the active room's chat window needs anchoring
+        cmp      eax, [active_room_ptr]
+        jne      .no_events
+
+        add      [chat_scroll_offset], ecx
+        add      [eax + Room.scroll_offset], ecx
+
+; keep the scrollbar struct in sync
+        mov      edx, [chat_scroll_offset]
+        mov      [chat_scrollbar.position], edx
+        mov      edx, [eax + Room.msg_count]
+        mov      [chat_scrollbar.max_area], edx
+
+.no_events:
+; update prev_batch from "end", or mark exhausted
+        mov      ebx, [pframe.room_ptr]
+        mov      edx, [pframe.end_token]
+        test     edx, edx
+        jz       .mark_exhausted
+
+; store the new prev_batch token
+        mov      ecx, [edx + json_value.u_length]
+        cmp      ecx, 511
+        jbe      @f
+        mov      ecx, 511
+
+  @@:
+        mov      [ebx + Room.prev_batch_len], ecx
+        mov      esi, [edx + json_value.u_ptr]
+        lea      edi, [ebx + Room.prev_batch]
+        rep      movsb
+        mov      byte [edi], 0
+        mov      dword [ebx + Room.pag_state], 0                ; idle again
+        jmp      .apply_done
+
+.mark_exhausted:
+; no more history
+        mov      dword [ebx + Room.prev_batch_len], 0
+        mov      dword [ebx + Room.pag_state], 2
+
+.apply_done:
+        call     release_state_lock
+
+; check if we should chain another pagination request
+        mov      ebx, [pframe.room_ptr]
+        test     ebx, ebx
+        jz       .no_chain
+
+        cmp      dword [ebx + Room.pag_state], 0
+        jne      .no_chain                                      ; exhausted
+        cmp      dword [ebx + Room.prev_batch_len], 0
+        je       .no_chain                                      ; no token left
+
+        mov      eax, [ebx + Room.msg_count]
+        sub      eax, [pag_work_msg_count_before]
+        cmp      eax, 5
+        jae      .no_chain                                      ; enough messages
+
+        mov      dword [ebx + Room.pag_state], 1
+        lea      eax, [ebx + Room.id]
+        call     enqueue_pag_job
+        test     eax, eax
+        jz       .no_chain
+        mov      dword [ebx + Room.pag_state], 0                ; queue was full
+
+.no_chain:
+        mov      eax, [pframe.json_root]
+        cinvoke  json_value_free_ex, app_json_settings, eax
+
+        mov      dword [sync_dirty], 1                          ; mark for redraw
+        jmp      .done
+
+.abort_initial:
+        call     release_state_lock
+        jmp      .done
+
+.abort_idle:
+; network or parse failure; reset pag_state
+        call     acquire_state_lock
+        mov      eax, [pframe.room_id_ptr]
+        call     find_room_by_id
+        test     ebx, ebx
+        jz       @f
+        cmp      dword [ebx + Room.pag_state], 1
+        jne      @f
+        mov      dword [ebx + Room.pag_state], 0
+  @@:
+        call     release_state_lock
+        jmp      .done
+
+.abort_parse:
+; chunk/end fields missing or wrong type
+        mov      eax, [pframe.json_root]
+        cinvoke  json_value_free_ex, app_json_settings, eax
+        jmp      .abort_idle
+
+.abort_apply_unlock:
+; room was removed while we were fetching
+        call     release_state_lock
+        mov      eax, [pframe.json_root]
+        cinvoke  json_value_free_ex, app_json_settings, eax
+        jmp      .done
+
+.done:
+        add      esp, sizeof.pag_locals
+        pop      edi esi ebx
+        pop      ebp
+        ret
+
+
+
 ;;============================================================================;;
 ; matrix_login ;//////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;

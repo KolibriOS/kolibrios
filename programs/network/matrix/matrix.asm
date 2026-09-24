@@ -428,10 +428,18 @@ wait_ticks                dd 0
 pag_worker_alive          dd 0
 pag_worker_tid            dd 0
   
-pag_queue_room            rd PAG_QUEUE_CAP
+pag_queue_id              rb ROOM_ID_MAX_LEN * PAG_QUEUE_CAP
 pag_queue_head            dd 0
 pag_queue_tail            dd 0
 pag_queue_lock            dd 0
+pag_current_room_id       rb ROOM_ID_MAX_LEN
+pag_current_prev_batch    rb 512
+pag_last_at_top           dd 0
+pag_work_room_ptr         dd 0
+pag_work_chunk_array      dd 0
+pag_work_chunk_count      dd 0
+pag_work_chunk_idx        dd 0
+pag_work_msg_count_before dd 0
 
 ; --- JSON keys ---
 align 4
@@ -478,12 +486,14 @@ szZ str_login_missing,    'Please enter a username and password.'
 szZ str_login_failed,     'Login failed - check your username and password.'
 szZ str_login_net_error,  'Could not reach the homeserver. Please try again.'
 
-; --- JSON login payload ---
+; --- JSON stuff ---
+; login payload
 ; p1 + username + p2 + password + p3 should do for now
 szZ json_login_p1,        '{"type":"m.login.password","identifier":{"type":"m.id.user","user":"'
 szZ json_login_p2,        '"},"password":"'
 szZ json_login_p3,        '"}'
 
+; json keys
 szZ key_next_batch,       'next_batch'
 szZ key_access_token,     'access_token'
 szZ key_user_id,          'user_id'
@@ -491,6 +501,8 @@ szZ key_filter_id,        'filter_id'
 szZ key_error,            'error'
 szZ key_event_id,         'event_id'
 szZ key_prev_batch,       'prev_batch'
+szZ key_chunk,            'chunk'
+szZ key_end,              'end'
 
 ; --- API endpoints ---
 szZ str_login_path,       '/_matrix/client/v3/login'
@@ -502,12 +514,14 @@ szZ str_sync_path_p2,     '&timeout=30000'
 szZ str_sync_path_p3,     '&since='
 szZ str_send_path_p1,     '/_matrix/client/v3/rooms/'
 szZ str_send_path_p2,     '/send/m.room.message/'
+szZ str_messages_path_p2, '/messages?from='
+szZ str_messages_path_p3, '&dir=b&limit=30'
 
-szZ filter_body,         '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.avatar"]},"timeline":{"limit":20}}}'
+szZ filter_body,          '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.avatar"]},"timeline":{"limit":20}}}'
 
 ; p1 + escaped message body + p2
-szZ json_send_p1,        '{"msgtype":"m.text","body":"'
-szZ json_send_p2,        '"}'
+szZ json_send_p1,         '{"msgtype":"m.text","body":"'
+szZ json_send_p2,         '"}'
 
 next_batch_len            dd 0
 access_token_len          dd 0
