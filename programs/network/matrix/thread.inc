@@ -113,37 +113,52 @@ release_pag_queue_lock:
 ;;============================================================================;;
 ; enqueue_pag_job ;///////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Adds a room index to the pagination job queue.                             ;;
+;? Adds a room id to the pagination job queue.                                ;;
 ;;----------------------------------------------------------------------------;;
-;> IN : eax = room index                                                      ;;
-;< OUT: none (job is dropped if the queue is full)                            ;;
+;> IN : eax = pointer to room id string                                       ;;
+;< OUT: eax = 0 on success, -1 if the queue is full                           ;;
 ;;============================================================================;;
 enqueue_pag_job:
-        push    ebx ecx
+        push    ebx ecx edx esi edi
 
-        mov     ebx, eax
+        mov     esi, eax
 
-        call    acquire_pag_queue_lock
-
-        mov     eax, [pag_queue_tail]
-        mov     ecx, eax
-        inc     ecx
-        and     ecx, PAG_QUEUE_CAP - 1
-        cmp     ecx, [pag_queue_head]
+        mov     ecx, [pag_queue_tail]
+        mov     edx, ecx
+        inc     edx
+        and     edx, PAG_QUEUE_CAP - 1
+        cmp     edx, [pag_queue_head]
         je      .full
 
-        mov     [pag_queue_room + eax*4], ebx
+        mov     edi, ecx
+        imul    edi, ROOM_ID_MAX_LEN
+        add     edi, pag_queue_id
+
+        mov     ecx, ROOM_ID_MAX_LEN - 1
+.copy:
+        lodsb
+        stosb
+        test    al, al
+        jz      .copied
+        dec     ecx
+        jnz     .copy
+        mov     byte [edi], 0
+
+.copied:
+        mov     ecx, [pag_queue_tail]
+        inc     ecx
+        and     ecx, PAG_QUEUE_CAP - 1
         mov     [pag_queue_tail], ecx
-        jmp     .done
 
-.full:
-        DEBUGF  1, "pag: queue full, dropping job for room %d\n", ebx
-
-.done:
-        call    release_pag_queue_lock
-        pop     ecx ebx
+        pop     edi esi edx ecx ebx
+        xor     eax, eax
         ret
 
+.full:
+        DEBUGF  1, "pag: queue full, dropping job\n"
+        pop     edi esi edx ecx ebx
+        mov     eax, -1
+        ret
 
 ;;============================================================================;;
 ; pag_worker_thread ;/////////////////////////////////////////////////////////;;
@@ -154,7 +169,6 @@ pag_worker_thread:
         DEBUGF   1, " . pagination worker started\n"
 
 .loop:
-; stack canary check
         cmp      dword [pag_worker_stack], 0xDEADBEEF
         je       @f
         DEBUGF   1, "!! pag worker stack overflow !!\n"
@@ -164,26 +178,34 @@ pag_worker_thread:
         cmp      dword [sync_stop], 0
         jnz      .done
 
-; pop a job from the queue
-        call     acquire_pag_queue_lock
-
+; check for a job
         mov      eax, [pag_queue_head]
         cmp      eax, [pag_queue_tail]
-        jne      .have_job
+        je       .idle
 
-        call     release_pag_queue_lock
-        mcall    SF_SLEEP, 1
-        jmp      .loop
+; copy the room id out of the slot before advancing the head
+        mov      ecx, eax
+        imul     ecx, ROOM_ID_MAX_LEN
+        add      ecx, pag_queue_id
 
-.have_job:
-        mov      edx, [pag_queue_room + eax*4]
+        push     esi edi
+        mov      esi, ecx
+        mov      edi, pag_current_room_id
+        mov      ecx, ROOM_ID_MAX_LEN
+        rep      movsb
+        pop      edi esi
+
+        mov      eax, [pag_queue_head]
         inc      eax
         and      eax, PAG_QUEUE_CAP - 1
         mov      [pag_queue_head], eax
-        call     release_pag_queue_lock
 
-        DEBUGF   1, "pag: processing room index %d (no-op)\n", edx
+        mov      eax, pag_current_room_id
+        call     process_pagination
+        jmp      .loop
 
+.idle:
+        mcall    SF_SLEEP, 1
         jmp      .loop
 
 .done:
@@ -250,4 +272,39 @@ force_close_context_socket:
 
 .done:
         pop     ebx eax
+        ret
+
+
+;;============================================================================;;
+; maybe_enqueue_pagination ;//////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Checks the active room and enqueues a pagination job if appropriate.       ;;
+;;============================================================================;;
+maybe_enqueue_pagination:
+        push     ebx
+
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       .done
+
+        cmp      dword [ebx + Room.pag_state], 0
+        jne      .done
+
+        cmp      dword [ebx + Room.prev_batch_len], 0
+        je       .done
+
+        mov      dword [ebx + Room.pag_state], 1
+        lea      eax, [ebx + Room.id]
+        call     enqueue_pag_job
+        test     eax, eax
+        jnz       .undo
+
+        pop      ebx
+        ret
+
+.undo:
+        mov      dword [ebx + Room.pag_state], 0
+
+.done:
+        pop      ebx
         ret
