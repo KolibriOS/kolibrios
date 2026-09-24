@@ -1024,6 +1024,7 @@ map_rooms_from_sync:
         mov      dword [ebp + Room.prev_batch_len], 0
         mov      byte  [ebp + Room.prev_batch], 0
         mov      dword [ebp + Room.pag_state], 0
+        mov      dword [ebp + Room.scroll_offset], 0xFFFFFFFF
         jmp      .name_lookup
 
 .have_room:
@@ -1157,9 +1158,7 @@ map_rooms_from_sync:
         jnz      .msg_scan
 
 .messages_done:
-        mov      dword [ebp + Room.scroll_offset], 0
-
-; capture timeline.prev_batch if we don't already have one for this room
+; capture timeline.prev_batch
         cmp      dword [ebp + Room.prev_batch_len], 0
         jnz      .next_room                                     ; already have a token
 

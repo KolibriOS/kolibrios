@@ -258,11 +258,18 @@ draw_main_window:
         call     find_room_by_index
         mov      [active_room_ptr], ebx
 
+; by default, start at the bottom
+        test     ebx, ebx
+        jz       @f
+        cmp      dword [ebx + Room.scroll_offset], 0xFFFFFFFF
+        jne      @f
+        mov      dword [chat_scroll_offset], 0x7FFFFFFF
 
 ; ----------------------------
 ; SCROLLBAR
 ;-----------------------------
 
+  @@:
 ; calculate scrollbar horizontal position and vertical size
         mov      eax, [xsize]
         sub      eax, SCROLLBAR_WIDTH + 8
@@ -296,7 +303,6 @@ draw_main_window:
         pop      ecx
 
 .total_done:
-; clamp chat_scroll_offset to a valid message index
         mov      ebx, [active_room_ptr]
         test     ebx, ebx
         jz       .no_msg_count
@@ -309,14 +315,54 @@ draw_main_window:
 .have_msg_count:
         cmp      [chat_scroll_offset], ecx
         jb       @f
+
+; walk backwards from the last message
         test     ecx, ecx
         jz       .zero_scroll
-        dec      ecx
-        mov      [chat_scroll_offset], ecx
+
+        mov      ebx, [active_room_ptr]
+        mov      ebx, [ebx + Room.msg_array]
+        mov      eax, ecx
+        dec      eax                             ; index of last message
+        imul     eax, sizeof.Message
+        add      ebx, eax                        ; last message
+        mov      ecx, eax
+        xor      edx, edx                        ; accumulated height
+
+.bottom_scan:
+        push     ecx edx
+        call     measure_message
+        pop      edx ecx
+        add      edx, eax
+        cmp      edx, [chat_visible_h]
+        ja       .bottom_overshoot
+        test     ecx, ecx
+        jz       .bottom_found
+        sub      ecx, sizeof.Message
+        sub      ebx, sizeof.Message
+        jmp      .bottom_scan
+
+.bottom_overshoot:
+        add      ecx, sizeof.Message            ; exclude the overflowing one
+
+.bottom_found:
+        mov      eax, ecx
+        xor      edx, edx
+        mov      ecx, sizeof.Message
+        div      ecx                            ; eax = message index
+        mov      [chat_scroll_offset], eax
         jmp      @f
 
 .zero_scroll:
         mov      dword [chat_scroll_offset], 0
+
+  @@:
+; persist the clamped offset
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       @f
+        mov      eax, [chat_scroll_offset]
+        mov      [ebx + Room.scroll_offset], eax
 
   @@:
 ; populate scrollbar fields

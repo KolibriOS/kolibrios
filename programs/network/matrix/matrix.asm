@@ -223,17 +223,28 @@ mouse:
         cmp      eax, [chat_scrollbar.cur_area]         ; no scrolling needed?
         jbe      @f
 
-        mov      esi, [chat_scrollbar.position]         ; save current position
+        mov      eax, [chat_scrollbar.position]
+        mov      [mouse_prev_scroll], eax
 
         push     dword chat_scrollbar
         call     [scrollbar_mouse]
 
-        cmp      esi, [chat_scrollbar.position]         ; position changed?
-        je       @f
-
         mov      eax, [chat_scrollbar.position]
-        mov      [chat_scroll_offset], eax              ; update scroll offset
+        cmp      eax, [mouse_prev_scroll]
+        je       @f                                     ; no change, skip
 
+        mov      [chat_scroll_offset], eax
+
+; trigger pagination only on transition to 0
+        test     eax, eax
+        jnz      .no_pag_trigger
+        cmp      dword [mouse_prev_scroll], 0
+        je       .no_pag_trigger
+
+        call     maybe_enqueue_pagination
+
+.no_pag_trigger:
+; save room scroll_offset
         push     eax
         call     acquire_state_lock
         pop      eax
@@ -284,6 +295,11 @@ room_clicked:
         jz       .not_found
 
         mov      eax, [ebx + Room.scroll_offset]
+        cmp      eax, 0xFFFFFFFF
+        jne      @f
+        mov      eax, 0x7FFFFFFF
+
+  @@:
         mov      [chat_scroll_offset], eax
         call     release_state_lock
 
@@ -315,7 +331,7 @@ exit:
 .still_waiting:
         mcall    SF_SLEEP, 1
         inc      dword [wait_ticks]
-        cmp      dword [wait_ticks], 3000
+        cmp      dword [wait_ticks], 1000
         jb       .wait_worker
         DEBUGF   1, " ! workers didn't exit, proceeding anyway\n"
 
@@ -376,6 +392,7 @@ pass_input_box            edit_box LOGIN_FIELD_WIDTH, 0, 0, 0xffffff, 0x888888, 
 chat_scrollbar            scrollbar SCROLLBAR_WIDTH, 0, 0, TOP_Y, SCROLLBAR_WIDTH, 0, 0, 0, 0xDDDDDD, 0x888888, 0x555555, 1
 
 mouse_dd                  dd 0
+mouse_prev_scroll         dd 0
 user_mouse_dd             dd 0
 pass_mouse_dd             dd 0
 login_button_top          dd 0
