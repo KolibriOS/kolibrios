@@ -373,6 +373,34 @@ draw_main_window:
         mov      eax, [chat_scroll_offset]
         mov      [ebx + Room.scroll_offset], eax
 
+; auto-paginate if the room is too sparse to fill the view
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       @f
+
+        cmp      dword [ebx + Room.pag_state], 0
+        jne      @f
+
+        cmp      dword [ebx + Room.prev_batch_len], 0
+        je       @f
+
+; does the room's content fill the visible height?
+        mov      eax, [chat_total_h]
+        cmp      eax, [chat_visible_h]
+        jae      @f
+
+        cmp      dword [auto_pag_count], 3                      ; limit to 3 auto-paginations per redraw
+        jae      @f
+        inc      dword [auto_pag_count]
+
+; not full? request more histroy
+        mov      dword [ebx + Room.pag_state], 1
+        lea      eax, [ebx + Room.id]
+        call     enqueue_pag_job
+        test     eax, eax
+        jz       @f
+        mov      dword [ebx + Room.pag_state], 0                ; queue was full
+
   @@:
 ; populate scrollbar fields
         mov      eax, [active_room_ptr]
@@ -553,8 +581,39 @@ draw_main_window:
         add      eax, [ebx + Room.msg_array]
         mov      [msg_loop_cur], eax
 
-        mov      eax, CHAT_TOP_MARGIN
-        mov      [msg_loop_y], eax
+; compute height of the slice that'll be drawn on viewport
+        mov      ebx, [msg_loop_cur]
+        mov      ecx, [msg_loop_remaining]
+        mov      dword [chat_slice_h], 0
+
+.slice_loop:
+        push     ecx ebx
+        call     measure_message
+        pop      ebx ecx
+        add      [chat_slice_h], eax
+        mov      eax, [chat_slice_h]
+        cmp      eax, [chat_visible_h]
+        jae      .slice_done
+        add      ebx, sizeof.Message
+        dec      ecx
+        jnz      .slice_loop
+
+.slice_done:
+; if the slice is shorter than the viewport, pad the top
+        mov      eax, [chat_slice_h]
+        cmp      eax, [chat_visible_h]
+        jae      .full_viewport
+
+        mov      edi, [chat_visible_h]
+        sub      edi, eax
+        add      edi, CHAT_TOP_MARGIN
+        jmp      .have_start_y
+
+.full_viewport:
+        mov      edi, CHAT_TOP_MARGIN
+
+.have_start_y:
+        mov      [msg_loop_y], edi
 
 .msg_loop:
         mov      ebx, [msg_loop_cur]

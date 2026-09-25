@@ -215,6 +215,9 @@ mouse:
         cmp      dword [mouse_prev_scroll], 0
         je       .no_pag_trigger
 
+        mov      dword [pag_chain_count], 0
+        mov      dword [auto_pag_count], 0
+
         call     maybe_enqueue_pagination
 
 .no_pag_trigger:
@@ -265,6 +268,8 @@ room_clicked:
         call     acquire_state_lock
         pop      eax
         mov      [active_room], eax             ; update the active room
+
+        mov      dword [auto_pag_count], 0
 
         call     find_room_by_index
         mov      [active_room_ptr], ebx
@@ -375,11 +380,11 @@ user_mouse_dd             dd 0
 pass_mouse_dd             dd 0
 login_button_top          dd 0
 chat_scroll_offset        dd 0
-chat_len                  dd 0
 chat_text_x               dd 0
 chat_wrap_chars           dd 0
 chat_visible_h            dd 0
 chat_total_h              dd 0
+chat_slice_h              dd 0
 wrap_line_len             dd 0
 wrap_line_next            dd 0
 dwt_ptr                   dd 0
@@ -436,6 +441,9 @@ pag_work_chunk_array      dd 0
 pag_work_chunk_count      dd 0
 pag_work_chunk_idx        dd 0
 pag_work_msg_count_before dd 0
+pag_chain_count           dd 0
+auto_pag_count            dd 0
+pag_old_scroll            dd 0
 
 join_mouse_dd             dd 0
 join_input_status_ptr     dd 0

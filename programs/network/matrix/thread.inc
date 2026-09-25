@@ -43,7 +43,14 @@ sync_worker_thread:
 
         call     matrix_sync
         test     eax, eax
-        jnz      .loop
+        jz       .ok
+
+; pause before retrying
+        DEBUGF   1, " . sync failed, retrying...\n"
+        mcall    SF_SLEEP, 50
+        jmp      .loop
+
+.ok:
         mov      dword [sync_dirty], 1
         jmp      .loop
 
@@ -202,6 +209,7 @@ pag_worker_thread:
 
         mov      eax, pag_current_room_id
         call     process_pagination
+        mcall    SF_SLEEP, 5
         jmp      .loop
 
 .idle:

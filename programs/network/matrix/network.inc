@@ -571,7 +571,7 @@ process_pagination:
         lea      eax, [pag_context + network_context.ctx_path]
         mov      ebp, pag_context
         call     api_get
-        DEBUGF   1, "pp: api_get ret=%d\n", eax
+        DEBUGF   1, "pp: api_get ret=%d resp_len=%d\n", eax, ebx
         test     eax, eax
         jnz      .abort_idle
 
@@ -641,6 +641,10 @@ process_pagination:
         mov      eax, [eax + Room.msg_count]
         mov      [pag_work_msg_count_before], eax
 
+; save old scroll offset before prepend
+        mov      eax, [chat_scroll_offset]
+        mov      [pag_old_scroll], eax
+
 .chunk_loop:
 ; iterate chunk from 0 to n-1, prepending each event
         cmp      dword [sync_stop], 0                   ; abandon on shutdown
@@ -662,22 +666,40 @@ process_pagination:
         jmp      .chunk_loop
 
 .chunk_done:
-; bump the scroll offset by however many messages were actually added
+; compute how many messages were actually prepended
         mov      eax, [pframe.room_ptr]
         mov      ecx, [eax + Room.msg_count]
-        sub      ecx, [pag_work_msg_count_before]       ; messages prepended
+        sub      ecx, [pag_work_msg_count_before]
         test     ecx, ecx
-        jz       .no_events                             ; nothing to anchor
+        jz       .no_events
 
-
-; only the active room's chat window needs anchoring
+; only the active room's view needs anchoring
         cmp      eax, [active_room_ptr]
         jne      .no_events
 
+; was the user at the bottom before the prepend?
+; if the room is small enough that everything fits, treat as at-bottom
+        mov      edx, [pag_work_msg_count_before]
+        cmp      edx, 12
+        jbe      .at_bottom
+
+        sub      edx, 12
+        cmp      [pag_old_scroll], edx
+        jae      .at_bottom
+
+; scrolled up: bump by delta to keep the same topmost message visible
         add      [chat_scroll_offset], ecx
         add      [eax + Room.scroll_offset], ecx
+        jmp      .bump_done
 
-; keep the scrollbar struct in sync
+.at_bottom:
+; at bottom: snap to new bottom so the view fills with the newest messages
+        mov      edx, [eax + Room.msg_count]
+        mov      [chat_scroll_offset], edx
+        mov      [eax + Room.scroll_offset], edx
+
+.bump_done:
+; keep scrollbar struct in sync
         mov      edx, [chat_scroll_offset]
         mov      [chat_scrollbar.position], edx
         mov      edx, [eax + Room.msg_count]
@@ -723,17 +745,28 @@ process_pagination:
         cmp      dword [ebx + Room.prev_batch_len], 0
         je       .no_chain                                      ; no token left
 
+; if the chunk produced no messages, immediately try the previous page
         mov      eax, [ebx + Room.msg_count]
         sub      eax, [pag_work_msg_count_before]
         cmp      eax, 5
-        jae      .no_chain                                      ; enough messages
+        jae      .no_chain                              ; enough messages
+
+        cmp      dword [pag_chain_count], 5             ; limit the number of chained requests to avoid infinite loops
+        jae      .no_chain
+
+        cmp      dword [ebx + Room.pag_state], 0
+        jne      .no_chain
+        cmp      dword [ebx + Room.prev_batch_len], 0
+        je       .no_chain
+
+        inc      dword [pag_chain_count]
 
         mov      dword [ebx + Room.pag_state], 1
         lea      eax, [ebx + Room.id]
         call     enqueue_pag_job
         test     eax, eax
         jz       .no_chain
-        mov      dword [ebx + Room.pag_state], 0                ; queue was full
+        mov      dword [ebx + Room.pag_state], 0
 
 .no_chain:
         mov      eax, [pframe.json_root]
