@@ -427,6 +427,54 @@ draw_main_window:
 ; draw sidebar background
         mcall    SF_DRAW_RECT, <WIN_MARGIN, SIDEBAR_WIDTH>, <WIN_MARGIN, WIN_H>, COLOR_BG_SIDEBAR
 
+; sidebar header:
+; compute input box position and size
+        mov      eax, SIDEBAR_CONTENT_MARGIN
+        mov      [join_input_box.left], eax
+
+        mov      eax, SIDEBAR_HEADER_PAD_Y
+        mov      [join_input_box.top], eax
+
+        mov      eax, SIDEBAR_WIDTH
+        sub      eax, SIDEBAR_CONTENT_MARGIN       ; right side
+        sub      eax, SIDEBAR_JOIN_BTN_W           ; button
+        sub      eax, SIDEBAR_JOIN_BTN_GAP         ; gap
+        sub      eax, SIDEBAR_CONTENT_MARGIN       ; left side
+        mov      [join_input_box.width], eax
+
+        mov      eax, SIDEBAR_HEADER_H
+        sub      eax, SIDEBAR_HEADER_PAD_Y
+        sub      eax, SIDEBAR_HEADER_PAD_Y
+        mov      [join_input_box.height], eax
+
+; draw the input box
+        push     dword join_input_box
+        call     [edit_box_draw]
+
+; draw the + button
+        mov      ecx, SIDEBAR_WIDTH
+        sub      ecx, SIDEBAR_CONTENT_MARGIN
+        sub      ecx, SIDEBAR_JOIN_BTN_W
+        shl      ecx, 16
+        add      ecx, SIDEBAR_JOIN_BTN_W                ; ecx = <x, w>
+
+        mov      edx, SIDEBAR_HEADER_PAD_Y
+        shl      edx, 16
+        add      edx, SIDEBAR_JOIN_BTN_H                ; edx = <y, h>
+
+        mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_JOIN_ID, COLOR_BTN_FACE
+
+; "+" label centered on the button
+        mov      ecx, SIDEBAR_WIDTH
+        sub      ecx, SIDEBAR_CONTENT_MARGIN
+        sub      ecx, SIDEBAR_JOIN_BTN_W
+        add      ecx, (SIDEBAR_JOIN_BTN_W - FONT_CHAR_W) / 2
+        shl      ecx, 16
+        mov      eax, SIDEBAR_HEADER_PAD_Y
+        add      eax, (SIDEBAR_JOIN_BTN_H - 13) / 2     ; approx vertical center
+        add      ecx, eax
+        mcall    SF_DRAW_TEXT, ecx, COLOR_BTN_TEXT, str_plus, 1
+
         mov      ebx, room_array             
         mov      ecx, [room_count]           
         test     ecx, ecx                               ; no rooms - skip straight to chat area
@@ -451,7 +499,7 @@ draw_main_window:
         mov      edx, ebp
         add      edx, ROOM_BUTTON_ID_BASE               ; button ID = base + room index   
         
-        mcall    SF_DEFINE_BUTTON, <0, SIDEBAR_BUTTON_W>, ecx, edx, esi 
+        mcall    SF_DEFINE_BUTTON, <SIDEBAR_CONTENT_MARGIN, SIDEBAR_BUTTON_W>, ecx, edx, esi 
         pop      ebx
 
 ; draw room name
@@ -460,9 +508,9 @@ draw_main_window:
         lea      edx, [ebx + Room.name]
         mov      esi, [ebx + Room.name_len]
         
-        mov      ecx, SIDEBAR_LEFT_MARGIN    ; X coordinate
+        mov      ecx, SIDEBAR_CONTENT_MARGIN + 6        ; X coordinate
         shl      ecx, 16
-        add      ecx, edi                    ; Y coordinate
+        add      ecx, edi                               ; Y coordinate
         add      ecx, 6
 
         mcall    SF_DRAW_TEXT, ecx, COLOR_BTN_TEXT, edx, esi 
@@ -589,6 +637,11 @@ draw_main_window:
 sync_clicked:
         DEBUGF   1, " . sync worker is running\n"
         call     draw_main_window
+        jmp      mainloop
+
+
+join_clicked:
+        DEBUGF   1, "join: requested '%s'\n", join_input_text
         jmp      mainloop
 
 

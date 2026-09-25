@@ -43,16 +43,26 @@ PANEL_GAP                               equ 0
 PANEL_BORDER_W                          equ 0
 
 ;; --- sidebar ---
-SIDEBAR_WIDTH                           equ 150
-SIDEBAR_LEFT_MARGIN                     equ 10           ; X of room name text
-SIDEBAR_TOP_MARGIN                      equ 30           ; Y of first room button
-SIDEBAR_BUTTON_W                        equ 130
+
+; sidebar header
+SIDEBAR_HEADER_H                        equ 34
+SIDEBAR_HEADER_PAD_Y                    equ 6
+SIDEBAR_JOIN_BTN_W                      equ 20
+SIDEBAR_JOIN_BTN_GAP                    equ 4 
+
+; sidebar layout
+SIDEBAR_WIDTH                           equ 170
+SIDEBAR_CONTENT_MARGIN                  equ 8
+SIDEBAR_LEFT_MARGIN                     equ 10                              ; X of room name text
+SIDEBAR_TOP_MARGIN                      equ (SIDEBAR_HEADER_H + 8)          ; Y of first room button
+SIDEBAR_BUTTON_W                        equ SIDEBAR_WIDTH - (SIDEBAR_CONTENT_MARGIN * 2)
 SIDEBAR_BUTTON_H                        equ 25
+SIDEBAR_JOIN_BTN_H                      equ (SIDEBAR_BUTTON_H - 3)
 
 ;; --- chat area ---
 CHAT_LEFT_MARGIN                        equ 20
 CHAT_RIGHT_MARGIN                       equ 8
-CHAT_TOP_MARGIN                         equ 30           ; Y of first message
+CHAT_TOP_MARGIN                         equ 30                              ; Y of first message
 CHAT_HEADER_H                           equ 0
 SCROLLBAR_WIDTH                         equ 14
 TOP_Y                                   equ 0
@@ -81,4 +91,5 @@ INPUTBOX_TOP                            equ 412
 BTN_SEND_ID                             equ 10
 BTN_LOGIN_ID                            equ 11
 BTN_SYNC_ID                             equ 12
+BTN_JOIN_ID                             equ 13
 ROOM_BUTTON_ID_BASE                     equ 100
