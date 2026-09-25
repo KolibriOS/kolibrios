@@ -62,8 +62,15 @@ SIDEBAR_JOIN_BTN_H                      equ (SIDEBAR_BUTTON_H - 3)
 ;; --- chat area ---
 CHAT_LEFT_MARGIN                        equ 20
 CHAT_RIGHT_MARGIN                       equ 8
-CHAT_TOP_MARGIN                         equ 30                              ; Y of first message
-CHAT_HEADER_H                           equ 0
+CHAT_TOP_MARGIN                         equ 30
+
+; chat header
+CHAT_HEADER_H                           equ 40
+CHAT_HEADER_PAD_TOP                     equ 6
+CHAT_HEADER_BTN_W                       equ 60
+CHAT_HEADER_BTN_GAP                     equ 8
+CHAT_CONTENT_TOP                        equ (CHAT_HEADER_H + CHAT_TOP_MARGIN)
+
 TOP_Y                                   equ 0
 
 ;; --- message typography ---

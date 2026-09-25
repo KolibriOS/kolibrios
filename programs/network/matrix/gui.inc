@@ -287,6 +287,9 @@ draw_main_window:
         mov      eax, [chat_visible_h]
         mov      [chat_scrollbar.y_size], ax
 
+        mov      ax, CHAT_HEADER_H
+        mov      [chat_scrollbar.y_pos], ax
+
 ; total content height in pixels
         mov      dword [chat_total_h], 0
         mov      ebx, [active_room_ptr]
@@ -606,11 +609,11 @@ draw_main_window:
 
         mov      edi, [chat_visible_h]
         sub      edi, eax
-        add      edi, CHAT_TOP_MARGIN
+        add      edi, CHAT_CONTENT_TOP
         jmp      .have_start_y
 
 .full_viewport:
-        mov      edi, CHAT_TOP_MARGIN
+        mov      edi, CHAT_CONTENT_TOP
 
 .have_start_y:
         mov      [msg_loop_y], edi
@@ -621,7 +624,7 @@ draw_main_window:
 
 ; stop if this message would start below the visible area
         mov      eax, [chat_visible_h]
-        add      eax, CHAT_TOP_MARGIN
+        add      eax, CHAT_CONTENT_TOP
         cmp      edi, eax
         jae      .chat_done
 
