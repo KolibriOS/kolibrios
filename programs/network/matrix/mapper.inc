@@ -1034,6 +1034,11 @@ map_rooms_from_sync:
 
 .name_lookup:
 
+; snapshot the active room's state
+        mov      eax, [ebp + Room.msg_count]
+        mov      [sync_pre_msg_count], eax
+
+  @@:
 ; room name lookup
         push     ebx                                ; save the room object
         xor      edi, edi                           ; newest content.name
@@ -1158,6 +1163,31 @@ map_rooms_from_sync:
         jnz      .msg_scan
 
 .messages_done:
+; show the newest messages
+        mov      eax, [ebp + Room.msg_count]
+        cmp      eax, [sync_pre_msg_count]
+        jbe      .no_scroll_adjust                      ; no new messages
+
+; if the room had fewer than SCROLL_SLACK_MESSAGES messages, treat as "at bottom"
+        mov      ecx, [sync_pre_msg_count]
+        cmp      ecx, SCROLL_SLACK_MESSAGES
+        jbe      .scroll_room_to_bottom
+
+        sub      ecx, SCROLL_SLACK_MESSAGES
+        cmp      [ebp + Room.scroll_offset], ecx
+        jae      .scroll_room_to_bottom
+
+        jmp      .no_scroll_adjust
+
+.scroll_room_to_bottom:
+        mov      [ebp + Room.scroll_offset], eax
+
+; update the active room scroll offset
+        cmp      ebp, [active_room_ptr]
+        jne      .no_scroll_adjust
+        mov      [chat_scroll_offset], eax
+
+.no_scroll_adjust:
 ; capture timeline.prev_batch
         cmp      dword [ebp + Room.prev_batch_len], 0
         jnz      .next_room                                     ; already have a token

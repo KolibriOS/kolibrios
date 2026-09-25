@@ -680,10 +680,10 @@ process_pagination:
 ; was the user at the bottom before the prepend?
 ; if the room is small enough that everything fits, treat as at-bottom
         mov      edx, [pag_work_msg_count_before]
-        cmp      edx, 12
+        cmp      edx, SCROLL_SLACK_MESSAGES
         jbe      .at_bottom
 
-        sub      edx, 12
+        sub      edx, SCROLL_SLACK_MESSAGES
         cmp      [pag_old_scroll], edx
         jae      .at_bottom
 

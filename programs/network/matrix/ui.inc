@@ -64,7 +64,6 @@ CHAT_LEFT_MARGIN                        equ 20
 CHAT_RIGHT_MARGIN                       equ 8
 CHAT_TOP_MARGIN                         equ 30                              ; Y of first message
 CHAT_HEADER_H                           equ 0
-SCROLLBAR_WIDTH                         equ 14
 TOP_Y                                   equ 0
 
 ;; --- message typography ---
@@ -86,6 +85,10 @@ LOGIN_ERROR_GAP                         equ 14
 
 ;; --- bottom input strip ---
 INPUTBOX_TOP                            equ 412
+
+;; --- scroll behavior ---
+SCROLL_SLACK_MESSAGES                   equ 12
+SCROLLBAR_WIDTH                         equ 14
 
 ;; --- button IDs ---
 BTN_SEND_ID                             equ 10

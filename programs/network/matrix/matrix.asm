@@ -444,6 +444,7 @@ pag_work_msg_count_before dd 0
 pag_chain_count           dd 0
 auto_pag_count            dd 0
 pag_old_scroll            dd 0
+sync_pre_msg_count        dd 0
 
 join_mouse_dd             dd 0
 join_input_status_ptr     dd 0
