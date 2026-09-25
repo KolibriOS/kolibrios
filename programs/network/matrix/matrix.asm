@@ -27,6 +27,7 @@ SYNC_UI_TIMEOUT                         equ 20
 
 ROOM_ID_MAX_LEN                         equ 128
 ROOM_NAME_MAX_LEN                       equ 128
+ROOM_TOPIC_MAX_LEN                      equ 256
 ROOM_ARRAY_CAPACITY                     equ 10
 EVENT_ID_MAX_LEN                        equ 64
 
@@ -469,6 +470,7 @@ szZ key_state,            'state'
 szZ key_timeline,         'timeline'
 szZ key_events,           'events'
 szZ str_m_room_name,      'm.room.name'
+szZ str_m_room_topic,     'm.room.topic'
 szZ str_m_room_message,   'm.room.message'
 szZ str_m_room_redaction, 'm.room.redaction'
 szZ str_m_replace,        'm.replace'
@@ -513,6 +515,7 @@ szZ key_event_id,         'event_id'
 szZ key_prev_batch,       'prev_batch'
 szZ key_chunk,            'chunk'
 szZ key_end,              'end'
+szZ key_topic,            'topic'
 
 ; --- API endpoints ---
 szZ str_login_path,       '/_matrix/client/v3/login'

@@ -1024,6 +1024,7 @@ map_rooms_from_sync:
         mov      dword [ebp + Room.prev_batch_len], 0
         mov      byte  [ebp + Room.prev_batch], 0
         mov      dword [ebp + Room.pag_state], 0
+        mov      dword [ebp + Room.topic_len], 0
         mov      dword [ebp + Room.scroll_offset], 0xFFFFFFFF
         jmp      .name_lookup
 
@@ -1121,6 +1122,80 @@ map_rooms_from_sync:
         mov      [ebp + Room.name_len], ecx
 
 .name_done:
+
+; topic lookup
+        push     ebx
+        xor      edi, edi
+
+        mov      eax, key_state
+        call     get_json_key_value
+        test     edx, edx
+        jz       .topic_check_timeline
+
+        mov      ebx, edx
+        mov      eax, key_events
+        call     get_json_key_value
+        test     edx, edx
+        jz       .topic_check_timeline
+
+        mov      eax, edx
+        mov      ecx, str_m_room_topic
+        call     find_newest_event_of_type
+        mov      edi, edx
+
+.topic_check_timeline:
+        mov      ebx, [esp]
+        mov      eax, key_timeline
+        call     get_json_key_value
+        test     edx, edx
+        jz       .topic_lookup_done
+
+        mov      ebx, edx
+        mov      eax, key_events
+        call     get_json_key_value
+        test     edx, edx
+        jz       .topic_lookup_done
+
+        mov      eax, edx
+        mov      ecx, str_m_room_topic
+        call     find_newest_event_of_type
+        test     edx, edx
+        jz       .topic_lookup_done
+
+        mov      edi, edx
+
+.topic_lookup_done:
+        test     edi, edi
+        jz       .topic_done
+
+        mov      ebx, edi
+        mov      eax, key_topic                         ; "topic"
+        call     get_json_key_value
+        test     edx, edx
+        jz       .topic_done
+
+        mov      esi, [edx + json_value.u_ptr]
+        mov      ecx, [edx + json_value.u_length]
+        cmp      ecx, ROOM_TOPIC_MAX_LEN - 1
+        jbe      @f
+        mov      ecx, ROOM_TOPIC_MAX_LEN - 1
+
+  @@:
+        lea      edi, [ebp + Room.topic]
+        push     ecx
+        rep      movsb
+        pop      ecx
+        mov      byte [edi], 0
+        inc      ecx
+        mov      [ebp + Room.topic_len], ecx
+        DEBUGF   1, " . room topic stored (%d bytes)\n", ecx
+        jmp      .topic_persist
+
+.topic_done:
+        DEBUGF   1, " . room has no topic\n"
+        jmp      .topic_persist
+
+.topic_persist:
         pop      ebx
 
         mov      eax, key_timeline

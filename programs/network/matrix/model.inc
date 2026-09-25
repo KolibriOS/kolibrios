@@ -25,6 +25,8 @@ struct Room
         id_len          dd ?
         name            rb ROOM_NAME_MAX_LEN
         name_len        dd ?
+        topic           rb ROOM_TOPIC_MAX_LEN
+        topic_len       dd ?
         msg_array       dd ?
         msg_count       dd ?
         msg_capacity    dd ?
