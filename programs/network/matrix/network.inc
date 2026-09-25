@@ -1381,3 +1381,98 @@ matrix_join_room:
         DEBUGF   1, "join: server accepted, waiting for sync\n"
         xor      eax, eax
         ret
+
+
+;;============================================================================;;
+; matrix_leave_room ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Asks the homeserver to leave a room.                                       ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = pointer to ASCIIZ room ID                                       ;;
+;< OUT: eax = 0 on success, -1 on failure                                     ;;
+;;============================================================================;;
+matrix_leave_room:
+        push     eax
+
+; build the request path
+        lea      edi, [send_context + network_context.ctx_path]
+
+        mov      esi, str_send_path_p1
+        call     copy_asciiz
+
+        pop      esi
+        call     copy_asciiz
+
+        mov      esi, str_leave_path_p2
+        call     copy_asciiz
+
+; attach the bearer token
+        mov      ebp, send_context
+        call     build_auth_header
+        mov      ecx, eax
+
+; POST with no body
+        lea      eax, [send_context + network_context.ctx_path]
+        xor      esi, esi
+        xor      edx, edx
+        mov      ebp, send_context
+        call     api_post
+        test     eax, eax
+        jz       .ok
+
+        DEBUGF   1, "leave: request failed\n"
+        mov      eax, -1
+        ret
+
+.ok:
+        DEBUGF   1, "leave: server accepted\n"
+        xor     eax, eax
+        ret
+
+
+;;============================================================================;;
+; matrix_forget_room ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Tells the homeserver to forget a room we've already left.                  ;;
+;? Removes it from the /sync response permanently.                            ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = pointer to ASCIIZ room ID                                       ;;
+;< OUT: eax = 0 on success, -1 on failure                                     ;;
+;;============================================================================;;
+matrix_forget_room:
+        push     eax
+
+; build the request path
+        lea      edi, [send_context + network_context.ctx_path]
+
+        mov      esi, str_send_path_p1
+        call     copy_asciiz
+
+        pop      esi
+        call     copy_asciiz
+
+        mov      esi, str_forget_path_p2
+        call     copy_asciiz
+
+; attach the bearer token
+        mov      ebp, send_context
+        call     build_auth_header
+        mov      ecx, eax
+
+; POST with no body
+        lea      eax, [send_context + network_context.ctx_path]
+        xor      esi, esi
+        xor      edx, edx
+        mov      ebp, send_context
+        call     api_post
+        test     eax, eax
+        jz       .ok
+
+        DEBUGF   1, "forget: request failed (room will reappear on restart)\n"
+        mov      eax, -1
+        ret
+
+.ok:
+        DEBUGF   1, "forget: server accepted\n"
+        xor      eax, eax
+        ret

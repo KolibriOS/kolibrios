@@ -248,6 +248,9 @@ button:
         cmp      ah, BTN_JOIN_ID
         je       join_clicked
 
+        cmp     ah, BTN_LEAVE_ID
+        je      leave_clicked
+
         cmp     ah, BTN_SYNC_ID
         je       sync_clicked
         
@@ -413,6 +416,7 @@ szZ str_login_heading,    'Matrix Login'
 szZ str_username_label,   'Username'
 szZ str_password_label,   'Password'
 szZ str_sync,             'Sync'
+szZ str_leave,            'Leave'
 szZ hex_chars,            '0123456789ABCDEF'
 
 ; --- App states ---
@@ -420,6 +424,7 @@ current_window            dd 0
 active_room               dd 0
 active_room_ptr           dd 0
 room_count                dd 0
+removed_room_index        dd 0
 initial_sync_done         dd 0
 state_lock                dd 0
 sync_dirty                dd 0
@@ -531,6 +536,8 @@ szZ str_send_path_p2,     '/send/m.room.message/'
 szZ str_messages_path_p2, '/messages?from='
 szZ str_messages_path_p3, '&dir=b&limit=30'
 szZ str_join_path,        '/_matrix/client/v3/join/'
+szZ str_leave_path_p2,    '/leave'
+szZ str_forget_path_p2,   '/forget'
 
 szZ filter_body,          '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.avatar"]},"timeline":{"limit":20}}}'
 

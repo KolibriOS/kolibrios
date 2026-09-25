@@ -102,4 +102,5 @@ BTN_SEND_ID                             equ 10
 BTN_LOGIN_ID                            equ 11
 BTN_SYNC_ID                             equ 12
 BTN_JOIN_ID                             equ 13
+BTN_LEAVE_ID                            equ 14
 ROOM_BUTTON_ID_BASE                     equ 100
