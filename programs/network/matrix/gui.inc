@@ -169,10 +169,10 @@ draw_chat_header:
         lea     edx, [ebx + Room.topic]
         mov     esi, [ebx + Room.topic_len]
         test    esi, esi
-        jz      .done
+        jz      .leave_btn
         dec     esi
         test    esi, esi
-        jz      .done
+        jz      .leave_btn
 
         mov     eax, [chat_header_wrap_chars]
         mov     ecx, [chat_text_x]
@@ -180,6 +180,39 @@ draw_chat_header:
         add     ecx, CHAT_HEADER_PAD_TOP + SENDER_LINE_H + 2
         mov     ebx, COLOR_TXT_SECONDARY
         call    draw_text_ellipsized
+
+.leave_btn:
+; draw the leave button
+        mov     ebx, [active_room_ptr]
+        test    ebx, ebx
+        jz      .done
+
+        mov     ecx, [xsize]
+        sub     ecx, SCROLLBAR_WIDTH
+        sub     ecx, CHAT_RIGHT_MARGIN
+        sub     ecx, CHAT_HEADER_BTN_W
+        shl     ecx, 16
+        add     ecx, CHAT_HEADER_BTN_W        ; ecx = <x, w>
+
+; vertical position and height
+        mov     edx, (CHAT_HEADER_H - 22) / 2
+        shl     edx, 16
+        add     edx, 22                       ; edx = <y, h>
+
+        mcall   SF_DEFINE_BUTTON, ecx, edx, BTN_LEAVE_ID, COLOR_BTN_FACE
+
+; label centered on the button
+        mov     ecx, [xsize]
+        sub     ecx, SCROLLBAR_WIDTH
+        sub     ecx, CHAT_RIGHT_MARGIN
+        sub     ecx, CHAT_HEADER_BTN_W
+        add     ecx, (CHAT_HEADER_BTN_W - (str_leave.size * FONT_CHAR_W)) / 2
+        shl     ecx, 16
+        mov     eax, (CHAT_HEADER_H - 22) / 2
+        add     eax, 5
+        add     ecx, eax
+
+        mcall   SF_DRAW_TEXT, ecx, COLOR_BTN_TEXT, str_leave, str_leave.size
 
 .done:
         pop     eax edi ecx edx esi ebx
@@ -895,6 +928,84 @@ join_clicked:
         jmp      mainloop
 
 
+leave_clicked:
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       .done
+
+; leave + forget on the server
+        lea      eax, [ebx + Room.id]
+        call     matrix_leave_room
+        test     eax, eax
+        jz       .do_forget
+
+        DEBUGF   1, "leave: API call failed, room not removed\n"
+        jmp      .done
+
+.do_forget:
+        mov      ebx, [active_room_ptr]
+        lea      eax, [ebx + Room.id]
+        call     matrix_forget_room
+
+; local cleanup
+        call     acquire_state_lock
+
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       .unlock
+
+; remember which index this room had, in case it was the active one
+        mov      eax, ebx
+        sub      eax, room_array
+        xor      edx, edx
+        mov      ecx, sizeof.Room
+        div      ecx                                            ; eax = index of removed room
+        mov      [removed_room_index], eax
+
+; free and compact
+        call     remove_room_from_array
+
+        mov      ecx, [room_count]
+        test     ecx, ecx
+        jz       .no_rooms_left
+
+; clamp active_room to room_count - 1
+        mov      eax, [removed_room_index]
+        cmp      eax, ecx
+        jb       @f
+        mov      eax, ecx
+        dec      eax
+
+  @@:
+        mov      [active_room], eax
+
+        mov      ebx, eax
+        imul     ebx, sizeof.Room
+        add      ebx, room_array
+        mov      [active_room_ptr], ebx
+
+        mov      eax, [ebx + Room.scroll_offset]
+        cmp      eax, 0xFFFFFFFF
+        jne      @f
+        mov      eax, 0x7FFFFFFF
+
+  @@:
+        mov      [chat_scroll_offset], eax
+        jmp      .unlock
+
+.no_rooms_left:
+        mov      dword [active_room], 0
+        mov      dword [active_room_ptr], 0
+        mov      dword [chat_scroll_offset], 0
+
+.unlock:
+        call     release_state_lock
+
+.done:
+        call     redraw
+        jmp      mainloop
+
+
 login_clicked:
         call     matrix_login
         test     eax, eax
@@ -1030,6 +1141,86 @@ send_clicked:
         call     redraw
         
         jmp      mainloop
+
+
+;;============================================================================;;
+; remove_room_from_array ;////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Frees a room's message storage and compacts it out of room_array.          ;;
+;-----------------------------------------------------------------------------;;
+;> IN : ebx = Room* to remove                                                 ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+remove_room_from_array:
+        pusha
+
+        test    ebx, ebx
+        jz      .done
+
+; free every message's text block
+        mov     esi, [ebx + Room.msg_array]
+        test    esi, esi
+        jz      .free_array
+
+        mov     ecx, [ebx + Room.msg_count]
+        test    ecx, ecx
+        jz      .free_array
+
+.free_loop:
+        push    ebx ecx esi
+        mov     edx, [esi + Message.sender_ptr]
+        test    edx, edx
+        jz      .next_msg
+        mcall   SF_SYS_MISC, SSF_MEM_FREE, edx
+
+.next_msg:
+        pop     esi ecx ebx
+        add     esi, sizeof.Message
+        dec     ecx
+        jnz     .free_loop
+
+.free_array:
+        mov     edx, [ebx + Room.msg_array]
+        test    edx, edx
+        jz      .shift
+        push    ebx
+        mcall   SF_SYS_MISC, SSF_MEM_FREE, edx
+        pop     ebx
+
+.shift:
+; shift subsequent rooms down
+        mov     eax, [room_count]
+        test    eax, eax
+        jz      .done
+
+        dec     eax                                     ; index of last room
+        imul    eax, sizeof.Room
+        add     eax, room_array                         ; pointer to last room
+
+        cmp     ebx, eax
+        je      .shrink                                 ; removing the last room, nothing to shift
+
+.shift_loop:
+        cmp     ebx, eax
+        jae     .shrink
+
+        push    eax
+        lea     esi, [ebx + sizeof.Room]
+        mov     edi, ebx
+        mov     ecx, sizeof.Room
+        cld
+        rep     movsb
+        pop     eax
+
+        add     ebx, sizeof.Room
+        jmp     .shift_loop
+
+.shrink:
+        dec     dword [room_count]
+
+.done:
+        popa
+        ret
 
 
 ;;============================================================================;;
