@@ -19,7 +19,7 @@ version                                 equ '0.1b'
 
 ; CONSTANTS
 
-JSON_BUF_MAX_SIZE                       equ 8192 * 4
+JSON_BUF_MAX_SIZE                       equ 1 * 1024 * 1024
 SYNC_WORKER_STACK_SIZE                  equ 16384 * 4
 PAG_WORKER_STACK_SIZE                   equ 16384 * 4
 PAG_QUEUE_CAP                           equ 4
@@ -517,6 +517,7 @@ szZ str_send_path_p1,     '/_matrix/client/v3/rooms/'
 szZ str_send_path_p2,     '/send/m.room.message/'
 szZ str_messages_path_p2, '/messages?from='
 szZ str_messages_path_p3, '&dir=b&limit=30'
+szZ str_join_path,        '/_matrix/client/v3/join/'
 
 szZ filter_body,          '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.avatar"]},"timeline":{"limit":20}}}'
 

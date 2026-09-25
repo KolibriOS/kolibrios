@@ -1304,3 +1304,47 @@ matrix_send_message:
         DEBUGF   1, " . send response is not valid JSON\n"
         mov      eax, -1
         ret
+
+
+;;============================================================================;;
+; matrix_join_room ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Asks the homeserver to join a room by its ID or alias.                     ;;
+;-----------------------------------------------------------------------------;;
+;> IN : eax = pointer to ASCIIZ room ID or alias                              ;;
+;< OUT: eax = 0 on success, -1 on failure                                     ;;
+;;============================================================================;;
+matrix_join_room:
+        push     eax
+
+; build the request path
+        lea      edi, [send_context + network_context.ctx_path]
+
+        mov      esi, str_join_path
+        call     copy_asciiz
+
+        pop      esi
+        call     url_escape
+
+; attach the bearer token
+        mov      ebp, send_context
+        call     build_auth_header
+        mov      ecx, eax
+
+; POST with no body
+        lea      eax, [send_context + network_context.ctx_path]
+        xor      esi, esi
+        xor      edx, edx
+        mov      ebp, send_context
+        call     api_post
+        test     eax, eax
+        jz       .ok
+
+        DEBUGF   1, "join: request failed\n"
+        mov      eax, -1
+        ret
+
+.ok:
+        DEBUGF   1, "join: server accepted, waiting for sync\n"
+        xor      eax, eax
+        ret
