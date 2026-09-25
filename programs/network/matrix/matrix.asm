@@ -17,39 +17,7 @@ __DEBUG_LEVEL__                         equ 1
 
 version                                 equ '0.1b'
 
-; CONSTANTS             
-WIN_W                                   equ 640
-WIN_H                                   equ 480
-
-BTN_SEND_ID                             equ 10
-BTN_LOGIN_ID                            equ 11
-BTN_SYNC_ID                             equ 12
-
-ROOM_BUTTON_H                           equ 25
-SIDEBAR_WIDTH                           equ 150
-CHAT_LEFT_MARGIN                        equ 20
-CHAT_RIGHT_MARGIN                       equ 8
-CHAT_TOP_MARGIN                         equ 30
-SENDER_LINE_H                           equ 12
-BODY_LINE_H                             equ 14
-MESSAGE_GAP                             equ 8
-
-SCROLLBAR_WIDTH                         equ 14
-TOP_Y                                   equ 0
-
-INPUTBOX_TOP                            equ 412
-
-LOGIN_FIELD_WIDTH                       equ 260
-LOGIN_FIELD_GAP                         equ 30
-LOGIN_BUTTON_W                          equ 80
-LOGIN_BUTTON_H                          equ 22
-LOGIN_BUTTON_GAP                        equ 20
-LOGIN_FORM_TOP_MARGIN                   equ 0
-LOGIN_HEADING_GAP                       equ 40
-LOGIN_LABEL_GAP                         equ 16
-LOGIN_ERROR_GAP                         equ 14
-
-FONT_CHAR_W                             equ 6
+; CONSTANTS
 
 JSON_BUF_MAX_SIZE                       equ 8192 * 4
 SYNC_WORKER_STACK_SIZE                  equ 16384 * 4
@@ -57,11 +25,9 @@ PAG_WORKER_STACK_SIZE                   equ 16384 * 4
 PAG_QUEUE_CAP                           equ 4
 SYNC_UI_TIMEOUT                         equ 20
 
-ROOM_BUTTON_ID_BASE                     equ 100
 ROOM_ID_MAX_LEN                         equ 128
 ROOM_NAME_MAX_LEN                       equ 128
 ROOM_ARRAY_CAPACITY                     equ 10
-
 EVENT_ID_MAX_LEN                        equ 64
 
 MESSAGE_FLAG_DELETED                    equ 1
@@ -81,6 +47,7 @@ KOS_APP_START
 
 include "../../dll.inc"
 include "../../debug-fdo.inc"
+include "ui.inc"
 include "model.inc"
 include "thread.inc"
 include "text.inc"
