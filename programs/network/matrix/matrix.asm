@@ -162,10 +162,14 @@ key_pressed:
         jmp      mainloop
 
 .main_key:
+        push     dword join_input_box
+        call     [edit_box_key]
+        cmp      ah, 13
+        je       join_clicked
+
         push     dword send_input_box
         call     [edit_box_key]
-
-        cmp      ah, 13                         ; enter key pressed
+        cmp      ah, 13
         je       send_clicked
 
         jmp      mainloop
@@ -181,6 +185,9 @@ mouse:
         jmp      mainloop
 
 .main_mouse:
+        push     dword join_input_box
+        call     [edit_box_mouse]
+
 ; handle edit box mouse events
         push     dword send_input_box
         call     [edit_box_mouse]
@@ -233,6 +240,9 @@ button:
         mcall    SF_GET_BUTTON
         cmp      ah, 1                          ; window close
         je       exit
+
+        cmp      ah, BTN_JOIN_ID
+        je       join_clicked
 
         cmp     ah, BTN_SYNC_ID
         je       sync_clicked
@@ -356,6 +366,7 @@ align 4
 send_input_box            edit_box 360, 160, 412, 0xffffff, 0x888888, 0, 0, 0x10000000, 400, input_text, mouse_dd, 0, 0, 0
 user_input_box            edit_box LOGIN_FIELD_WIDTH, 0, 0, 0xffffff, 0x888888, 0x0080ff, 0, 0x10000000, 255, user_input_text, user_mouse_dd, 0, 0, 0
 pass_input_box            edit_box LOGIN_FIELD_WIDTH, 0, 0, 0xffffff, 0x888888, 0x0080ff, 0, 0x10000000, 255, pass_input_text, pass_mouse_dd, ed_pass, 0, 0
+join_input_box            edit_box 120, 0, 0, 0xffffff, 0x888888, 0x0080ff, 0, 0x10000000, 255, join_input_text, join_mouse_dd, 0, 0, 0
 chat_scrollbar            scrollbar SCROLLBAR_WIDTH, 0, 0, TOP_Y, SCROLLBAR_WIDTH, 0, 0, 0, 0xDDDDDD, 0x888888, 0x555555, 1
 
 mouse_dd                  dd 0
@@ -425,6 +436,10 @@ pag_work_chunk_count      dd 0
 pag_work_chunk_idx        dd 0
 pag_work_msg_count_before dd 0
 
+join_mouse_dd             dd 0
+join_input_status_ptr     dd 0
+join_input_status_len     dd 0
+
 ; --- JSON keys ---
 align 4
 szZ key_id,               'id'
@@ -450,6 +465,7 @@ szZ str_m_replace,        'm.replace'
 szZ str_message_deleted,  '[message deleted]'
 szZ str_message_edited,   ' (edited)'
 szZ str_ellipsis,         '...'
+szZ str_plus,             '+'
 
 align 4
 app_json_settings:
@@ -537,6 +553,7 @@ pag_worker_stack          rb PAG_WORKER_STACK_SIZE
 user_input_text           rb 256
 pass_input_text           rb 256
 input_text                rb 401
+join_input_text           rb 256
 chat_buffer               rb 400
 access_token_buf          rb 512
 user_id_buf               rb 256
