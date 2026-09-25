@@ -650,18 +650,54 @@ draw_main_window:
         mov      dword [dwt_last_line_len], 0
 
 .body_drawn:
-; edited marker (placed at end of the last line of the message body)
+; edited marker (placed at the end of the message body if fits, or on the next line if not)
         test     dword [ebx + Message.flags], MESSAGE_FLAG_EDITED
         jz       .advance
-        mov      ecx, [dwt_last_line_len]
+
+; compute inline_x
+        mov      eax, [dwt_last_line_len]
+        imul     eax, FONT_CHAR_W
+        add      eax, [chat_text_x]
+
+; marker width
+        mov      ecx, str_message_edited.size
         imul     ecx, FONT_CHAR_W
-        add      ecx, [chat_text_x]
-        shl      ecx, 16
-        add      ecx, edi
-        sub      ecx, BODY_LINE_H
+
+; right_edge
+        mov      edx, [xsize]
+        sub      edx, SCROLLBAR_WIDTH
+        sub      edx, CHAT_RIGHT_MARGIN
+
+; does inline_x + marker_width fit?
+        mov      esi, eax
+        add      esi, ecx
+        cmp      esi, edx
+        ja       .edited_overflow
+
+; inline placement
+        shl      eax, 16
+        add      eax, edi
+        sub      eax, BODY_LINE_H
+        mov      ecx, eax
         push     ebx
-        mcall    SF_DRAW_TEXT, ecx, 0x00000000, str_message_edited, str_message_edited.size
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_SECONDARY, str_message_edited, str_message_edited.size
         pop      ebx
+        jmp      .advance
+
+.edited_overflow:
+; draw the marker on the next line
+        mov      eax, [chat_text_x]
+        shl      eax, 16
+        add      eax, edi
+        mov      ecx, eax
+        push     ebx
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_SECONDARY, str_message_edited, str_message_edited.size
+        pop      ebx
+
+; extend the message height to avoid overlap
+        mov      eax, [msg_loop_h]
+        add      eax, BODY_LINE_H
+        mov      [msg_loop_h], eax
 
 .advance:
         mov      eax, [msg_loop_cur]
