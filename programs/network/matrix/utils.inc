@@ -195,3 +195,79 @@ json_cmp_asciiz:
         pop      ecx edi esi
         xor      eax, eax
         ret
+
+
+;;============================================================================;;
+; url_escape ;////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Percent-encodes a string for use as a URL path segment.                    ;;
+;?                                                                            ;;
+;? Unreserved bytes per RFC 3986 — A-Z, a-z, 0-9, '-', '_', '.', '~' — pass   ;;
+;? through unchanged. Everything else becomes %XX with uppercase hex.         ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = source ASCIIZ                                                   ;;
+;>      edi = destination buffer                                              ;;
+;< OUT: edi advanced past the trailing NUL                                    ;;
+;;============================================================================;;
+url_escape:
+        push    eax ebx
+
+.loop:
+        lodsb
+        test    al, al
+        jz      .done
+
+        cmp     al, 'A'
+        jb      .check_lower
+        cmp     al, 'Z'
+        jbe     .plain
+
+.check_lower:
+        cmp     al, 'a'
+        jb      .check_digit
+        cmp     al, 'z'
+        jbe     .plain
+
+.check_digit:
+        cmp     al, '0'
+        jb      .check_unreserved
+        cmp     al, '9'
+        jbe     .plain
+
+.check_unreserved:
+        cmp     al, '-'
+        je      .plain
+        cmp     al, '_'
+        je      .plain
+        cmp     al, '.'
+        je      .plain
+        cmp     al, '~'
+        je      .plain
+
+        mov     bl, al
+        mov     al, '%'
+        stosb
+
+        mov     al, bl
+        shr     al, 4
+        movzx   eax, al
+        mov     al, [hex_chars + eax]
+        stosb
+
+        mov     al, bl
+        and     al, 0x0F
+        movzx   eax, al
+        mov     al, [hex_chars + eax]
+        stosb
+
+        jmp     .loop
+
+.plain:
+        stosb
+        jmp     .loop
+
+.done:
+        mov     byte [edi], 0
+        inc     edi
+        pop     ebx eax
+        ret

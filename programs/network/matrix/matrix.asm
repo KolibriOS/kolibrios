@@ -406,6 +406,7 @@ szZ str_login_heading,    'Matrix Login'
 szZ str_username_label,   'Username'
 szZ str_password_label,   'Password'
 szZ str_sync,             'Sync'
+szZ hex_chars,            '0123456789ABCDEF'
 
 ; --- App states ---
 current_window            dd 0
