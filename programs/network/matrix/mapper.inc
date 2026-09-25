@@ -1124,7 +1124,7 @@ map_rooms_from_sync:
 .name_done:
 
 ; topic lookup
-        push     ebx
+        mov      ebx, [esp]
         xor      edi, edi
 
         mov      eax, key_state

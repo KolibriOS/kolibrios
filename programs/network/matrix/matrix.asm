@@ -383,6 +383,7 @@ login_button_top          dd 0
 chat_scroll_offset        dd 0
 chat_text_x               dd 0
 chat_wrap_chars           dd 0
+chat_header_wrap_chars    dd 0
 chat_visible_h            dd 0
 chat_total_h              dd 0
 chat_slice_h              dd 0

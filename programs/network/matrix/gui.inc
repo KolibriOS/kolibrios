@@ -42,6 +42,29 @@ layout_compute:
 .wrap_min_ok:
         mov     [chat_wrap_chars], eax
 
+; header text width in chars
+        mov     ecx, [xsize]
+        sub     ecx, [chat_text_x]
+        sub     ecx, SCROLLBAR_WIDTH
+        sub     ecx, CHAT_RIGHT_MARGIN
+        sub     ecx, CHAT_HEADER_BTN_W
+        sub     ecx, CHAT_HEADER_BTN_GAP
+        test    ecx, ecx
+        jns     .hdr_ok
+        xor     ecx, ecx
+
+.hdr_ok:
+        mov     eax, ecx
+        xor     edx, edx
+        mov     ecx, FONT_CHAR_W
+        div     ecx
+        test    eax, eax
+        jnz     .hdr_min_ok
+        mov     eax, 1                                          ; minimum 1 char per line
+
+.hdr_min_ok:
+        mov     [chat_header_wrap_chars], eax
+
 ; visible chat height in pixels
         mov     eax, INPUTBOX_TOP
         sub     eax, CHAT_TOP_MARGIN
@@ -52,6 +75,114 @@ layout_compute:
 
 .vis_ok:
         mov     [chat_visible_h], eax
+        ret
+
+
+;;============================================================================;;
+; draw_text_ellipsized ;//////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws text at a position, ellipsizing with "..." if it exceeds max_chars.  ;;
+;-----------------------------------------------------------------------------;;
+;> IN : edx = text ptr                                                        ;;
+;>      esi = text length (excluding NUL)                                     ;;
+;>      ecx = packed <x, y>                                                   ;;
+;>      eax = max chars allowed                                               ;;
+;>      ebx = text color                                                      ;;
+;< OUT: none                                                                  ;;
+;? Clobbers eax, ebx, ecx, edx, esi, edi, ebp                                 ;;
+;;============================================================================;;
+draw_text_ellipsized:
+        push    ebx edi ebp
+
+        test    esi, esi
+        jz      .done
+
+; fits as-is?
+        cmp     esi, eax
+        jbe     .full
+
+; truncate
+        sub     eax, 3
+        jns     @f
+        xor     eax, eax
+
+  @@:
+        mov     edi, ecx                        ; save position
+        mov     ebp, ebx                        ; save color
+
+        test    eax, eax
+        jz      .dots_only
+
+; draw the truncated prefix
+        push    eax
+        mov     esi, eax
+        mcall   SF_DRAW_TEXT, edi, ebp, edx, esi
+
+; advance position for the dots
+        pop     eax
+        imul    eax, FONT_CHAR_W
+        shl     eax, 16
+        add     edi, eax
+        mcall   SF_DRAW_TEXT, edi, ebp, str_ellipsis, 3
+        jmp     .done
+
+.dots_only:
+        mcall   SF_DRAW_TEXT, edi, ebp, str_ellipsis, 3
+        jmp     .done
+
+.full:
+        mov     ebp, ebx
+        mcall   SF_DRAW_TEXT, ecx, ebp, edx, esi
+
+.done:
+        pop     ebp edi ebx
+        ret
+
+
+draw_chat_header:
+        push    ebx esi edx ecx edi eax
+
+        mov     ebx, [active_room_ptr]
+        test    ebx, ebx
+        jz      .done
+
+; room name
+        lea     edx, [ebx + Room.name]
+        mov     esi, [ebx + Room.name_len]
+        test    esi, esi
+        jz      .no_name
+        dec     esi                                             ; drop NUL
+        test    esi, esi
+        jz      .no_name
+
+        mov     eax, [chat_header_wrap_chars]
+        mov     ecx, [chat_text_x]
+        shl     ecx, 16
+        add     ecx, CHAT_HEADER_PAD_TOP
+        mov     ebx, COLOR_TXT_PRIMARY
+        call    draw_text_ellipsized
+
+.no_name:
+
+; room topic
+        mov     ebx, [active_room_ptr]
+        lea     edx, [ebx + Room.topic]
+        mov     esi, [ebx + Room.topic_len]
+        test    esi, esi
+        jz      .done
+        dec     esi
+        test    esi, esi
+        jz      .done
+
+        mov     eax, [chat_header_wrap_chars]
+        mov     ecx, [chat_text_x]
+        shl     ecx, 16
+        add     ecx, CHAT_HEADER_PAD_TOP + SENDER_LINE_H + 2
+        mov     ebx, COLOR_TXT_SECONDARY
+        call    draw_text_ellipsized
+
+.done:
+        pop     eax edi ecx edx esi ebx
         ret
 
 
@@ -535,17 +666,22 @@ draw_main_window:
 
 ; draw room name
         push     ebx
-        
+
         lea      edx, [ebx + Room.name]
         mov      esi, [ebx + Room.name_len]
-        
-        mov      ecx, SIDEBAR_CONTENT_MARGIN + 6        ; X coordinate
-        shl      ecx, 16
-        add      ecx, edi                               ; Y coordinate
-        add      ecx, 6
+        test     esi, esi
+        jz       .no_room_name
+        dec      esi
 
-        mcall    SF_DRAW_TEXT, ecx, COLOR_BTN_TEXT, edx, esi 
-        
+        mov      eax, ((SIDEBAR_BUTTON_W - 12) / FONT_CHAR_W)
+        mov      ecx, SIDEBAR_CONTENT_MARGIN + 6
+        shl      ecx, 16
+        add      ecx, edi
+        add      ecx, 6
+        mov      ebx, COLOR_BTN_TEXT
+        call     draw_text_ellipsized
+
+.no_room_name:
         pop      ebx
         
         popa                            
@@ -556,6 +692,8 @@ draw_main_window:
         dec      ecx                         
         jnz      .draw_rooms
 
+; draw chat header
+        call     draw_chat_header
 
 ; ----------------------------
 ; MAIN CHAT AREA
