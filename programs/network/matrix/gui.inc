@@ -641,7 +641,21 @@ sync_clicked:
 
 
 join_clicked:
-        DEBUGF   1, "join: requested '%s'\n", join_input_text
+        cmp      dword [join_input_box.size], 0
+        je       .done
+
+        lea      eax, [join_input_text]
+        call     matrix_join_room
+        test     eax, eax
+        jnz      .done
+
+; clear the input box on success
+        mov      dword [join_input_box.size], 0
+        mov      dword [join_input_box.pos], 0
+        push     dword join_input_box
+        call     [edit_box_draw]
+
+.done:
         jmp      mainloop
 
 
