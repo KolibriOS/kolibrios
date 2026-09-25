@@ -19,6 +19,7 @@ layout_compute:
 ; chat text X
         mov     eax, SIDEBAR_WIDTH
         add     eax, CHAT_LEFT_MARGIN
+        add     eax, PANEL_GAP
         mov     [chat_text_x], eax
 
 ; wrap width in chars
@@ -44,6 +45,7 @@ layout_compute:
 ; visible chat height in pixels
         mov     eax, INPUTBOX_TOP
         sub     eax, CHAT_TOP_MARGIN
+        sub     eax, CHAT_HEADER_H
         test    eax, eax
         jns     .vis_ok
         xor     eax, eax
@@ -89,7 +91,7 @@ draw_sender:
         shl     ecx, 16
         add     ecx, edi
         mov     esi, eax                                        ; length
-        mcall   SF_DRAW_TEXT, ecx, 0x00444499, edx, esi
+        mcall   SF_DRAW_TEXT, ecx, COLOR_TXT_ACCENT, edx, esi
 
 ; draw ellipsis at the end of the truncated name
         imul    eax, FONT_CHAR_W
@@ -97,21 +99,21 @@ draw_sender:
         shl     eax, 16
         add     eax, edi
         mov     ecx, eax
-        mcall   SF_DRAW_TEXT, ecx, 0x00444499, str_ellipsis, 3
+        mcall   SF_DRAW_TEXT, ecx, COLOR_TXT_ACCENT, str_ellipsis, 3
         jmp     .done
 
 .dots_only:
         mov     ecx, [chat_text_x]
         shl     ecx, 16
         add     ecx, edi
-        mcall   SF_DRAW_TEXT, ecx, 0x00444499, str_ellipsis, 3
+        mcall   SF_DRAW_TEXT, ecx, COLOR_TXT_ACCENT, str_ellipsis, 3
         jmp     .done
 
 .full:
         mov     ecx, [chat_text_x]
         shl     ecx, 16
         add     ecx, edi
-        mcall   SF_DRAW_TEXT, ecx, 0x00444499, edx, esi
+        mcall   SF_DRAW_TEXT, ecx, COLOR_TXT_ACCENT, edx, esi
 
 .done:
         pop     eax edi ecx edx esi ebx
@@ -123,7 +125,9 @@ draw_login_window:
         mcall    SF_REDRAW, SSF_BEGIN_DRAW
 
 ; draw window
-        mcall    SF_CREATE_WINDOW, <100, WIN_W>, <100, WIN_H>, 0x34FFFFFF, 0, str_title
+        mov      edx, 0x34000000
+        add      edx, COLOR_BG_WINDOW
+        mcall    SF_CREATE_WINDOW, <100, WIN_W>, <100, WIN_H>, edx, 0, str_title
 
 ; get current window dimensions
         mcall    SF_THREAD_INFO, thread_info, -1
@@ -154,7 +158,7 @@ draw_login_window:
         shl      ecx, 16
         add      ecx, edi
 
-        mcall    SF_DRAW_TEXT, ecx, 0x000000, str_login_heading, str_login_heading.size + 1
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_PRIMARY, str_login_heading, str_login_heading.size + 1
 
         add      edi, LOGIN_HEADING_GAP
 
@@ -163,7 +167,7 @@ draw_login_window:
         shl      ecx, 16
         add      ecx, edi
 
-        mcall    SF_DRAW_TEXT, ecx, 0x00666666, str_username_label, str_username_label.size + 1
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_SECONDARY, str_username_label, str_username_label.size + 1
 
         add      edi, LOGIN_LABEL_GAP
         mov      [user_input_box.top], edi
@@ -175,7 +179,7 @@ draw_login_window:
         shl      ecx, 16
         add      ecx, edi
 
-        mcall    SF_DRAW_TEXT, ecx, 0x00666666, str_password_label, str_password_label.size + 1
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_SECONDARY, str_password_label, str_password_label.size + 1
 
         add      edi, LOGIN_LABEL_GAP
         mov      [pass_input_box.top], edi
@@ -201,7 +205,7 @@ draw_login_window:
         shl      edx, 16
         add      edx, LOGIN_BUTTON_H             ; edx = <Y, H>
 
-        mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_LOGIN_ID, 0xCCCCCC
+        mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_LOGIN_ID, COLOR_BTN_FACE
 
 ; center the label text on the button 
         mov      ecx, [xsize]
@@ -213,7 +217,7 @@ draw_login_window:
         add      eax, 6
         add      ecx, eax
 
-        mcall    SF_DRAW_TEXT, ecx, 0x000000, str_login, str_login.size + 1
+        mcall    SF_DRAW_TEXT, ecx, COLOR_BTN_TEXT, str_login, str_login.size + 1
 
 ; draw the status/error message
         cmp      dword [login_error_flag], 0
@@ -231,7 +235,7 @@ draw_login_window:
 
         mov      edx, [login_status_ptr]
         mov      esi, [login_status_len]
-        mcall    SF_DRAW_TEXT, ecx, 0x00CC0000, edx, esi
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_ERROR, edx, esi
 
 .no_status:
         mcall    SF_REDRAW, SSF_END_DRAW
@@ -243,7 +247,12 @@ draw_main_window:
         mcall    SF_REDRAW, SSF_BEGIN_DRAW
 
 ; draw window
-        mcall    SF_CREATE_WINDOW, <100, WIN_W>, <100, WIN_H>, 0x34FFFFFF, 0, str_title
+        mov      edx, 0x34000000
+        add      edx, COLOR_BG_WINDOW
+        mcall    SF_CREATE_WINDOW, <100, WIN_W>, <100, WIN_H>, edx, 0, str_title
+
+; paint chat background
+       mcall    SF_DRAW_RECT, <SIDEBAR_WIDTH + PANEL_GAP, WIN_W - SIDEBAR_WIDTH - PANEL_GAP>, <WIN_MARGIN, WIN_H>, COLOR_BG_CHAT
 
 ; get current window dimensions
         mcall    SF_THREAD_INFO, thread_info, -1
@@ -416,33 +425,33 @@ draw_main_window:
 
 .sidebar:
 ; draw sidebar background
-        mcall    SF_DRAW_RECT, <0, SIDEBAR_WIDTH>, <0, WIN_H>, 0x00E0E0E0
+        mcall    SF_DRAW_RECT, <WIN_MARGIN, SIDEBAR_WIDTH>, <WIN_MARGIN, WIN_H>, COLOR_BG_SIDEBAR
 
         mov      ebx, room_array             
         mov      ecx, [room_count]           
-        test     ecx, ecx                    ; no rooms - skip straight to chat area
+        test     ecx, ecx                               ; no rooms - skip straight to chat area
         jz       .rooms_done
-        mov      edi, 30                     ; Y coordinate for the first button
-        xor      ebp, ebp                    ; ebp = room index - this room's button ID
+        mov      edi, SIDEBAR_TOP_MARGIN                ; Y coordinate for the first button
+        xor      ebp, ebp                               ; ebp = room index - this room's button ID
 
 .draw_rooms:
         pusha                           
 
-        mov      esi, 0x00D0D0D0             ; default button color (light grey)
-        cmp      ebx, [active_room_ptr]      ; active room?    
+        mov      esi, COLOR_BTN_FACE                    ; default button color (light grey)
+        cmp      ebx, [active_room_ptr]                 ; active room?    
         jne      .color_set
-        mov      esi, 0x00FFFFFF             ; white for active room
+        mov      esi, COLOR_BTN_FACE_ACTIVE             ; white for active room
 
 .color_set:
 ; draw room button
         push     ebx
         mov      ecx, edi
         shl      ecx, 16
-        add      ecx, 25                     ; <Y, 25>
+        add      ecx, 25                                ; <Y, 25>
         mov      edx, ebp
-        add      edx, ROOM_BUTTON_ID_BASE    ; button ID = base + room index   
+        add      edx, ROOM_BUTTON_ID_BASE               ; button ID = base + room index   
         
-        mcall    SF_DEFINE_BUTTON, <0, SIDEBAR_WIDTH - 20>, ecx, edx, esi 
+        mcall    SF_DEFINE_BUTTON, <0, SIDEBAR_BUTTON_W>, ecx, edx, esi 
         pop      ebx
 
 ; draw room name
@@ -451,19 +460,19 @@ draw_main_window:
         lea      edx, [ebx + Room.name]
         mov      esi, [ebx + Room.name_len]
         
-        mov      ecx, 10                     ; X coordinate
+        mov      ecx, SIDEBAR_LEFT_MARGIN    ; X coordinate
         shl      ecx, 16
         add      ecx, edi                    ; Y coordinate
         add      ecx, 6
 
-        mcall    SF_DRAW_TEXT, ecx, 0x000000, edx, esi 
+        mcall    SF_DRAW_TEXT, ecx, COLOR_BTN_TEXT, edx, esi 
         
         pop      ebx
         
         popa                            
 
         add      ebx, sizeof.Room            ; next room
-        add      edi, ROOM_BUTTON_H          ; update the Y coordinate for the next button
+        add      edi, SIDEBAR_BUTTON_H       ; update the Y coordinate for the next button
         inc      ebp                         ; next room's index/button ID
         dec      ecx                         
         jnz      .draw_rooms
@@ -561,12 +570,12 @@ draw_main_window:
 
 .chat_done:
 ; draw sync button
-        mcall    SF_DEFINE_BUTTON, <530, 60>, <380, 20>, BTN_SYNC_ID, 0xCCCCCC
-        mcall    SF_DRAW_TEXT, <545, 386>, 0x000000, str_sync, str_sync.size + 1
+        mcall    SF_DEFINE_BUTTON, <530, 60>, <380, 20>, BTN_SYNC_ID, COLOR_BTN_FACE
+        mcall    SF_DRAW_TEXT, <545, 386>, COLOR_BTN_TEXT, str_sync, str_sync.size + 1
 
 ; draw send button
-        mcall    SF_DEFINE_BUTTON, <530, 60>, <410, 20>, BTN_SEND_ID, 0xCCCCCC
-        mcall    SF_DRAW_TEXT, <545, 416>, 0x000000, str_send, str_send.size + 1
+        mcall    SF_DEFINE_BUTTON, <530, 60>, <410, 20>, BTN_SEND_ID, COLOR_BTN_FACE
+        mcall    SF_DRAW_TEXT, <545, 416>, COLOR_BTN_TEXT, str_send, str_send.size + 1
 
 ; draw edit box
         push     dword send_input_box
