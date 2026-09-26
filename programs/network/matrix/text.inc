@@ -212,18 +212,41 @@ parse_markdown:
         cmp     ebx, ecx
         jae     .finalize
 
+; URL mode
+        test    dword [md_current_style], STYLE_URL
+        jz      .not_url_mode
+
+        movzx   eax, byte [esi + ebx]
+        cmp     al, ' '
+        je      .url_end
+        cmp     al, 9                           ; tab
+        je      .url_end
+        cmp     al, 10                          ; LF
+        je      .url_end
+        cmp     al, 13                          ; CR
+        je      .url_end
+        inc     ebx
+        jmp     .loop
+
+.url_end:
+        call    md_emit_run
+        and     dword [md_current_style], not STYLE_URL
+        mov     [md_run_start], ebx
+        jmp     .loop
+
+.not_url_mode:
         movzx   eax, byte [esi + ebx]
 
-; backslash escape: skip the backslash, escaped char stays in run
+; backslash escape
         cmp     al, '\'
         jne     .check_bold
 
         call    md_emit_run
-        inc     ebx                                     ; skip backslash
-        mov     [md_run_start], ebx                     ; run restarts after backslash
+        inc     ebx
+        mov     [md_run_start], ebx
         cmp     ebx, ecx
-        jae     .finalize                               ; trailing backslash: emit empty
-        inc     ebx                                     ; skip escaped char
+        jae     .finalize
+        inc     ebx
         jmp     .loop
 
 ; ** bold
@@ -257,7 +280,7 @@ parse_markdown:
 ; ~~ strikethrough
 .check_strike:
         cmp     al, '~'
-        jne     .advance_one
+        jne     .check_url
 
         lea     edi, [ebx + 1]
         cmp     edi, ecx
@@ -269,6 +292,24 @@ parse_markdown:
         xor     dword [md_current_style], STYLE_STRIKE
         add     ebx, 2
         mov     [md_run_start], ebx
+        jmp     .loop
+
+; http:// or https:// (only outside code spans)
+.check_url:
+        cmp     al, 'h'
+        jne     .advance_one
+
+        test    dword [md_current_style], STYLE_CODE
+        jnz     .advance_one
+
+        call    md_match_url_prefix
+        test    eax, eax
+        jz      .advance_one
+
+        call    md_emit_run
+        or      dword [md_current_style], STYLE_URL
+        mov     [md_run_start], ebx
+        add     ebx, eax                        ; skip the prefix
         jmp     .loop
 
 .advance_one:
@@ -414,22 +455,43 @@ draw_styled_run:
 .not_bold:
 ; draw strikethrough line
         test    [drl.style], STYLE_STRIKE
-        jz      .done
+        jz      .no_strike
 
         mov     ebx, [drl.length]
         imul    ebx, FONT_CHAR_W
         add     ebx, [drl.x]
-        dec     ebx                                     ; x2
+        dec     ebx
         shl     ebx, 16
-        add     ebx, [drl.x]                            ; ebx = <x1, x2>
+        add     ebx, [drl.x]
 
         mov     ecx, [drl.y]
         add     ecx, 3
         shl     ecx, 16
         add     ecx, [drl.y]
-        add     ecx, 3                                  ; ecx = <y1, y2>
+        add     ecx, 3
 
         mov     edx, COLOR_TXT_PRIMARY
+        mcall   SF_DRAW_LINE, ebx, ecx, edx
+
+.no_strike:
+; draw underline for URLs
+        test    [drl.style], STYLE_URL
+        jz      .done
+
+        mov     ebx, [drl.length]
+        imul    ebx, FONT_CHAR_W
+        add     ebx, [drl.x]
+        dec     ebx
+        shl     ebx, 16
+        add     ebx, [drl.x]
+
+        mov     ecx, [drl.y]
+        add     ecx, 10                         ; just below the glyphs
+        shl     ecx, 16
+        add     ecx, [drl.y]
+        add     ecx, 10
+
+        mov     edx, COLOR_TXT_ACCENT
         mcall   SF_DRAW_LINE, ebx, ecx, edx
 
 .done:
