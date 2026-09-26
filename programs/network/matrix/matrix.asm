@@ -52,6 +52,7 @@ include "ui.inc"
 include "model.inc"
 include "thread.inc"
 include "text.inc"
+include "rich.inc"
 include "gui.inc"
 include "json.inc"
 include "mapper.inc"
@@ -383,10 +384,6 @@ mouse_prev_scroll         dd 0
 user_mouse_dd             dd 0
 pass_mouse_dd             dd 0
 login_button_top          dd 0
-style_run_count           dd 0
-style_runs                rb sizeof.style_run * MAX_STYLE_RUNS
-md_current_style          dd 0
-md_run_start              dd 0
 chat_scroll_offset        dd 0
 chat_text_x               dd 0
 chat_wrap_chars           dd 0
@@ -398,7 +395,6 @@ wrap_line_len             dd 0
 wrap_line_next            dd 0
 dwt_ptr                   dd 0
 dwt_len                   dd 0
-dwt_color                 dd 0
 dwt_x                     dd 0
 dwt_last_line_len         dd 0
 dwt_body_base             dd 0
@@ -420,6 +416,18 @@ aev_event                 dd 0
 aev_scratch               dd 0
 aev_mode                  dd 0
 
+; --- Rich text state ---
+style_run_count           dd 0
+style_runs                rb sizeof.style_run * MAX_STYLE_RUNS
+md_current_style          dd 0
+md_run_start              dd 0
+md_out_style              dd 0
+md_plain_len              dd 0
+md_html_len               dd 0
+md_url_start              dd 0
+md_body_base              dd 0
+md_url_end                dd 0
+
 ; --- Strings ---
 szZ str_title,            'Matrix Client'
 szZ str_send,             'Send'
@@ -431,6 +439,25 @@ szZ str_password_label,   'Password'
 szZ str_sync,             'Sync'
 szZ str_leave,            'Leave'
 szZ hex_chars,            '0123456789ABCDEF'
+szZ str_message_deleted,  '[message deleted]'
+szZ str_message_edited,   ' (edited)'
+szZ str_ellipsis,         '...'
+szZ str_plus,             '+'
+
+; --- HTML tags & entities ---
+szZ str_tag_b_open,       '<b>'
+szZ str_tag_b_close,      '</b>'
+szZ str_tag_code_open,    '<code>'
+szZ str_tag_code_close,   '</code>'
+szZ str_tag_del_open,     '<del>'
+szZ str_tag_del_close,    '</del>'
+szZ str_tag_a_open,       '<a href="'
+szZ str_tag_a_close,      '">'
+szZ str_tag_a_end,        '</a>'
+szZ str_entity_amp,       '&amp;'
+szZ str_entity_lt,        '&lt;'
+szZ str_entity_gt,        '&gt;'
+szZ str_entity_quot,      '&quot;'
 
 ; --- App states ---
 current_window            dd 0
@@ -493,10 +520,6 @@ szZ str_m_room_topic,     'm.room.topic'
 szZ str_m_room_message,   'm.room.message'
 szZ str_m_room_redaction, 'm.room.redaction'
 szZ str_m_replace,        'm.replace'
-szZ str_message_deleted,  '[message deleted]'
-szZ str_message_edited,   ' (edited)'
-szZ str_ellipsis,         '...'
-szZ str_plus,             '+'
 
 align 4
 app_json_settings:
@@ -556,7 +579,8 @@ szZ filter_body,          '{"presence":{"types":[]},"account_data":{"types":[]},
 
 ; p1 + escaped message body + p2
 szZ json_send_p1,         '{"msgtype":"m.text","body":"'
-szZ json_send_p2,         '"}'
+szZ json_send_p2,         '","format":"org.matrix.custom.html","formatted_body":"'
+szZ json_send_p3,         '"}'
 
 next_batch_len            dd 0
 access_token_len          dd 0
@@ -596,6 +620,9 @@ filter_id_buf             rb 64
 next_batch_buf            rb 512
 
 login_error_text          rb 256
+
+md_plain_buf              rb 512
+md_html_buf               rb 4096
 
 ; system info
 xsize                     dd ?

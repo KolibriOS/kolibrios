@@ -236,3 +236,380 @@ md_match_url_prefix:
 .no:
         xor     eax, eax
         ret
+
+
+;;============================================================================;;
+; md_emit_html_str ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Copies a NUL-terminated ASCIIZ string to the HTML output buffer verbatim.  ;;
+;? Used for tag markers, which are known-safe.                                ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = source ASCIIZ                                                   ;;
+;>      edi = HTML output pointer                                             ;;
+;< OUT: edi advanced                                                          ;;
+;;============================================================================;;
+md_emit_html_str:
+        push    esi
+
+.copy:
+        lodsb
+        test    al, al
+        jz      .done
+        stosb
+        jmp     .copy
+
+.done:
+        pop     esi
+        ret
+
+
+;;============================================================================;;
+; md_emit_html_byte ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Writes one byte to the HTML output, replacing the four characters that     ;;
+;? would otherwise be interpreted as HTML markup with their entities.         ;;
+;;----------------------------------------------------------------------------;;
+;> IN : al = byte to write                                                    ;;
+;>      edi = HTML output pointer                                             ;;
+;< OUT: edi advanced                                                          ;;
+;;============================================================================;;
+md_emit_html_byte:
+        cmp     al, '&'
+        je      .amp
+        cmp     al, '<'
+        je      .lt
+        cmp     al, '>'
+        je      .gt
+        cmp     al, '"'
+        je      .quot
+        stosb
+        ret
+
+.amp:
+        push    eax esi
+        mov     esi, str_entity_amp
+        call    md_emit_html_str
+        pop     esi eax
+        ret
+
+.lt:
+        push    eax esi
+        mov     esi, str_entity_lt
+        call    md_emit_html_str
+        pop     esi eax
+        ret
+
+.gt:
+        push    eax esi
+        mov     esi, str_entity_gt
+        call    md_emit_html_str
+        pop     esi eax
+        ret
+
+.quot:
+        push    eax esi
+        mov     esi, str_entity_quot
+        call    md_emit_html_str
+        pop     esi eax
+        ret
+
+
+;;============================================================================;;
+; md_emit_plain_byte ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Writes one byte to the plain output buffer verbatim.                       ;;
+;;----------------------------------------------------------------------------;;
+;> IN : al = byte to write                                                    ;;
+;>      ebp = plain output pointer                                            ;;
+;< OUT: ebp advanced                                                          ;;
+;;============================================================================;;
+md_emit_plain_byte:
+        mov     [ebp], al
+        inc     ebp
+        ret
+
+
+;;============================================================================;;
+; md_emit_url_anchor ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Appends a clickable URL to both output buffers. Trailing punctuation       ;;
+;? that commonly follows a link (")", ".", ",", "]") is left outside the link.;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = current scan position (URL end boundary)                        ;;
+;< OUT: ebx = position after trimming                                         ;;
+;<      edi = advanced past the emitted anchor                                ;;
+;<      ebp = advanced past the plain URL bytes                               ;;
+;;============================================================================;;
+md_emit_url_anchor:
+        push    eax ecx edx esi
+
+; trim trailing punctuation from the URL end
+        mov     edx, ebx
+
+.trim_loop:
+        cmp     edx, [md_url_start]
+        jbe     .trim_done
+
+        mov     esi, [md_body_base]
+        movzx   eax, byte [esi + edx - 1]
+        cmp     al, ')'
+        je      .trim
+        cmp     al, ']'
+        je      .trim
+        cmp     al, '.'
+        je      .trim
+        cmp     al, ','
+        je      .trim
+        jmp     .trim_done
+
+.trim:
+        dec     edx
+        jmp     .trim_loop
+
+.trim_done:
+        mov     [md_url_end], edx
+
+        mov     esi, str_tag_a_open             ; <a href="
+        call    md_emit_html_str
+
+; URL bytes as the attribute value
+        mov     ecx, [md_url_start]
+        mov     edx, [md_url_end]
+        mov     esi, [md_body_base]
+
+.href_loop:
+        cmp     ecx, edx
+        jae     .href_done
+        movzx   eax, byte [esi + ecx]
+        call    md_emit_html_byte
+        inc     ecx
+        jmp     .href_loop
+
+.href_done:
+        mov     esi, str_tag_a_close            ; ">
+        call    md_emit_html_str
+
+; URL bytes as the visible anchor text
+        mov     ecx, [md_url_start]
+        mov     edx, [md_url_end]
+        mov     esi, [md_body_base]
+
+.text_loop:
+        cmp     ecx, edx
+        jae     .text_done
+        movzx   eax, byte [esi + ecx]
+        call    md_emit_html_byte
+        inc     ecx
+        jmp     .text_loop
+
+.text_done:
+        mov     esi, str_tag_a_end              ; </a>
+        call    md_emit_html_str
+
+; URL bytes to the plain buffer (trimmed)
+        mov     ecx, [md_url_start]
+        mov     edx, [md_url_end]
+        mov     esi, [md_body_base]
+
+.plain_loop:
+        cmp     ecx, edx
+        jae     .plain_done
+        movzx   eax, byte [esi + ecx]
+        call    md_emit_plain_byte
+        inc     ecx
+        jmp     .plain_loop
+
+.plain_done:
+; resume scan at trimmed URL end, so trailing bytes (like ")" or ".") get emitted
+        mov     ebx, [md_url_end]
+
+        pop     esi edx ecx eax
+        ret
+
+
+;;============================================================================;;
+; markdown_render_out ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Renders a markdown message body into two parallel buffers: one plain,      ;;
+;? and one HTML.                                                              ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = body ptr                                                        ;;
+;>      ecx = body length (trailing NUL excluded)                             ;;
+;< OUT: md_plain_len, md_html_len set; buffers NUL-terminated                 ;;
+;;============================================================================;;
+markdown_render_out:
+        push    ebx ebp edi esi
+
+        mov     [md_body_base], esi
+        mov     edi, md_html_buf
+        mov     ebp, md_plain_buf
+        mov     dword [md_out_style], 0
+        xor     ebx, ebx
+
+.loop:
+        cmp     ebx, ecx
+        jae     .flush_url
+
+; URL mode
+        test    dword [md_out_style], STYLE_URL
+        jz      .scan
+
+        movzx   eax, byte [esi + ebx]
+        cmp     al, ' '
+        je      .url_close
+        cmp     al, 9
+        je      .url_close
+        cmp     al, 10
+        je      .url_close
+        cmp     al, 13
+        je      .url_close
+
+        inc     ebx
+        jmp     .loop
+
+.url_close:
+        call    md_emit_url_anchor
+        and     dword [md_out_style], not STYLE_URL
+        jmp     .loop
+
+.scan:
+        movzx   eax, byte [esi + ebx]
+
+; \escape
+        cmp     al, '\'
+        jne     .check_bold
+
+        inc     ebx
+        cmp     ebx, ecx
+        jae     .flush_url
+        movzx   eax, byte [esi + ebx]
+        call    md_emit_html_byte
+        call    md_emit_plain_byte
+        inc     ebx
+        jmp     .loop
+
+.check_bold:
+        cmp     al, '*'
+        jne     .check_backtick
+
+        lea     edx, [ebx + 1]
+        cmp     edx, ecx
+        jae     .literal
+        cmp     byte [esi + edx], '*'
+        jne     .literal
+
+        test    dword [md_out_style], STYLE_BOLD
+        jnz     .bold_off
+        or      dword [md_out_style], STYLE_BOLD
+        push    esi
+        mov     esi, str_tag_b_open
+        call    md_emit_html_str
+        pop     esi
+        add     ebx, 2
+        jmp     .loop
+
+.bold_off:
+        and     dword [md_out_style], not STYLE_BOLD
+        push    esi
+        mov     esi, str_tag_b_close
+        call    md_emit_html_str
+        pop     esi
+        add     ebx, 2
+        jmp     .loop
+
+.check_backtick:
+        cmp     al, '`'
+        jne     .check_strike
+
+        test    dword [md_out_style], STYLE_CODE
+        jnz     .code_off
+        or      dword [md_out_style], STYLE_CODE
+        push    esi
+        mov     esi, str_tag_code_open
+        call    md_emit_html_str
+        pop     esi
+        inc     ebx
+        jmp     .loop
+
+.code_off:
+        and     dword [md_out_style], not STYLE_CODE
+        push    esi
+        mov     esi, str_tag_code_close
+        call    md_emit_html_str
+        pop     esi
+        inc     ebx
+        jmp     .loop
+
+.check_strike:
+        cmp     al, '~'
+        jne     .check_url
+
+        lea     edx, [ebx + 1]
+        cmp     edx, ecx
+        jae     .literal
+        cmp     byte [esi + edx], '~'
+        jne     .literal
+
+        test    dword [md_out_style], STYLE_STRIKE
+        jnz     .strike_off
+        or      dword [md_out_style], STYLE_STRIKE
+        push    esi
+        mov     esi, str_tag_del_open
+        call    md_emit_html_str
+        pop     esi
+        add     ebx, 2
+        jmp     .loop
+
+.strike_off:
+        and     dword [md_out_style], not STYLE_STRIKE
+        push    esi
+        mov     esi, str_tag_del_close
+        call    md_emit_html_str
+        pop     esi
+        add     ebx, 2
+        jmp     .loop
+
+.check_url:
+        cmp     al, 'h'
+        jne     .literal
+
+        test    dword [md_out_style], STYLE_CODE
+        jnz     .literal
+
+        call    md_match_url_prefix
+        test    eax, eax
+        jz      .literal
+
+; remember where the URL begins; the anchor is written at close time
+        or      dword [md_out_style], STYLE_URL
+        mov     [md_url_start], ebx
+        jmp     .loop
+
+.literal:
+        movzx   eax, byte [esi + ebx]
+        call    md_emit_html_byte
+        call    md_emit_plain_byte
+        inc     ebx
+        jmp     .loop
+
+.flush_url:
+; if a URL was still open when the message ended, close the anchor now
+        test    dword [md_out_style], STYLE_URL
+        jz      .done
+
+        call    md_emit_url_anchor
+        and     dword [md_out_style], not STYLE_URL
+
+; resume scanning to emit trailing bytes
+        jmp     .loop
+
+.done:
+        mov     byte [edi], 0
+        mov     byte [ebp], 0
+        sub     edi, md_html_buf
+        mov     [md_html_len], edi
+        sub     ebp, md_plain_buf
+        mov     [md_plain_len], ebp
+
+        pop     esi edi ebp ebx
+        ret
