@@ -149,6 +149,46 @@ measure_message:
 
 
 ;;============================================================================;;
+; md_emit_run ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;; Records the span of text between the previous style boundary and the       ;;
+;? current scan position, tagging it with the style currently in effect.      ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx              = current scan position                              ;;
+;>      md_run_start     = start offset of the run                            ;;
+;>      md_current_style = style bitmask                                      ;;
+;< OUT: none                                                                  ;;
+;? Preserves ebx.                                                             ;;
+;;============================================================================;;
+md_emit_run:
+        push    eax ecx edi
+
+        mov     eax, [md_run_start]
+        mov     ecx, ebx
+        sub     ecx, eax
+        test    ecx, ecx
+        jz      @f
+
+        mov     edi, [style_run_count]
+        cmp     edi, MAX_STYLE_RUNS
+        jae     @f
+
+        imul    edi, sizeof.style_run
+        add     edi, style_runs
+
+        mov     [edi + style_run.offset], eax
+        mov     [edi + style_run.length], ecx
+        mov     eax, [md_current_style]
+        mov     [edi + style_run.style], eax
+
+        inc     dword [style_run_count]
+
+@@:
+        pop     edi ecx eax
+        ret
+
+
+;;============================================================================;;
 ; parse_markdown ;////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Scans a message body and populates the global style_runs array.            ;;
@@ -241,31 +281,59 @@ parse_markdown:
         ret
 
 
-md_emit_run:
-        push    eax ecx edi
+;;============================================================================;;
+; md_match_url_prefix ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Detects whether the bytes at the current scan position begin a URL.        ;;
+;? Recognises the two schemes the display treats as links: "http://" and      ;;
+;? "https://".                                                                ;;
+;-----------------------------------------------------------------------------;;
+;> IN : esi = body base ptr                                                   ;;
+;>      ebx = current offset                                                  ;;
+;>      ecx = body length                                                     ;;
+;< OUT: eax = 7 for http://, 8 for https://, 0 for no match                   ;;
+;? Clobbers edx                                                               ;;
+;;============================================================================;;
+md_match_url_prefix:
+        mov     edx, ecx
+        sub     edx, ebx
 
-        mov     eax, [md_run_start]
-        mov     ecx, ebx
-        sub     ecx, eax
-        test    ecx, ecx
-        jz      @f
+        cmp     edx, 7                                  ; 7 bytes for "http://"
+        jb      .no
 
-        mov     edi, [style_run_count]
-        cmp     edi, MAX_STYLE_RUNS
-        jae     @f
+; prefix: "http"
+        cmp     dword [esi + ebx], 'http'
+        jne     .no
 
-        imul    edi, sizeof.style_run
-        add     edi, style_runs
+        cmp     byte [esi + ebx + 4], ':'
+        jne     .check_secure
 
-        mov     [edi + style_run.offset], eax
-        mov     [edi + style_run.length], ecx
-        mov     eax, [md_current_style]
-        mov     [edi + style_run.style], eax
+        cmp     byte [esi + ebx + 5], '/'
+        jne     .no
+        cmp     byte [esi + ebx + 6], '/'
+        jne     .no
+        mov     eax, 7
+        ret
 
-        inc     dword [style_run_count]
+.check_secure:
+        cmp     byte [esi + ebx + 4], 's'               ; https?
+        jne     .no
 
-@@:
-        pop     edi ecx eax
+; need one more byte for "https://"
+        cmp     edx, 8
+        jb      .no
+
+        cmp     byte [esi + ebx + 5], ':'
+        jne     .no
+        cmp     byte [esi + ebx + 6], '/'
+        jne     .no
+        cmp     byte [esi + ebx + 7], '/'
+        jne     .no
+        mov     eax, 8
+        ret
+
+.no:
+        xor     eax, eax
         ret
 
 
