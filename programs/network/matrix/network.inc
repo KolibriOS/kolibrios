@@ -26,7 +26,7 @@ struct network_context
         ctx_url         rb 512
         ctx_auth        rb 512
         ctx_path        rb 512
-        ctx_body        rb 2048
+        ctx_body        rb 8192
         ctx_event_id    rb EVENT_ID_MAX_LEN
         ctx_scratch     rb EVENT_ID_MAX_LEN
 ends
@@ -1259,17 +1259,29 @@ matrix_send_message:
         mov      eax, [send_txn_counter]
         call     itoa_decimal
 
+; convert the raw input into plain-text and HTML versions
+        pop      ecx                          ; message text length
+        pop      esi                          ; message text pointer
+        call     markdown_render_out
+
 ; build the request body
         lea      edi, [send_context + network_context.ctx_body]
 
         mov      esi, json_send_p1
         call     copy_asciiz
 
-        pop      ecx                          ; message text length
-        pop      esi                          ; message text pointer
+        mov      esi, md_plain_buf
+        mov      ecx, [md_plain_len]
         call     append_json_escaped
 
         mov      esi, json_send_p2
+        call     copy_asciiz
+
+        mov      esi, md_html_buf
+        mov      ecx, [md_html_len]
+        call     append_json_escaped
+
+        mov      esi, json_send_p3
         call     copy_asciiz
 
         mov      eax, edi
