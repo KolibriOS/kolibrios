@@ -1255,12 +1255,18 @@ map_rooms_from_sync:
         jmp      .no_scroll_adjust
 
 .scroll_room_to_bottom:
-        mov      [ebp + Room.scroll_offset], eax
-
 ; update the active room scroll offset
         cmp      ebp, [active_room_ptr]
-        jne      .no_scroll_adjust
-        mov      [chat_scroll_offset], eax
+        jne      .inactive_room
+
+        mov      dword [chat_scroll_offset], 0x7FFFFFFF
+        mov      dword [ebp + Room.scroll_offset], 0x7FFFFFFF
+        jmp      .no_scroll_adjust
+
+.inactive_room:
+; for inactive rooms, store the sentinel
+        mov      dword [ebp + Room.scroll_offset], 0xFFFFFFFF
+        jmp      .no_scroll_adjust
 
 .no_scroll_adjust:
 ; capture timeline.prev_batch
