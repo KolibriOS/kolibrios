@@ -9,6 +9,13 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 
+struct style_run
+        offset          dd ?
+        length          dd ?
+        style           dd ?
+ends
+
+
 ;;============================================================================;;
 ; wrap_next_line ;////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
@@ -141,6 +148,86 @@ measure_message:
         ret
 
 
+
+;;============================================================================;;
+; draw_styled_run ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws one run of text with its style.                                      ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = x pixel                                                         ;;
+;>      edi = y pixel                                                         ;;
+;>      esi = text ptr                                                        ;;
+;>      ecx = length                                                          ;;
+;>      edx = style                                                           ;;
+;< OUT: edi unchanged                                                         ;;
+;? Clobbers eax, ebx, ecx, edx, esi                                           ;;
+;;============================================================================;;
+struct draw_run_locals
+        x               dd ?
+        y               dd ?
+        textptr         dd ?
+        length          dd ?
+        style           dd ?
+ends
+
+draw_styled_run:
+        test    ecx, ecx
+        jnz      @f
+        ret
+
+  @@:
+        sub     esp, sizeof.draw_run_locals
+        virtual at esp
+          drl draw_run_locals
+        end virtual
+
+        mov     [drl.x], eax
+        mov     [drl.y], edi
+        mov     [drl.textptr], esi
+        mov     [drl.length], ecx
+        mov     [drl.style], edx
+
+; pick color
+        mov     ecx, COLOR_TXT_PRIMARY
+        cmp     [drl.style], STYLE_CODE
+        jne     @f
+        mov     ecx, COLOR_TXT_SECONDARY
+
+  @@:   
+        cmp     [drl.style], STYLE_URL
+        jne     @f
+        mov     ecx, COLOR_TXT_ACCENT
+
+  @@:
+; position
+        mov     ebx, [drl.x]
+        shl     ebx, 16
+        add     ebx, [drl.y]
+
+; text
+        mov     edx, [drl.textptr]
+        mov     esi, [drl.length]
+
+        mcall   SF_DRAW_TEXT, ebx, ecx, edx, esi
+
+; bold
+        cmp     [drl.style], STYLE_BOLD
+        jne     .done
+
+        mov     ebx, [drl.x]
+        add     ebx, 1
+        shl     ebx, 16
+        add     ebx, [drl.y]
+        mov     ecx, COLOR_TXT_PRIMARY
+        mov     edx, [drl.textptr]
+        mov     esi, [drl.length]
+        mcall   SF_DRAW_TEXT, ebx, ecx, edx, esi
+
+.done:
+        add     esp, sizeof.draw_run_locals
+        ret
+
+
 ;;============================================================================;;
 ; draw_wrapped_text ;/////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
@@ -148,27 +235,28 @@ measure_message:
 ;;----------------------------------------------------------------------------;;
 ;> IN : esi = text ptr                                                        ;;
 ;>      ecx = byte count (trailing NUL excluded)                              ;;
-;>      edx = text color                                                      ;;
 ;>      eax = X pixel                                                         ;;
 ;>      edi = Y pixel (top of first line)                                     ;;
 ;< OUT: edi = Y pixel below last drawn line                                   ;;
 ;;============================================================================;;
 draw_wrapped_text:
-        push    ebx
+        push    ebx esi edi ebp
 
         test    ecx, ecx
         jz      .done
 
         mov     [dwt_ptr], esi
         mov     [dwt_len], ecx
-        mov     [dwt_color], edx
         mov     [dwt_x], eax
+        mov     [dwt_body_base], esi
+        mov     dword [dwt_line_start_off], 0
 
         mov     edx, [chat_wrap_chars]
         test    edx, edx
         jz      .done
 
 .line_loop:
+; wrap current line
         mov     esi, [dwt_ptr]
         mov     ecx, [dwt_len]
         mov     edx, [chat_wrap_chars]
@@ -178,14 +266,93 @@ draw_wrapped_text:
         test    eax, eax
         jz      .skip_draw
 
-        mov     esi, eax                                        ; esi = line length
-        mov     edx, [dwt_ptr]                                  ; edx = text ptr
-        mov     ecx, [dwt_x]
-        shl     ecx, 16
-        add     ecx, edi                                        ; ecx = <x, y>
-        mcall   SF_DRAW_TEXT, ecx, [dwt_color], edx, esi
+; no runs? draw the whole line as plain
+        cmp     dword [style_run_count], 0
+        jne     .iterate_runs
+
+        mov     esi, [dwt_ptr]
+        mov     ecx, [wrap_line_len]
+        mov     eax, [dwt_x]
+        mov     edx, STYLE_PLAIN
+        call    draw_styled_run
 
         mov     eax, [wrap_line_len]
+        mov     [dwt_last_line_len], eax
+        jmp     .skip_draw
+
+.iterate_runs:
+; calculate the end offset of the current line
+        mov     eax, [dwt_line_start_off]
+        add     eax, [wrap_line_len]
+        mov     [dwt_line_end_off], eax
+        mov     dword [dwt_x_chars], 0
+
+        xor     ebp, ebp                                ; run index
+
+.run_loop:
+        cmp     ebp, [style_run_count]
+        jae     .runs_done
+
+; load run fields
+        mov     eax, ebp
+        imul    eax, sizeof.style_run
+        add     eax, style_runs
+        mov     ecx, [eax + style_run.offset]
+        mov     edx, [eax + style_run.length]
+        add     edx, ecx                                ; run_end
+        mov     eax, [eax + style_run.style]
+        mov     [dwt_run_start], ecx
+        mov     [dwt_run_end], edx
+        mov     [dwt_run_style], eax
+
+; inter_start = max(run_start, line_start)
+        mov     ecx, [dwt_line_start_off]
+        mov     edx, [dwt_run_start]
+        cmp     edx, ecx
+        jae     @f
+        mov     edx, ecx
+
+  @@:
+; inter_end = min(run_end, line_end)
+        mov     ecx, [dwt_line_end_off]
+        mov     eax, [dwt_run_end]
+        cmp     eax, ecx
+        jbe     @f
+        mov     eax, ecx
+
+  @@:
+; skip if empty
+        cmp     edx, eax
+        jae     .next_run
+
+; length = inter_end - inter_start
+        mov     ecx, eax
+        sub     ecx, edx
+        mov     [dwt_run_length], ecx
+
+; text ptr = dwt_body_base + inter_start
+        mov     esi, [dwt_body_base]
+        add     esi, edx
+
+; x pixel = dwt_x + x_chars * FONT_CHAR_W
+        mov     eax, [dwt_x_chars]
+        imul    eax, FONT_CHAR_W
+        add     eax, [dwt_x]
+
+        mov     edx, [dwt_run_style]
+        call    draw_styled_run
+
+; update x_chars
+        mov     eax, [dwt_run_length]
+        add     [dwt_x_chars], eax
+
+.next_run:
+        inc     ebp
+        jmp     .run_loop
+
+.runs_done:
+; record last line's visible length (for edited-marker placement)
+        mov     eax, [dwt_x_chars]
         mov     [dwt_last_line_len], eax
 
 .skip_draw:
@@ -196,10 +363,11 @@ draw_wrapped_text:
         jz      .done
         add     [dwt_ptr], eax
         sub     [dwt_len], eax
+        add     [dwt_line_start_off], eax
         jz      .done
         jmp     .line_loop
 
 .done:
-        pop     ebx
+        pop     ebp edi esi ebx
         ret
 

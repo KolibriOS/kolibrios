@@ -383,6 +383,8 @@ mouse_prev_scroll         dd 0
 user_mouse_dd             dd 0
 pass_mouse_dd             dd 0
 login_button_top          dd 0
+style_run_count           dd 0
+style_runs                rb sizeof.style_run * MAX_STYLE_RUNS
 chat_scroll_offset        dd 0
 chat_text_x               dd 0
 chat_wrap_chars           dd 0
@@ -397,6 +399,14 @@ dwt_len                   dd 0
 dwt_color                 dd 0
 dwt_x                     dd 0
 dwt_last_line_len         dd 0
+dwt_body_base             dd 0
+dwt_line_start_off        dd 0
+dwt_line_end_off          dd 0
+dwt_x_chars               dd 0
+dwt_run_start             dd 0
+dwt_run_end               dd 0
+dwt_run_style             dd 0
+dwt_run_length            dd 0
 msg_loop_cur              dd 0
 msg_loop_y                dd 0
 msg_loop_remaining        dd 0

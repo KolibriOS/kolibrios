@@ -104,3 +104,10 @@ BTN_SYNC_ID                             equ 12
 BTN_JOIN_ID                             equ 13
 BTN_LEAVE_ID                            equ 14
 ROOM_BUTTON_ID_BASE                     equ 100
+
+;; --- rich text styles ---
+STYLE_PLAIN                             equ 0
+STYLE_BOLD                              equ 1
+STYLE_CODE                              equ 2
+STYLE_URL                               equ 3
+MAX_STYLE_RUNS                          equ 32

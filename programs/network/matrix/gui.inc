@@ -815,7 +815,6 @@ draw_main_window:
         dec      ecx                             ; drop trailing NUL
         test     ecx, ecx
         jz       .no_body
-        mov      edx, 0x00000000
         mov      eax, [chat_text_x]
         call     draw_wrapped_text
         jmp      .body_drawn
