@@ -815,6 +815,12 @@ draw_main_window:
         dec      ecx                             ; drop trailing NUL
         test     ecx, ecx
         jz       .no_body
+
+; scan the body for styling, fills style_runs
+        push     ebx ecx edi
+        call     parse_markdown
+        pop      edi ecx ebx
+
         mov      eax, [chat_text_x]
         call     draw_wrapped_text
         jmp      .body_drawn
@@ -827,6 +833,12 @@ draw_main_window:
         test     dword [ebx + Message.flags], MESSAGE_FLAG_EDITED
         jz       .advance
 
+; compute Y of the last body line
+        mov      edi, [msg_loop_y]
+        add      edi, [msg_loop_h]
+        sub      edi, MESSAGE_GAP
+        sub      edi, BODY_LINE_H
+
 ; compute inline_x
         mov      eax, [dwt_last_line_len]
         imul     eax, FONT_CHAR_W
@@ -836,21 +848,19 @@ draw_main_window:
         mov      ecx, str_message_edited.size
         imul     ecx, FONT_CHAR_W
 
-; right_edge
+; right edge of the text column
         mov      edx, [xsize]
         sub      edx, SCROLLBAR_WIDTH
         sub      edx, CHAT_RIGHT_MARGIN
 
-; does inline_x + marker_width fit?
+; does it fit inline?
         mov      esi, eax
         add      esi, ecx
         cmp      esi, edx
         ja       .edited_overflow
 
-; inline placement
         shl      eax, 16
         add      eax, edi
-        sub      eax, BODY_LINE_H
         mov      ecx, eax
         push     ebx
         mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_SECONDARY, str_message_edited, str_message_edited.size
@@ -858,10 +868,10 @@ draw_main_window:
         jmp      .advance
 
 .edited_overflow:
-; draw the marker on the next line
         mov      eax, [chat_text_x]
         shl      eax, 16
         add      eax, edi
+        add      eax, BODY_LINE_H
         mov      ecx, eax
         push     ebx
         mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_SECONDARY, str_message_edited, str_message_edited.size
