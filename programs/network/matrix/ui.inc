@@ -109,5 +109,6 @@ ROOM_BUTTON_ID_BASE                     equ 100
 STYLE_PLAIN                             equ 0
 STYLE_BOLD                              equ 1
 STYLE_CODE                              equ 2
-STYLE_URL                               equ 3
+STYLE_STRIKE                            equ 4
+STYLE_URL                               equ 8
 MAX_STYLE_RUNS                          equ 32

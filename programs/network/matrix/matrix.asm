@@ -385,6 +385,8 @@ pass_mouse_dd             dd 0
 login_button_top          dd 0
 style_run_count           dd 0
 style_runs                rb sizeof.style_run * MAX_STYLE_RUNS
+md_current_style          dd 0
+md_run_start              dd 0
 chat_scroll_offset        dd 0
 chat_text_x               dd 0
 chat_wrap_chars           dd 0

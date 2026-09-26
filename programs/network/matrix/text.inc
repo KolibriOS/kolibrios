@@ -148,6 +148,126 @@ measure_message:
         ret
 
 
+;;============================================================================;;
+; parse_markdown ;////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Scans a message body and populates the global style_runs array.            ;;
+;? Supports:  **bold**, `code`, ~~strike~~, and \escapes.                     ;;
+;;============================================================================;;
+;> IN : esi = body ptr                                                        ;; 
+;>      ecx = body length (excluding NUL)                                     ;;
+;< OUT: style_run_count and style_runs filled                                 ;;
+;? Clobbers eax, ebx, ecx, edx, edi, ebp                                      ;;
+;;============================================================================;;
+parse_markdown:
+        push    ebp
+
+        mov     dword [style_run_count], 0
+        mov     dword [md_current_style], STYLE_PLAIN
+        mov     dword [md_run_start], 0
+
+        xor     ebx, ebx
+
+.loop:
+        cmp     ebx, ecx
+        jae     .finalize
+
+        movzx   eax, byte [esi + ebx]
+
+; backslash escape: skip the backslash, escaped char stays in run
+        cmp     al, '\'
+        jne     .check_bold
+
+        call    md_emit_run
+        inc     ebx                                     ; skip backslash
+        mov     [md_run_start], ebx                     ; run restarts after backslash
+        cmp     ebx, ecx
+        jae     .finalize                               ; trailing backslash: emit empty
+        inc     ebx                                     ; skip escaped char
+        jmp     .loop
+
+; ** bold
+.check_bold:
+        cmp     al, '*'
+        jne     .check_backtick
+
+        lea     edi, [ebx + 1]
+        cmp     edi, ecx
+        jae     .advance_one
+        cmp     byte [esi + edi], '*'
+        jne     .advance_one
+
+        call    md_emit_run
+        xor     dword [md_current_style], STYLE_BOLD
+        add     ebx, 2
+        mov     [md_run_start], ebx
+        jmp     .loop
+
+; ` code
+.check_backtick:
+        cmp     al, '`'
+        jne     .check_strike
+
+        call    md_emit_run
+        xor     dword [md_current_style], STYLE_CODE
+        inc     ebx
+        mov     [md_run_start], ebx
+        jmp     .loop
+
+; ~~ strikethrough
+.check_strike:
+        cmp     al, '~'
+        jne     .advance_one
+
+        lea     edi, [ebx + 1]
+        cmp     edi, ecx
+        jae     .advance_one
+        cmp     byte [esi + edi], '~'
+        jne     .advance_one
+
+        call    md_emit_run
+        xor     dword [md_current_style], STYLE_STRIKE
+        add     ebx, 2
+        mov     [md_run_start], ebx
+        jmp     .loop
+
+.advance_one:
+        inc     ebx
+        jmp     .loop
+
+.finalize:
+        call    md_emit_run
+        pop     ebp
+        ret
+
+
+md_emit_run:
+        push    eax ecx edi
+
+        mov     eax, [md_run_start]
+        mov     ecx, ebx
+        sub     ecx, eax
+        test    ecx, ecx
+        jz      @f
+
+        mov     edi, [style_run_count]
+        cmp     edi, MAX_STYLE_RUNS
+        jae     @f
+
+        imul    edi, sizeof.style_run
+        add     edi, style_runs
+
+        mov     [edi + style_run.offset], eax
+        mov     [edi + style_run.length], ecx
+        mov     eax, [md_current_style]
+        mov     [edi + style_run.style], eax
+
+        inc     dword [style_run_count]
+
+@@:
+        pop     edi ecx eax
+        ret
+
 
 ;;============================================================================;;
 ; draw_styled_run ;///////////////////////////////////////////////////////////;;
@@ -187,18 +307,18 @@ draw_styled_run:
         mov     [drl.length], ecx
         mov     [drl.style], edx
 
-; pick color
+; pick color (URL > code > plain)
         mov     ecx, COLOR_TXT_PRIMARY
-        cmp     [drl.style], STYLE_CODE
-        jne     @f
+        test    [drl.style], STYLE_CODE
+        jz      @f
         mov     ecx, COLOR_TXT_SECONDARY
 
-  @@:   
-        cmp     [drl.style], STYLE_URL
-        jne     @f
+@@:
+        test    [drl.style], STYLE_URL
+        jz      @f
         mov     ecx, COLOR_TXT_ACCENT
 
-  @@:
+@@:
 ; position
         mov     ebx, [drl.x]
         shl     ebx, 16
@@ -211,8 +331,8 @@ draw_styled_run:
         mcall   SF_DRAW_TEXT, ebx, ecx, edx, esi
 
 ; bold
-        cmp     [drl.style], STYLE_BOLD
-        jne     .done
+        test    [drl.style], STYLE_BOLD
+        jz      .not_bold
 
         mov     ebx, [drl.x]
         add     ebx, 1
@@ -222,6 +342,27 @@ draw_styled_run:
         mov     edx, [drl.textptr]
         mov     esi, [drl.length]
         mcall   SF_DRAW_TEXT, ebx, ecx, edx, esi
+
+.not_bold:
+; draw strikethrough line
+        test    [drl.style], STYLE_STRIKE
+        jz      .done
+
+        mov     ebx, [drl.length]
+        imul    ebx, FONT_CHAR_W
+        add     ebx, [drl.x]
+        dec     ebx                                     ; x2
+        shl     ebx, 16
+        add     ebx, [drl.x]                            ; ebx = <x1, x2>
+
+        mov     ecx, [drl.y]
+        add     ecx, 3
+        shl     ecx, 16
+        add     ecx, [drl.y]
+        add     ecx, 3                                  ; ecx = <y1, y2>
+
+        mov     edx, COLOR_TXT_PRIMARY
+        mcall   SF_DRAW_LINE, ebx, ecx, edx
 
 .done:
         add     esp, sizeof.draw_run_locals
