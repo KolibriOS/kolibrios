@@ -409,6 +409,7 @@ dwt_run_start             dd 0
 dwt_run_end               dd 0
 dwt_run_style             dd 0
 dwt_run_length            dd 0
+dwt_clip_bottom           dd 0
 msg_loop_cur              dd 0
 msg_loop_y                dd 0
 msg_loop_remaining        dd 0

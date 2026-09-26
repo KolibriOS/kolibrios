@@ -822,6 +822,8 @@ draw_main_window:
         pop      edi ecx ebx
 
         mov      eax, [chat_text_x]
+        mov      edx, [chat_visible_h]
+        add      edx, CHAT_CONTENT_TOP
         call     draw_wrapped_text
         jmp      .body_drawn
 

@@ -386,6 +386,7 @@ draw_wrapped_text:
         test    ecx, ecx
         jz      .done
 
+        mov     [dwt_clip_bottom], edx
         mov     [dwt_ptr], esi
         mov     [dwt_len], ecx
         mov     [dwt_x], eax
@@ -397,6 +398,9 @@ draw_wrapped_text:
         jz      .done
 
 .line_loop:
+        cmp     edi, [dwt_clip_bottom]
+        jae     .done
+
 ; wrap current line
         mov     esi, [dwt_ptr]
         mov     ecx, [dwt_len]
