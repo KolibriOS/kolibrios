@@ -214,7 +214,7 @@ draw_styled_run:
         jz      .not_bold
 
         mov     ebx, [drl.x]
-        add     ebx, 1
+        add     ebx, BOLD_X_OFFSET
         shl     ebx, 16
         add     ebx, [drl.y]
         mov     ecx, COLOR_TXT_PRIMARY
@@ -235,10 +235,10 @@ draw_styled_run:
         add     ebx, [drl.x]
 
         mov     ecx, [drl.y]
-        add     ecx, 3
+        add     ecx, STRIKE_Y_OFFSET
         shl     ecx, 16
         add     ecx, [drl.y]
-        add     ecx, 3
+        add     ecx, STRIKE_Y_OFFSET
 
         mov     edx, COLOR_TXT_PRIMARY
         mcall   SF_DRAW_LINE, ebx, ecx, edx
@@ -256,10 +256,10 @@ draw_styled_run:
         add     ebx, [drl.x]
 
         mov     ecx, [drl.y]
-        add     ecx, 10                         ; just below the glyphs
+        add     ecx, UNDERLINE_Y_OFFSET                         ; just below the glyphs
         shl     ecx, 16
         add     ecx, [drl.y]
-        add     ecx, 10
+        add     ecx, UNDERLINE_Y_OFFSET
 
         mov     edx, COLOR_TXT_ACCENT
         mcall   SF_DRAW_LINE, ebx, ecx, edx

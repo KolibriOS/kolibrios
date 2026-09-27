@@ -29,6 +29,33 @@ COLOR_BTN_FACE                          equ 0x00C8CDD3
 COLOR_BTN_FACE_ACTIVE                   equ 0x00FFFFFF
 COLOR_BTN_TEXT                          equ 0x001A1D1F
 
+
+
+;;============================================================
+;; PER-BUTTON COLORS
+;;============================================================
+
+COLOR_BTN_LOGIN                         equ COLOR_BTN_FACE
+COLOR_BTN_LOGIN_TEXT                    equ COLOR_BTN_TEXT
+
+COLOR_BTN_SEND                          equ COLOR_BTN_FACE
+COLOR_BTN_SEND_TEXT                     equ COLOR_BTN_TEXT
+
+COLOR_BTN_SYNC                          equ COLOR_BTN_FACE
+COLOR_BTN_SYNC_TEXT                     equ COLOR_BTN_TEXT
+
+COLOR_BTN_JOIN                          equ COLOR_BTN_FACE
+COLOR_BTN_JOIN_TEXT                     equ COLOR_BTN_TEXT
+
+COLOR_BTN_LEAVE                         equ COLOR_BTN_FACE
+COLOR_BTN_LEAVE_TEXT                    equ COLOR_BTN_TEXT
+
+COLOR_BTN_ROOM                          equ COLOR_BTN_FACE
+COLOR_BTN_ROOM_ACTIVE                   equ COLOR_BTN_FACE_ACTIVE
+COLOR_BTN_ROOM_TEXT                     equ COLOR_BTN_TEXT
+
+
+
 ;;============================================================
 ;; LAYOUT — pixel dimensions
 ;;============================================================
@@ -36,11 +63,16 @@ COLOR_BTN_TEXT                          equ 0x001A1D1F
 ;; --- window ---
 WIN_W                                   equ 640
 WIN_H                                   equ 480
+WINDOW_SPAWN_X                          equ 100
+WINDOW_SPAWN_Y                          equ 100
+
 
 ;; --- outer frame ---
 WIN_MARGIN                              equ 0
 PANEL_GAP                               equ 0
 PANEL_BORDER_W                          equ 0
+TOP_Y                                   equ 0
+
 
 ;; --- sidebar ---
 
@@ -58,6 +90,14 @@ SIDEBAR_TOP_MARGIN                      equ (SIDEBAR_HEADER_H + 8)          ; Y 
 SIDEBAR_BUTTON_W                        equ SIDEBAR_WIDTH - (SIDEBAR_CONTENT_MARGIN * 2)
 SIDEBAR_BUTTON_H                        equ 25
 SIDEBAR_JOIN_BTN_H                      equ (SIDEBAR_BUTTON_H - 3)
+SIDEBAR_BUTTON_PAD_X                    equ 6
+SIDEBAR_BUTTON_PAD_Y                    equ 6
+SIDEBAR_BUTTON_TEXT_PAD                 equ 12
+SIDEBAR_JOIN_LBL_GLYPH_H                equ 13
+
+; input
+SIDEBAR_JOIN_BOX_W                      equ 120
+
 
 ;; --- chat area ---
 CHAT_LEFT_MARGIN                        equ 20
@@ -70,14 +110,34 @@ CHAT_HEADER_PAD_TOP                     equ 6
 CHAT_HEADER_BTN_W                       equ 60
 CHAT_HEADER_BTN_GAP                     equ 8
 CHAT_CONTENT_TOP                        equ (CHAT_HEADER_H + CHAT_TOP_MARGIN)
+CHAT_HEADER_SUB_GAP                     equ 2
+CHAT_HEADER_BTN_H                       equ 22
+CHAT_HEADER_BTN_TOP                     equ ((CHAT_HEADER_H - CHAT_HEADER_BTN_H) / 2)
+CHAT_HEADER_BTN_LBL_Y                   equ 5
 
-TOP_Y                                   equ 0
+; chat scrollbar
+SCROLLBAR_GAP                           equ 8
+
+; bottom chat strip (input box + buttons)
+CHAT_INPUT_LEFT                         equ 160
+CHAT_INPUT_W                            equ 360
+INPUTBOX_TOP                            equ 412
+
+; send button
+CHAT_SEND_BTN_X                         equ 530
+CHAT_SEND_BTN_Y                         equ 410
+CHAT_SEND_BTN_W                         equ 60
+CHAT_SEND_BTN_H                         equ 20
+CHAT_SEND_LBL_X                         equ 545
+CHAT_SEND_LBL_Y                         equ 416
+
 
 ;; --- message typography ---
 FONT_CHAR_W                             equ 6
 SENDER_LINE_H                           equ 12
 BODY_LINE_H                             equ 14
 MESSAGE_GAP                             equ 8
+
 
 ;; --- login screen ---
 LOGIN_FIELD_WIDTH                       equ 260
@@ -90,12 +150,15 @@ LOGIN_HEADING_GAP                       equ 40
 LOGIN_LABEL_GAP                         equ 16
 LOGIN_ERROR_GAP                         equ 14
 
-;; --- bottom input strip ---
-INPUTBOX_TOP                            equ 412
+; login button label offsets
+LOGIN_BTN_LABEL_DX                      equ 15
+LOGIN_BTN_LABEL_DY                      equ 6
+
 
 ;; --- scroll behavior ---
 SCROLL_SLACK_MESSAGES                   equ 12
 SCROLLBAR_WIDTH                         equ 14
+
 
 ;; --- button IDs ---
 BTN_SEND_ID                             equ 10
@@ -112,3 +175,14 @@ STYLE_CODE                              equ 2
 STYLE_STRIKE                            equ 4
 STYLE_URL                               equ 8
 MAX_STYLE_RUNS                          equ 32
+
+
+;; --- text ellipsis ---
+ELLIPSIS_CHARS                          equ 3
+
+
+;; --- text style vertical offsets ---
+BOLD_X_OFFSET                           equ 1
+STRIKE_Y_OFFSET                         equ 3
+UNDERLINE_Y_OFFSET                      equ 10
+

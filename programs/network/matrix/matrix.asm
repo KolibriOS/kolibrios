@@ -35,6 +35,10 @@ MESSAGE_FLAG_DELETED                    equ 1
 MESSAGE_FLAG_EDITED                     equ 2
 MSG_ARRAY_INITIAL_CAPACITY              equ 16
 
+; pagination limits
+MAX_AUTO_PAG_PER_REDRAW                 equ 3
+MAX_PAG_CHAIN                           equ 5
+
 
 
 include "../../macros.inc"      
@@ -251,9 +255,6 @@ button:
 
         cmp     ah, BTN_LEAVE_ID
         je      leave_clicked
-
-        cmp     ah, BTN_SYNC_ID
-        je       sync_clicked
         
         cmp      ah, BTN_SEND_ID
         je       send_clicked
@@ -373,10 +374,10 @@ include_debug_strings
 
 ; --- UI components & states ---
 align 4
-send_input_box            edit_box 360, 160, 412, 0xffffff, 0x888888, 0, 0, 0x10000000, 400, input_text, mouse_dd, 0, 0, 0
+send_input_box            edit_box CHAT_INPUT_W, CHAT_INPUT_LEFT, INPUTBOX_TOP, 0xffffff, 0x888888, 0, 0, 0x10000000, 400, input_text, mouse_dd, 0, 0, 0
 user_input_box            edit_box LOGIN_FIELD_WIDTH, 0, 0, 0xffffff, 0x888888, 0x0080ff, 0, 0x10000000, 255, user_input_text, user_mouse_dd, 0, 0, 0
 pass_input_box            edit_box LOGIN_FIELD_WIDTH, 0, 0, 0xffffff, 0x888888, 0x0080ff, 0, 0x10000000, 255, pass_input_text, pass_mouse_dd, ed_pass, 0, 0
-join_input_box            edit_box 120, 0, 0, 0xffffff, 0x888888, 0x0080ff, 0, 0x10000000, 255, join_input_text, join_mouse_dd, 0, 0, 0
+join_input_box            edit_box SIDEBAR_JOIN_BOX_W, 0, 0, 0xffffff, 0x888888, 0x0080ff, 0, 0x10000000, 255, join_input_text, join_mouse_dd, 0, 0, 0
 chat_scrollbar            scrollbar SCROLLBAR_WIDTH, 0, 0, TOP_Y, SCROLLBAR_WIDTH, 0, 0, 0, 0xDDDDDD, 0x888888, 0x555555, 1
 
 mouse_dd                  dd 0

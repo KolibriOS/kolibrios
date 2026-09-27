@@ -102,7 +102,7 @@ draw_text_ellipsized:
         jbe     .full
 
 ; truncate
-        sub     eax, 3
+        sub     eax, ELLIPSIS_CHARS
         jns     @f
         xor     eax, eax
 
@@ -177,7 +177,7 @@ draw_chat_header:
         mov     eax, [chat_header_wrap_chars]
         mov     ecx, [chat_text_x]
         shl     ecx, 16
-        add     ecx, CHAT_HEADER_PAD_TOP + SENDER_LINE_H + 2
+        add     ecx, CHAT_HEADER_PAD_TOP + SENDER_LINE_H + CHAT_HEADER_SUB_GAP
         mov     ebx, COLOR_TXT_SECONDARY
         call    draw_text_ellipsized
 
@@ -195,11 +195,11 @@ draw_chat_header:
         add     ecx, CHAT_HEADER_BTN_W        ; ecx = <x, w>
 
 ; vertical position and height
-        mov     edx, (CHAT_HEADER_H - 22) / 2
+        mov     edx, CHAT_HEADER_BTN_TOP
         shl     edx, 16
-        add     edx, 22                       ; edx = <y, h>
+        add     edx, CHAT_HEADER_BTN_H        ; edx = <y, h>
 
-        mcall   SF_DEFINE_BUTTON, ecx, edx, BTN_LEAVE_ID, COLOR_BTN_FACE
+        mcall   SF_DEFINE_BUTTON, ecx, edx, BTN_LEAVE_ID, COLOR_BTN_LEAVE
 
 ; label centered on the button
         mov     ecx, [xsize]
@@ -208,8 +208,8 @@ draw_chat_header:
         sub     ecx, CHAT_HEADER_BTN_W
         add     ecx, (CHAT_HEADER_BTN_W - (str_leave.size * FONT_CHAR_W)) / 2
         shl     ecx, 16
-        mov     eax, (CHAT_HEADER_H - 22) / 2
-        add     eax, 5
+        mov     eax, CHAT_HEADER_BTN_TOP
+        add     eax, CHAT_HEADER_BTN_LBL_Y
         add     ecx, eax
 
         mcall   SF_DRAW_TEXT, ecx, COLOR_BTN_TEXT, str_leave, str_leave.size
@@ -244,7 +244,7 @@ draw_sender:
         jbe     .full
 
 ; truncate the sender name to fit the wrap width
-        sub     eax, 3
+        sub     eax, ELLIPSIS_CHARS
         jns     @f
         xor     eax, eax
   @@:
@@ -291,7 +291,7 @@ draw_login_window:
 ; draw window
         mov      edx, 0x34000000
         add      edx, COLOR_BG_WINDOW
-        mcall    SF_CREATE_WINDOW, <100, WIN_W>, <100, WIN_H>, edx, 0, str_title
+        mcall    SF_CREATE_WINDOW, <WINDOW_SPAWN_X, WIN_W>, <WINDOW_SPAWN_Y, WIN_H>, edx, 0, str_title
 
 ; get current window dimensions
         mcall    SF_THREAD_INFO, thread_info, -1
@@ -369,19 +369,19 @@ draw_login_window:
         shl      edx, 16
         add      edx, LOGIN_BUTTON_H             ; edx = <Y, H>
 
-        mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_LOGIN_ID, COLOR_BTN_FACE
+        mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_LOGIN_ID, COLOR_BTN_LOGIN
 
 ; center the label text on the button 
         mov      ecx, [xsize]
         sub      ecx, LOGIN_BUTTON_W
         sar      ecx, 1
-        add      ecx, 15
+        add      ecx, LOGIN_BTN_LABEL_DX
         shl      ecx, 16
         mov      eax, [login_button_top]
-        add      eax, 6
+        add      eax, LOGIN_BTN_LABEL_DY
         add      ecx, eax
 
-        mcall    SF_DRAW_TEXT, ecx, COLOR_BTN_TEXT, str_login, str_login.size + 1
+        mcall    SF_DRAW_TEXT, ecx, COLOR_BTN_LOGIN_TEXT, str_login, str_login.size + 1
 
 ; draw the status/error message
         cmp      dword [login_error_flag], 0
@@ -413,7 +413,7 @@ draw_main_window:
 ; draw window
         mov      edx, 0x34000000
         add      edx, COLOR_BG_WINDOW
-        mcall    SF_CREATE_WINDOW, <100, WIN_W>, <100, WIN_H>, edx, 0, str_title
+        mcall    SF_CREATE_WINDOW, <WINDOW_SPAWN_X, WIN_W>, <WINDOW_SPAWN_Y, WIN_H>, edx, 0, str_title
 
 ; paint chat background
        mcall    SF_DRAW_RECT, <SIDEBAR_WIDTH + PANEL_GAP, WIN_W - SIDEBAR_WIDTH - PANEL_GAP>, <WIN_MARGIN, WIN_H>, COLOR_BG_CHAT
@@ -445,7 +445,7 @@ draw_main_window:
   @@:
 ; calculate scrollbar horizontal position and vertical size
         mov      eax, [xsize]
-        sub      eax, SCROLLBAR_WIDTH + 8
+        sub      eax, SCROLLBAR_WIDTH + SCROLLBAR_GAP
         mov      [chat_scrollbar.x_pos], ax
 
         mov      eax, [chat_visible_h]
@@ -556,7 +556,7 @@ draw_main_window:
         cmp      eax, [chat_visible_h]
         jae      @f
 
-        cmp      dword [auto_pag_count], 3                      ; limit to 3 auto-paginations per redraw
+        cmp      dword [auto_pag_count], MAX_AUTO_PAG_PER_REDRAW                ; limit auto-paginations per redraw
         jae      @f
         inc      dword [auto_pag_count]
 
@@ -566,7 +566,7 @@ draw_main_window:
         call     enqueue_pag_job
         test     eax, eax
         jz       @f
-        mov      dword [ebx + Room.pag_state], 0                ; queue was full
+        mov      dword [ebx + Room.pag_state], 0                                ; queue was full
 
   @@:
 ; populate scrollbar fields
@@ -657,7 +657,7 @@ draw_main_window:
         shl      edx, 16
         add      edx, SIDEBAR_JOIN_BTN_H                ; edx = <y, h>
 
-        mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_JOIN_ID, COLOR_BTN_FACE
+        mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_JOIN_ID, COLOR_BTN_JOIN
 
 ; "+" label centered on the button
         mov      ecx, SIDEBAR_WIDTH
@@ -666,9 +666,9 @@ draw_main_window:
         add      ecx, (SIDEBAR_JOIN_BTN_W - FONT_CHAR_W) / 2
         shl      ecx, 16
         mov      eax, SIDEBAR_HEADER_PAD_Y
-        add      eax, (SIDEBAR_JOIN_BTN_H - 13) / 2     ; approx vertical center
+        add      eax, (SIDEBAR_JOIN_BTN_H - SIDEBAR_JOIN_LBL_GLYPH_H) / 2     ; approx vertical center
         add      ecx, eax
-        mcall    SF_DRAW_TEXT, ecx, COLOR_BTN_TEXT, str_plus, 1
+        mcall    SF_DRAW_TEXT, ecx, COLOR_BTN_JOIN_TEXT, str_plus, 1
 
         mov      ebx, room_array             
         mov      ecx, [room_count]           
@@ -680,7 +680,7 @@ draw_main_window:
 .draw_rooms:
         pusha                           
 
-        mov      esi, COLOR_BTN_FACE                    ; default button color (light grey)
+        mov      esi, COLOR_BTN_ROOM                    ; default button color (light grey)
         cmp      ebx, [active_room_ptr]                 ; active room?    
         jne      .color_set
         mov      esi, COLOR_BTN_FACE_ACTIVE             ; white for active room
@@ -690,7 +690,7 @@ draw_main_window:
         push     ebx
         mov      ecx, edi
         shl      ecx, 16
-        add      ecx, 25                                ; <Y, 25>
+        add      ecx, SIDEBAR_BUTTON_H                  ; <Y, H>
         mov      edx, ebp
         add      edx, ROOM_BUTTON_ID_BASE               ; button ID = base + room index   
         
@@ -706,12 +706,12 @@ draw_main_window:
         jz       .no_room_name
         dec      esi
 
-        mov      eax, ((SIDEBAR_BUTTON_W - 12) / FONT_CHAR_W)
-        mov      ecx, SIDEBAR_CONTENT_MARGIN + 6
+        mov      eax, ((SIDEBAR_BUTTON_W - SIDEBAR_BUTTON_TEXT_PAD) / FONT_CHAR_W)
+        mov      ecx, SIDEBAR_CONTENT_MARGIN + SIDEBAR_BUTTON_PAD_X
         shl      ecx, 16
         add      ecx, edi
-        add      ecx, 6
-        mov      ebx, COLOR_BTN_TEXT
+        add      ecx, SIDEBAR_BUTTON_PAD_Y
+        mov      ebx, COLOR_BTN_ROOM_TEXT
         call     draw_text_ellipsized
 
 .no_room_name:
@@ -897,13 +897,9 @@ draw_main_window:
         jnz      .msg_loop
 
 .chat_done:
-; draw sync button
-        mcall    SF_DEFINE_BUTTON, <530, 60>, <380, 20>, BTN_SYNC_ID, COLOR_BTN_FACE
-        mcall    SF_DRAW_TEXT, <545, 386>, COLOR_BTN_TEXT, str_sync, str_sync.size + 1
-
 ; draw send button
-        mcall    SF_DEFINE_BUTTON, <530, 60>, <410, 20>, BTN_SEND_ID, COLOR_BTN_FACE
-        mcall    SF_DRAW_TEXT, <545, 416>, COLOR_BTN_TEXT, str_send, str_send.size + 1
+        mcall    SF_DEFINE_BUTTON, <CHAT_SEND_BTN_X, CHAT_SEND_BTN_W>, <CHAT_SEND_BTN_Y, CHAT_SEND_BTN_H>, BTN_SEND_ID, COLOR_BTN_SEND
+        mcall    SF_DRAW_TEXT, <CHAT_SEND_LBL_X, CHAT_SEND_LBL_Y>, COLOR_BTN_SEND_TEXT, str_send, str_send.size + 1
 
 ; draw edit box
         push     dword send_input_box
@@ -912,13 +908,6 @@ draw_main_window:
         mcall    SF_REDRAW, SSF_END_DRAW
         call     release_state_lock
         ret
-
-
-sync_clicked:
-        DEBUGF   1, " . sync worker is running\n"
-        call     draw_main_window
-        jmp      mainloop
-
 
 join_clicked:
         cmp      dword [join_input_box.size], 0
