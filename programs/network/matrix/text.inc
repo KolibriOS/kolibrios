@@ -240,7 +240,7 @@ draw_styled_run:
         add     ecx, [drl.y]
         add     ecx, STRIKE_Y_OFFSET
 
-        mov     edx, COLOR_TXT_PRIMARY
+        mov     edx, COLOR_RAW_PRIMARY
         mcall   SF_DRAW_LINE, ebx, ecx, edx
 
 .no_strike:
@@ -261,7 +261,7 @@ draw_styled_run:
         add     ecx, [drl.y]
         add     ecx, UNDERLINE_Y_OFFSET
 
-        mov     edx, COLOR_TXT_ACCENT
+        mov     edx, COLOR_RAW_ACCENT
         mcall   SF_DRAW_LINE, ebx, ecx, edx
 
 .done:

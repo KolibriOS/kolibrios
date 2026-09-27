@@ -20,14 +20,27 @@ COLOR_BG_SIDEBAR                        equ 0x00D6DAE0
 COLOR_BG_CHAT                           equ 0x00FFFFFF
 COLOR_LINE                              equ 0x00BCC2C9
 
-COLOR_TXT_PRIMARY                       equ 0x001A1D1F
-COLOR_TXT_SECONDARY                     equ 0x006A7176
-COLOR_TXT_ACCENT                        equ 0x003A7EBF
-COLOR_TXT_ERROR                         equ 0x00D14848
+FONT_NUM                                equ 1
+FONT_MULT                               equ 1
+FONT_ATTR                               equ (FONT_NUM shl 28) or ((FONT_MULT - 1) shl 24)
+; FONT_ATTR_LARGE                         equ (0 shl 28) or ((2 - 1) shl 24)
+
+
+
+COLOR_RAW_PRIMARY                       equ 0x001A1D1F
+COLOR_RAW_SECONDARY                     equ 0x006A7176
+COLOR_RAW_ACCENT                        equ 0x003A7EBF
+COLOR_RAW_ERROR                         equ 0x00D14848
+
+COLOR_TXT_PRIMARY                       equ FONT_ATTR or COLOR_RAW_PRIMARY
+COLOR_TXT_SECONDARY                     equ FONT_ATTR or COLOR_RAW_SECONDARY
+COLOR_TXT_ACCENT                        equ FONT_ATTR or COLOR_RAW_ACCENT
+COLOR_TXT_ERROR                         equ FONT_ATTR or COLOR_RAW_ERROR
+COLOR_TXT_HEADING                       equ COLOR_TXT_PRIMARY
 
 COLOR_BTN_FACE                          equ 0x00C8CDD3
 COLOR_BTN_FACE_ACTIVE                   equ 0x00FFFFFF
-COLOR_BTN_TEXT                          equ 0x001A1D1F
+COLOR_BTN_TEXT                          equ FONT_ATTR or COLOR_RAW_PRIMARY
 
 
 
@@ -61,10 +74,10 @@ COLOR_BTN_ROOM_TEXT                     equ COLOR_BTN_TEXT
 ;;============================================================
 
 ;; --- window ---
-WIN_W                                   equ 640
-WIN_H                                   equ 480
-WINDOW_SPAWN_X                          equ 100
-WINDOW_SPAWN_Y                          equ 100
+WIN_W                                   equ 800
+WIN_H                                   equ 640
+WINDOW_SPAWN_X                          equ 50
+WINDOW_SPAWN_Y                          equ 50
 
 
 ;; --- outer frame ---
@@ -72,6 +85,11 @@ WIN_MARGIN                              equ 0
 PANEL_GAP                               equ 0
 PANEL_BORDER_W                          equ 0
 TOP_Y                                   equ 0
+
+
+;; --- buttons ---
+BUTTON_LABEL_INSET_X                    equ 15
+BUTTON_LABEL_INSET_Y                    equ 6
 
 
 ;; --- sidebar ---
@@ -119,23 +137,24 @@ CHAT_HEADER_BTN_LBL_Y                   equ 5
 SCROLLBAR_GAP                           equ 8
 
 ; bottom chat strip (input box + buttons)
-CHAT_INPUT_LEFT                         equ 160
-CHAT_INPUT_W                            equ 360
-INPUTBOX_TOP                            equ 412
+CHAT_INPUT_LEFT                         equ 190
+CHAT_INPUT_W                            equ 510
+INPUTBOX_TOP                            equ 572
 
 ; send button
-CHAT_SEND_BTN_X                         equ 530
-CHAT_SEND_BTN_Y                         equ 410
+CHAT_SEND_BTN_X                         equ 710
+CHAT_SEND_BTN_Y                         equ 570
 CHAT_SEND_BTN_W                         equ 60
 CHAT_SEND_BTN_H                         equ 20
-CHAT_SEND_LBL_X                         equ 545
-CHAT_SEND_LBL_Y                         equ 416
+CHAT_SEND_LBL_X                         equ CHAT_SEND_BTN_X + BUTTON_LABEL_INSET_X
+CHAT_SEND_LBL_Y                         equ CHAT_SEND_BTN_Y + BUTTON_LABEL_INSET_Y
 
 
 ;; --- message typography ---
-FONT_CHAR_W                             equ 6
-SENDER_LINE_H                           equ 12
-BODY_LINE_H                             equ 14
+FONT_CHAR_W                             equ 8
+FONT_HEADING_CHAR_W                     equ FONT_CHAR_W
+SENDER_LINE_H                           equ 16
+BODY_LINE_H                             equ 18
 MESSAGE_GAP                             equ 8
 
 
@@ -146,13 +165,15 @@ LOGIN_BUTTON_W                          equ 80
 LOGIN_BUTTON_H                          equ 22
 LOGIN_BUTTON_GAP                        equ 20
 LOGIN_FORM_TOP_MARGIN                   equ 0
-LOGIN_HEADING_GAP                       equ 40
+LOGIN_HEADING_GAP                       equ 52
 LOGIN_LABEL_GAP                         equ 16
 LOGIN_ERROR_GAP                         equ 14
 
 ; login button label offsets
-LOGIN_BTN_LABEL_DX                      equ 15
-LOGIN_BTN_LABEL_DY                      equ 6
+LOGIN_BTN_LABEL_DX                      equ (LOGIN_BUTTON_W - 40) / 2
+LOGIN_BTN_LABEL_DY                      equ BUTTON_LABEL_INSET_Y - 2
+
+LOGIN_BUTTON_TOP_GAP                    equ 14
 
 
 ;; --- scroll behavior ---
@@ -183,6 +204,7 @@ ELLIPSIS_CHARS                          equ 3
 
 ;; --- text style vertical offsets ---
 BOLD_X_OFFSET                           equ 1
-STRIKE_Y_OFFSET                         equ 3
-UNDERLINE_Y_OFFSET                      equ 10
+FONT_HEADING_BOLD_DX                    equ BOLD_X_OFFSET
+STRIKE_Y_OFFSET                         equ 5
+UNDERLINE_Y_OFFSET                      equ 13
 

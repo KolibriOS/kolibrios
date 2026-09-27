@@ -288,10 +288,10 @@ draw_sender:
 draw_login_window:
         mcall    SF_REDRAW, SSF_BEGIN_DRAW
 
-; draw window
+; draw login window
         mov      edx, 0x34000000
         add      edx, COLOR_BG_WINDOW
-        mcall    SF_CREATE_WINDOW, <WINDOW_SPAWN_X, WIN_W>, <WINDOW_SPAWN_Y, WIN_H>, edx, 0, str_title
+        mcall    SF_CREATE_WINDOW, <WINDOW_SPAWN_X, WIN_W>, <WINDOW_SPAWN_X, WIN_H>, edx, 0, str_title
 
 ; get current window dimensions
         mcall    SF_THREAD_INFO, thread_info, -1
@@ -309,20 +309,31 @@ draw_login_window:
 
 ; position the fields vertically
         mov      edi, [ysize]
-        sub      edi, LOGIN_HEADING_GAP + LOGIN_LABEL_GAP * 2 + LOGIN_FIELD_GAP * 2
+        sub      edi, LOGIN_HEADING_GAP + LOGIN_LABEL_GAP * 2 + LOGIN_FIELD_GAP * 2 + LOGIN_BUTTON_TOP_GAP
         sar      edi, 1
         add      edi, LOGIN_FORM_TOP_MARGIN
 
 ; heading, centered by its approximate text width
         mov      eax, str_login_heading.size
-        imul     eax, FONT_CHAR_W
+        imul     eax, FONT_HEADING_CHAR_W
         mov      ecx, [xsize]
         sub      ecx, eax
         sar      ecx, 1
         shl      ecx, 16
         add      ecx, edi
 
-        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_PRIMARY, str_login_heading, str_login_heading.size + 1
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_HEADING, str_login_heading, str_login_heading.size
+
+; bold the heading
+        mov      eax, str_login_heading.size
+        imul     eax, FONT_HEADING_CHAR_W
+        mov      ecx, [xsize]
+        sub      ecx, eax
+        sar      ecx, 1
+        add      ecx, FONT_HEADING_BOLD_DX                      ; +1 in X
+        shl      ecx, 16
+        add      ecx, edi
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_HEADING, str_login_heading, str_login_heading.size
 
         add      edi, LOGIN_HEADING_GAP
 
@@ -331,7 +342,7 @@ draw_login_window:
         shl      ecx, 16
         add      ecx, edi
 
-        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_SECONDARY, str_username_label, str_username_label.size + 1
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_SECONDARY, str_username_label, str_username_label.size
 
         add      edi, LOGIN_LABEL_GAP
         mov      [user_input_box.top], edi
@@ -343,12 +354,13 @@ draw_login_window:
         shl      ecx, 16
         add      ecx, edi
 
-        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_SECONDARY, str_password_label, str_password_label.size + 1
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_SECONDARY, str_password_label, str_password_label.size
 
         add      edi, LOGIN_LABEL_GAP
         mov      [pass_input_box.top], edi
 
         add      edi, LOGIN_FIELD_GAP
+        add      edi, LOGIN_BUTTON_TOP_GAP
         mov      [login_button_top], edi
 
 ; draw login form
@@ -381,7 +393,7 @@ draw_login_window:
         add      eax, LOGIN_BTN_LABEL_DY
         add      ecx, eax
 
-        mcall    SF_DRAW_TEXT, ecx, COLOR_BTN_LOGIN_TEXT, str_login, str_login.size + 1
+        mcall    SF_DRAW_TEXT, ecx, COLOR_BTN_LOGIN_TEXT, str_login, str_login.size
 
 ; draw the status/error message
         cmp      dword [login_error_flag], 0
@@ -410,7 +422,7 @@ draw_main_window:
         call     acquire_state_lock
         mcall    SF_REDRAW, SSF_BEGIN_DRAW
 
-; draw window
+; draw main window
         mov      edx, 0x34000000
         add      edx, COLOR_BG_WINDOW
         mcall    SF_CREATE_WINDOW, <WINDOW_SPAWN_X, WIN_W>, <WINDOW_SPAWN_Y, WIN_H>, edx, 0, str_title
@@ -899,7 +911,7 @@ draw_main_window:
 .chat_done:
 ; draw send button
         mcall    SF_DEFINE_BUTTON, <CHAT_SEND_BTN_X, CHAT_SEND_BTN_W>, <CHAT_SEND_BTN_Y, CHAT_SEND_BTN_H>, BTN_SEND_ID, COLOR_BTN_SEND
-        mcall    SF_DRAW_TEXT, <CHAT_SEND_LBL_X, CHAT_SEND_LBL_Y>, COLOR_BTN_SEND_TEXT, str_send, str_send.size + 1
+        mcall    SF_DRAW_TEXT, <CHAT_SEND_LBL_X, CHAT_SEND_LBL_Y>, COLOR_BTN_SEND_TEXT, str_send, str_send.size
 
 ; draw edit box
         push     dword send_input_box
