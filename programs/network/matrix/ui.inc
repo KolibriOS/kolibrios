@@ -16,7 +16,7 @@
 ;; Format: 0x00RRGGBB
 
 COLOR_BG_WINDOW                         equ 0x00EFF1F3
-COLOR_BG_SIDEBAR                        equ 0x00D6DAE0
+COLOR_BG_SIDEBAR                        equ 0x00F3F8FD
 COLOR_BG_CHAT                           equ 0x00FFFFFF
 COLOR_LINE                              equ 0x00BCC2C9
 
@@ -27,9 +27,9 @@ FONT_ATTR                               equ (FONT_NUM shl 28) or ((FONT_MULT - 1
 
 
 
-COLOR_RAW_PRIMARY                       equ 0x001A1D1F
-COLOR_RAW_SECONDARY                     equ 0x006A7176
-COLOR_RAW_ACCENT                        equ 0x003A7EBF
+COLOR_RAW_PRIMARY                       equ 0x002E2F32
+COLOR_RAW_SECONDARY                     equ 0x0061708B
+COLOR_RAW_ACCENT                        equ 0x003596FC
 COLOR_RAW_ERROR                         equ 0x00D14848
 
 COLOR_TXT_PRIMARY                       equ FONT_ATTR or COLOR_RAW_PRIMARY
@@ -41,6 +41,10 @@ COLOR_TXT_HEADING                       equ COLOR_TXT_PRIMARY
 COLOR_BTN_FACE                          equ 0x00C8CDD3
 COLOR_BTN_FACE_ACTIVE                   equ 0x00FFFFFF
 COLOR_BTN_TEXT                          equ FONT_ATTR or COLOR_RAW_PRIMARY
+
+COLOR_SCROLLBAR_BG                      equ 0x00F0F0F0
+COLOR_SCROLLBAR_FRONT                   equ 0x00C8CDD3
+COLOR_SCROLLBAR_LINE                    equ 0x00303030
 
 
 
@@ -91,6 +95,9 @@ TOP_Y                                   equ 0
 BUTTON_LABEL_INSET_X                    equ 15
 BUTTON_LABEL_INSET_Y                    equ 6
 
+;; --- scroll behavior ---
+SCROLLBAR_WIDTH                         equ 16
+
 
 ;; --- sidebar ---
 
@@ -100,18 +107,23 @@ SIDEBAR_HEADER_PAD_Y                    equ 6
 SIDEBAR_JOIN_BTN_W                      equ 20
 SIDEBAR_JOIN_BTN_GAP                    equ 4 
 
+
 ; sidebar layout
 SIDEBAR_WIDTH                           equ 170
+SIDEBAR_SCROLLBAR_W                     equ SCROLLBAR_WIDTH
+SIDEBAR_SCROLLBAR_GAP                   equ 4
 SIDEBAR_CONTENT_MARGIN                  equ 8
 SIDEBAR_LEFT_MARGIN                     equ 10                              ; X of room name text
 SIDEBAR_TOP_MARGIN                      equ (SIDEBAR_HEADER_H + 8)          ; Y of first room button
-SIDEBAR_BUTTON_W                        equ SIDEBAR_WIDTH - (SIDEBAR_CONTENT_MARGIN * 2)
+SIDEBAR_BUTTON_W                        equ SIDEBAR_WIDTH - SIDEBAR_SCROLLBAR_W - SIDEBAR_SCROLLBAR_GAP - (SIDEBAR_CONTENT_MARGIN * 2)
 SIDEBAR_BUTTON_H                        equ 25
+SIDEBAR_SCROLLBAR_AR_OFFSET             equ SIDEBAR_BUTTON_H
 SIDEBAR_JOIN_BTN_H                      equ (SIDEBAR_BUTTON_H - 3)
 SIDEBAR_BUTTON_PAD_X                    equ 6
 SIDEBAR_BUTTON_PAD_Y                    equ 6
 SIDEBAR_BUTTON_TEXT_PAD                 equ 12
 SIDEBAR_JOIN_LBL_GLYPH_H                equ 13
+
 
 ; input
 SIDEBAR_JOIN_BOX_W                      equ 120
@@ -135,6 +147,7 @@ CHAT_HEADER_BTN_LBL_Y                   equ 5
 
 ; chat scrollbar
 SCROLLBAR_GAP                           equ 8
+SCROLL_SLACK_MESSAGES                   equ 12
 
 ; bottom chat strip (input box + buttons)
 CHAT_INPUT_LEFT                         equ 190
@@ -174,11 +187,6 @@ LOGIN_BTN_LABEL_DX                      equ (LOGIN_BUTTON_W - 40) / 2
 LOGIN_BTN_LABEL_DY                      equ BUTTON_LABEL_INSET_Y - 2
 
 LOGIN_BUTTON_TOP_GAP                    equ 14
-
-
-;; --- scroll behavior ---
-SCROLL_SLACK_MESSAGES                   equ 12
-SCROLLBAR_WIDTH                         equ 14
 
 
 ;; --- button IDs ---

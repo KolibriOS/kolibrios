@@ -28,7 +28,7 @@ SYNC_UI_TIMEOUT                         equ 20
 ROOM_ID_MAX_LEN                         equ 128
 ROOM_NAME_MAX_LEN                       equ 128
 ROOM_TOPIC_MAX_LEN                      equ 256
-ROOM_ARRAY_CAPACITY                     equ 10
+ROOM_ARRAY_CAPACITY                     equ 20
 EVENT_ID_MAX_LEN                        equ 64
 
 MESSAGE_FLAG_DELETED                    equ 1
@@ -105,6 +105,8 @@ CODE
         DEBUGF   1,  "ok\n"
 
         mcall    SF_SET_EVENTS_MASK, EVM_REDRAW or EVM_KEY or EVM_BUTTON or EVM_MOUSE
+                
+        call     theme_init
 
         cmp      dword [room_count], 0
         jz       redraw
@@ -378,7 +380,10 @@ send_input_box            edit_box CHAT_INPUT_W, CHAT_INPUT_LEFT, INPUTBOX_TOP, 
 user_input_box            edit_box LOGIN_FIELD_WIDTH, 0, 0, 0xffffff, 0x888888, 0x0080ff, 0, 0x10000000, 255, user_input_text, user_mouse_dd, 0, 0, 0
 pass_input_box            edit_box LOGIN_FIELD_WIDTH, 0, 0, 0xffffff, 0x888888, 0x0080ff, 0, 0x10000000, 255, pass_input_text, pass_mouse_dd, ed_pass, 0, 0
 join_input_box            edit_box SIDEBAR_JOIN_BOX_W, 0, 0, 0xffffff, 0x888888, 0x0080ff, 0, 0x10000000, 255, join_input_text, join_mouse_dd, 0, 0, 0
-chat_scrollbar            scrollbar SCROLLBAR_WIDTH, 0, 0, TOP_Y, SCROLLBAR_WIDTH, 0, 0, 0, 0xDDDDDD, 0x888888, 0x555555, 1
+chat_scrollbar            scrollbar SCROLLBAR_WIDTH, 0, 0, TOP_Y, SCROLLBAR_WIDTH, 0, 0, 0, COLOR_SCROLLBAR_BG, COLOR_SCROLLBAR_FRONT, COLOR_SCROLLBAR_LINE, 1
+sidebar_scrollbar         scrollbar SIDEBAR_SCROLLBAR_W, 0, 0, TOP_Y, SIDEBAR_SCROLLBAR_W, 0, 0, 0, COLOR_SCROLLBAR_BG, COLOR_SCROLLBAR_FRONT, COLOR_SCROLLBAR_LINE, SIDEBAR_SCROLLBAR_AR_OFFSET
+
+sys_colors                system_colors
 
 mouse_dd                  dd 0
 mouse_prev_scroll         dd 0

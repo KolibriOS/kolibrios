@@ -75,7 +75,54 @@ layout_compute:
 
 .vis_ok:
         mov     [chat_visible_h], eax
+
+; sidebar scrollbar geometry
+        mov     eax, SIDEBAR_WIDTH
+        sub     eax, SIDEBAR_SCROLLBAR_GAP
+        sub     eax, SIDEBAR_SCROLLBAR_W
+        mov     [sidebar_scrollbar.x_pos], ax
+
+        mov     ax, SIDEBAR_TOP_MARGIN
+        mov     [sidebar_scrollbar.y_pos], ax
+
+; visible sidebar height
+        mov     eax, [ysize]
+        sub     eax, SIDEBAR_TOP_MARGIN
+        sub     eax, WIN_MARGIN
+        mov     [sidebar_scrollbar.y_size], ax
+        mov     [sidebar_scrollbar.cur_area], eax
+
+; total content height
+        mov     eax, [room_count]
+        imul    eax, SIDEBAR_BUTTON_H
+        mov     [sidebar_scrollbar.max_area], eax
+
         ret
+
+
+;;============================================================================;;
+; theme_init ;////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Initializes the theme colors from system settings.                         ;;
+;;============================================================================;;
+theme_init:
+        mcall    SF_STYLE_SETTINGS, SSF_GET_COLORS, sys_colors, sizeof.system_colors
+
+; scrollbar
+        mov      eax, [sys_colors.work_dark]
+        mov      [chat_scrollbar.bg_color], eax
+        mov      [sidebar_scrollbar.bg_color], eax
+
+        mov      eax, [sys_colors.work_light]
+        mov      [chat_scrollbar.front_color], eax
+        mov      [sidebar_scrollbar.front_color], eax
+
+        mov      eax, [sys_colors.frame]
+        mov      [chat_scrollbar.line_color], eax
+        mov      [sidebar_scrollbar.line_color], eax
+
+        ret
+
 
 
 ;;============================================================================;;
@@ -287,6 +334,8 @@ draw_sender:
 
 draw_login_window:
         mcall    SF_REDRAW, SSF_BEGIN_DRAW
+        
+        call     theme_init
 
 ; draw login window
         mov      edx, 0x34000000
@@ -421,6 +470,8 @@ draw_login_window:
 draw_main_window:
         call     acquire_state_lock
         mcall    SF_REDRAW, SSF_BEGIN_DRAW
+
+        call     theme_init
 
 ; draw main window
         mov      edx, 0x34000000
@@ -622,6 +673,7 @@ draw_main_window:
         cmp      eax, [chat_scrollbar.cur_area]
         jbe      .sidebar
 
+        mov      dword [chat_scrollbar.all_redraw], 1
         push     dword chat_scrollbar
         call     [scrollbar_draw]
 
@@ -634,6 +686,16 @@ draw_main_window:
 ; draw sidebar background
         mcall    SF_DRAW_RECT, <WIN_MARGIN, SIDEBAR_WIDTH>, <WIN_MARGIN, WIN_H>, COLOR_BG_SIDEBAR
 
+; sidebar scrollbar
+        mov      eax, [sidebar_scrollbar.max_area]
+        cmp      eax, [sidebar_scrollbar.cur_area]
+        jbe      @f
+
+        mov      dword [sidebar_scrollbar.all_redraw], 1
+        push     dword sidebar_scrollbar
+        call     [scrollbar_draw]
+
+  @@:
 ; sidebar header:
 ; compute input box position and size
         mov      eax, SIDEBAR_CONTENT_MARGIN
