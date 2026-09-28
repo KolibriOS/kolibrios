@@ -88,7 +88,7 @@ layout_compute:
 ; visible sidebar height
         mov     eax, [ysize]
         sub     eax, SIDEBAR_TOP_MARGIN
-        sub     eax, WIN_MARGIN
+        sub     eax, SIDEBAR_BOTTOM_MARGIN
         mov     [sidebar_scrollbar.y_size], ax
         mov     [sidebar_scrollbar.cur_area], eax
 
@@ -267,6 +267,84 @@ draw_chat_header:
 
 
 ;;============================================================================;;
+; draw_sidebar_rooms ;////////////////////////////////////////////////////////;;
+;;============================================================================;;
+draw_sidebar_rooms:
+        push     ebx ecx edx esi edi ebp
+
+        mov      ebx, room_array
+        mov      ecx, [room_count]
+        test     ecx, ecx
+        jz       .done
+
+        mov      edi, SIDEBAR_TOP_MARGIN
+        xor      ebp, ebp
+
+.draw_rooms:
+        pusha
+
+; skip if top edge is above the visible pane
+        cmp      edi, SIDEBAR_TOP_MARGIN
+        jl       .skip
+
+; skip if bottom edge is below the visible pane
+        mov      eax, edi
+        add      eax, SIDEBAR_BUTTON_H
+        mov      edx, [ysize]
+        sub      edx, SIDEBAR_BOTTOM_MARGIN
+        cmp      eax, edx
+        jg       .skip
+
+        mov      esi, COLOR_BTN_ROOM
+        cmp      ebx, [active_room_ptr]
+        jne      .color_set
+        mov      esi, COLOR_BTN_FACE_ACTIVE
+
+.color_set:
+; draw room button
+        push     ebx
+        mov      ecx, edi
+        shl      ecx, 16
+        add      ecx, SIDEBAR_BUTTON_H
+        mov      edx, ebp
+        add      edx, ROOM_BUTTON_ID_BASE
+        mcall    SF_DEFINE_BUTTON, <SIDEBAR_CONTENT_MARGIN, SIDEBAR_BUTTON_W>, ecx, edx, esi
+        pop      ebx
+
+; draw room name
+        push     ebx
+        lea      edx, [ebx + Room.name]
+        mov      esi, [ebx + Room.name_len]
+        test     esi, esi
+        jz       .no_room_name
+        dec      esi
+
+        mov      eax, ((SIDEBAR_BUTTON_W - SIDEBAR_BUTTON_TEXT_PAD) / FONT_CHAR_W)
+        mov      ecx, SIDEBAR_CONTENT_MARGIN + SIDEBAR_BUTTON_PAD_X
+        shl      ecx, 16
+        add      ecx, edi
+        add      ecx, SIDEBAR_BUTTON_PAD_Y
+        mov      ebx, COLOR_BTN_ROOM_TEXT
+        call     draw_text_ellipsized
+
+.no_room_name:
+        pop      ebx
+
+.skip:
+        popa
+
+        add      ebx, sizeof.Room
+        add      edi, SIDEBAR_BUTTON_H
+        inc      ebp
+        dec      ecx
+        jnz      .draw_rooms
+
+.done:
+        pop      ebp edi esi edx ecx ebx
+        ret
+
+
+;;============================================================================;;
 ; draw_sender ;///////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Draws a message's sender name.                                             ;;
@@ -344,9 +422,9 @@ draw_login_window:
 
 ; get current window dimensions
         mcall    SF_THREAD_INFO, thread_info, -1
-        mov      eax, [thread_info.box.width]
+        mov      eax, [thread_info.client_box.width]
         mov      [xsize], eax
-        mov      eax, [thread_info.box.height]
+        mov      eax, [thread_info.client_box.height]
         mov      [ysize], eax
 
 ; center the fields horizontally
@@ -483,9 +561,9 @@ draw_main_window:
 
 ; get current window dimensions
         mcall    SF_THREAD_INFO, thread_info, -1
-        mov      eax, [thread_info.box.width]
+        mov      eax, [thread_info.client_box.width]
         mov      [xsize], eax
-        mov      eax, [thread_info.box.height]
+        mov      eax, [thread_info.client_box.height]
         mov      [ysize], eax
 
         call     layout_compute
@@ -744,60 +822,8 @@ draw_main_window:
         add      ecx, eax
         mcall    SF_DRAW_TEXT, ecx, COLOR_BTN_JOIN_TEXT, str_plus, 1
 
-        mov      ebx, room_array             
-        mov      ecx, [room_count]           
-        test     ecx, ecx                               ; no rooms - skip straight to chat area
-        jz       .rooms_done
-        mov      edi, SIDEBAR_TOP_MARGIN                ; Y coordinate for the first button
-        xor      ebp, ebp                               ; ebp = room index - this room's button ID
-
-.draw_rooms:
-        pusha                           
-
-        mov      esi, COLOR_BTN_ROOM                    ; default button color (light grey)
-        cmp      ebx, [active_room_ptr]                 ; active room?    
-        jne      .color_set
-        mov      esi, COLOR_BTN_FACE_ACTIVE             ; white for active room
-
-.color_set:
-; draw room button
-        push     ebx
-        mov      ecx, edi
-        shl      ecx, 16
-        add      ecx, SIDEBAR_BUTTON_H                  ; <Y, H>
-        mov      edx, ebp
-        add      edx, ROOM_BUTTON_ID_BASE               ; button ID = base + room index   
-        
-        mcall    SF_DEFINE_BUTTON, <SIDEBAR_CONTENT_MARGIN, SIDEBAR_BUTTON_W>, ecx, edx, esi 
-        pop      ebx
-
-; draw room name
-        push     ebx
-
-        lea      edx, [ebx + Room.name]
-        mov      esi, [ebx + Room.name_len]
-        test     esi, esi
-        jz       .no_room_name
-        dec      esi
-
-        mov      eax, ((SIDEBAR_BUTTON_W - SIDEBAR_BUTTON_TEXT_PAD) / FONT_CHAR_W)
-        mov      ecx, SIDEBAR_CONTENT_MARGIN + SIDEBAR_BUTTON_PAD_X
-        shl      ecx, 16
-        add      ecx, edi
-        add      ecx, SIDEBAR_BUTTON_PAD_Y
-        mov      ebx, COLOR_BTN_ROOM_TEXT
-        call     draw_text_ellipsized
-
-.no_room_name:
-        pop      ebx
-        
-        popa                            
-
-        add      ebx, sizeof.Room            ; next room
-        add      edi, SIDEBAR_BUTTON_H       ; update the Y coordinate for the next button
-        inc      ebp                         ; next room's index/button ID
-        dec      ecx                         
-        jnz      .draw_rooms
+; draw room list
+        call     draw_sidebar_rooms
 
 ; draw chat header
         call     draw_chat_header
