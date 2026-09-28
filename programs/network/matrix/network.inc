@@ -859,7 +859,7 @@ matrix_login:
 .missing_fields:
         mov      eax, str_login_missing
         mov      [login_status_ptr], eax
-        mov      eax, str_login_missing.size + 1
+        mov      eax, str_login_missing.size
         mov      [login_status_len], eax
         mov      dword [login_error_flag], 1
         mov      eax, -1
@@ -904,7 +904,7 @@ matrix_login:
 
         mov      eax, str_login_net_error
         mov      [login_status_ptr], eax
-        mov      eax, str_login_net_error.size + 1
+        mov      eax, str_login_net_error.size
         mov      [login_status_len], eax
         mov      dword [login_error_flag], 1
         mov      eax, -1
@@ -928,7 +928,7 @@ matrix_login:
 
         mov      eax, str_login_net_error
         mov      [login_status_ptr], eax
-        mov      eax, str_login_net_error.size + 1
+        mov      eax, str_login_net_error.size
         mov      [login_status_len], eax
         mov      dword [login_error_flag], 1
         mov      eax, -1
@@ -1008,7 +1008,7 @@ matrix_login:
 .generic_error:
         mov      eax, str_login_failed
         mov      [login_status_ptr], eax
-        mov      eax, str_login_failed.size + 1
+        mov      eax, str_login_failed.size
         mov      [login_status_len], eax
 
 .fail:

@@ -221,6 +221,9 @@ mouse:
         push     dword join_input_box
         call     [edit_box_mouse]
 
+        push     dword send_input_box
+        call     [edit_box_mouse]
+
 ; position & delta
         mcall    SF_MOUSE_GET, SSF_WINDOW_POSITION
         shr      eax, 16
