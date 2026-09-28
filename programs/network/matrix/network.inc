@@ -15,20 +15,41 @@ virtual at 0
     http_msg http_msg
 end virtual
 
+
+;;============================================================================;;
+; json_arena ;////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Bump allocator used by json_mem_alloc. One instance per network_context,   ;;
+;? so concurrent parses on different threads never share                      ;;
+;? allocation state.                                                          ;;
+;;----------------------------------------------------------------------------;;
+;? Lifetime: allocated once (json_arena_init), reused for every parse, freed  ;;
+;? implicitly when the process exits.                                         ;;
+;;============================================================================;;
+struct json_arena
+        ar_cur          dd ?            ; next free byte
+        ar_base         dd ?            ; start of block
+        ar_end          dd ?            ; one past the last usable byte
+ends
+
+
+
 ;;============================================================================;;
 ; network_context ;///////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Per-operation buffers and HTTP state.                                      ;;
 ;;============================================================================;;
 struct network_context
-        ctx_http_id     dd ?
-        ctx_response    rb JSON_BUF_MAX_SIZE
-        ctx_url         rb 512
-        ctx_auth        rb 512
-        ctx_path        rb 512
-        ctx_body        rb 8192
-        ctx_event_id    rb EVENT_ID_MAX_LEN
-        ctx_scratch     rb EVENT_ID_MAX_LEN
+        ctx_http_id             dd ?
+        ctx_response            rb JSON_BUF_MAX_SIZE
+        ctx_url                 rb 512
+        ctx_auth                rb 512
+        ctx_path                rb 512
+        ctx_body                rb 8192
+        ctx_event_id            rb EVENT_ID_MAX_LEN
+        ctx_scratch             rb EVENT_ID_MAX_LEN
+        ctx_arena               json_arena
+        ctx_json_settings       json_settings
 ends
 
 ;;============================================================================;;

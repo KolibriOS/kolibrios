@@ -20,6 +20,7 @@ version                                 equ '0.1b'
 ; CONSTANTS
 
 JSON_BUF_MAX_SIZE                       equ 1 * 1024 * 1024
+JSON_ARENA_SIZE                         equ 1 * 1024 * 1024
 SYNC_WORKER_STACK_SIZE                  equ 16384 * 4
 PAG_WORKER_STACK_SIZE                   equ 16384 * 4
 PAG_QUEUE_CAP                           equ 4

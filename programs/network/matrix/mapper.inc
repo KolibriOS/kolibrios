@@ -10,44 +10,134 @@
 
 
 ;;============================================================================;;
-; json_mem_alloc / json_mem_free ;////////////////////////////////////////////;;
+; json_mem_alloc ;////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Custom memory allocation callbacks for the JSON parser.                    ;;
+;? Bump-allocates from the arena passed as user_data.                         ;;
+;;----------------------------------------------------------------------------;;
+;> IN : [ebp+8]  = size in bytes                                              ;;
+;>      [ebp+12] =  0 = leave uninitialised, nonzero = zero-fill              ;;
+;>      [ebp+16] = json_arena*                                                ;;
+;< OUT: eax = pointer to size bytes, or 0 if the arena is full                ;;
+;? Clobbers eax, ebx, ecx, edx, edi.                                          ;;
 ;;============================================================================;;
-
-; void* json_mem_alloc(size_t size, int zero, void* user_data)
 align 4
 json_mem_alloc:
         push     ebp
         mov      ebp, esp
-        push     ecx edi
-        stdcall  mem.Alloc, [ebp+8]
-        test     eax, eax
-        jz       .done
-        cmp      dword [ebp+12], 0
+        push     ebx ecx edx edi
+
+        mov      ecx, [ebp + 8]                         ; size
+        add      ecx, 3
+        and      ecx, -4                                ; round up to 4
+        mov      edx, [ebp + 16]                        ; arena
+
+        mov      ebx, [edx + json_arena.ar_cur]
+        mov      eax, ebx                               ; result = old cur
+        add      ebx, ecx                               ; new cur = old + size
+
+        cmp      ebx, [edx + json_arena.ar_end]
+        ja       .fail
+
+        mov      [edx + json_arena.ar_cur], ebx
+
+        cmp      dword [ebp + 12], 0
         je       .done
-        push     eax
+
         mov      edi, eax
-        mov      ecx, [ebp+8]
+        mov      ecx, [ebp + 8]                         ; original unrounded size
+        push     eax
         xor      eax, eax
         cld
         rep      stosb
         pop      eax
-  .done:
-        pop      edi ecx
+
+.done:
+        pop      edi edx ecx ebx
         pop      ebp
         ret
 
-; void json_mem_free(void* ptr, void* user_data)
+.fail:
+        xor      eax, eax
+        pop      edi edx ecx ebx
+        pop      ebp
+        ret
+
+
+;;============================================================================;;
+; json_mem_free ;/////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? No-op. The arena is reclaimed in bulk by json_arena_reset before the next  ;;
+;? parse, so nothing needs to happen here.                                    ;;
+;;============================================================================;;
 align 4
 json_mem_free:
+        ret
+
+;;============================================================================;;
+; json_arena_init ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Allocates the arena's backing block once, and populates the context's      ;;
+;? json_settings so json_parse_ex routes every allocation through             ;;
+;? json_mem_alloc.                                                            ;;
+;?                                                                            ;;
+;? Idempotent (safe to call multiple times).                                  ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = network_context*                                                ;;
+;< OUT: eax = 0 on success, -1 on failure                                     ;;
+;? Clobbers eax, edx. Preserves all other registers.                          ;;
+;;============================================================================;;
+
+json_arena_init:
         push     ebp
-        mov      ebp, esp
-        cmp      dword [ebp+8], 0
-        je       .done
-        stdcall  mem.Free, [ebp+8]
-  .done:
+        mov      ebp, eax
+
+; check if already initialized
+        cmp      dword [ebp + network_context.ctx_arena + json_arena.ar_base], 0
+        jne      .already
+
+; allocate the block
+        mcall    SF_SYS_MISC, SSF_MEM_ALLOC, JSON_ARENA_SIZE
+        test     eax, eax
+        jz       .fail
+
+        mov      [ebp + network_context.ctx_arena + json_arena.ar_base], eax
+        mov      [ebp + network_context.ctx_arena + json_arena.ar_cur], eax
+        add      eax, JSON_ARENA_SIZE
+        mov      [ebp + network_context.ctx_arena + json_arena.ar_end], eax
+
+; wire settings
+        lea      edx, [ebp + network_context.ctx_arena]
+        mov      [ebp + network_context.ctx_json_settings + json_settings.max_memory], 0
+        mov      [ebp + network_context.ctx_json_settings + json_settings.settings], 0
+        mov      [ebp + network_context.ctx_json_settings + json_settings.mem_alloc], json_mem_alloc
+        mov      [ebp + network_context.ctx_json_settings + json_settings.mem_free], json_mem_free
+        mov      [ebp + network_context.ctx_json_settings + json_settings.user_data], edx
+        mov      [ebp + network_context.ctx_json_settings + json_settings.value_extra], 0
+
+.already:
+        xor      eax, eax
         pop      ebp
+        ret
+
+.fail:
+        mov      eax, -1
+        pop      ebp
+        ret
+
+
+;;============================================================================;;
+; json_arena_reset ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Rewinds the arena to its start, freeing every allocation made since the    ;;
+;? previous reset.                                                            ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = network_context*                                                ;;
+;< OUT: none                                                                  ;;
+;? Clobbers edx.                                                              ;;
+;;============================================================================;;
+json_arena_reset:
+        mov      edx, [eax + network_context.ctx_arena + json_arena.ar_base]
+        mov      [eax + network_context.ctx_arena + json_arena.ar_cur], edx
         ret
 
 
