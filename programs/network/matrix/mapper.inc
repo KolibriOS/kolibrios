@@ -1218,7 +1218,18 @@ apply_matrix_event:
         test    edx, edx
         jz      .no_ts
 
-        mov     eax, [edx + json_value.u_length]
+        mov     eax, [edx + json_value.u_length]        ; low 32 bits of ms
+        mov     ecx, [edx + json_value.u_ptr]           ; high 32 bits of ms
+
+; convert to seconds
+        push    eax
+        mov     eax, ecx
+        xor     edx, edx
+        mov     ecx, 1000
+        div     ecx                                     ; eax = high/1000, edx = high%1000
+        pop     eax
+        div     ecx                                     ; eax = seconds
+
         mov     [msg_origin_ts], eax
         jmp     .have_ts
 
@@ -1226,6 +1237,9 @@ apply_matrix_event:
         mov     dword [msg_origin_ts], 0
 
 .have_ts:
+        mov     eax, [msg_origin_ts]
+        call    tz_detect
+
 ; dedup
         mov     ebx, [aev_room]
         mov     eax, [aev_scratch]

@@ -271,3 +271,239 @@ url_escape:
         inc     edi
         pop     ebx eax
         ret
+
+
+;;============================================================================;;
+; civil_to_days ;/////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Converts a civil calendar date to days since 1970-01-01. Leap years and    ;;
+;? century rules handled. Uses Howard Hinnant's algorithm (public domain).    ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = full year (e.g. 2026)                                           ;;
+;>      ebx = month (1..12)                                                   ;;
+;>      ecx = day (1..31)                                                     ;;
+;< OUT: eax = days since 1970-01-01                                           ;;
+;? Clobbers eax, ebx, ecx, edx, esi, edi.                                     ;;
+;;============================================================================;;
+civil_to_days:
+        push    ebx ecx edx esi edi
+        sub     esp, 20
+
+; locals:  [esp+0]=year  [esp+4]=month  [esp+8]=day
+;          [esp+12]=yoe  [esp+16]=era
+
+        mov     esi, ebx                ; esi = month
+        mov     edi, ecx                ; edi = day
+
+        cmp     esi, 2
+        jg      @f
+        add     esi, 12
+        dec     eax
+
+  @@:
+        mov     [esp+0], eax
+        mov     [esp+4], esi
+        mov     [esp+8], edi
+
+; era = year / 400, yoe = year % 400
+        xor     edx, edx
+        mov     ecx, 400
+        div     ecx
+        mov     [esp+16], eax           ; era
+        mov     [esp+12], edx           ; yoe
+
+; doy = (153 * (m - 3) + 2) / 5 + d - 1
+        mov     eax, [esp+4]
+        sub     eax, 3
+        imul    eax, 153
+        add     eax, 2
+        xor     edx, edx
+        mov     ecx, 5
+        div     ecx
+        add     eax, [esp+8]
+        dec     eax
+        mov     esi, eax                ; doy
+
+; doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        mov     eax, [esp+12]
+        mov     ebx, eax
+        imul    ebx, 365
+
+        xor     edx, edx
+        mov     ecx, 4
+        div     ecx
+        add     ebx, eax
+
+        mov     eax, [esp+12]
+        xor     edx, edx
+        mov     ecx, 100
+        div     ecx
+        sub     ebx, eax
+
+        add     ebx, esi                ; doe
+
+; days = era * 146097 + doe - 719468
+        mov     eax, [esp+16]
+        imul    eax, 146097
+        add     eax, ebx
+        sub     eax, 719468
+
+        add     esp, 20
+        pop     edi esi edx ecx ebx
+        ret
+
+
+;;============================================================================;;
+; tz_detect ;/////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Detects the user's UTC offset.                                             ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = Unix seconds (UTC) from the event                               ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+tz_detect:
+        cmp      dword [tz_detected], 0
+        jnz      .done
+
+; skip during initial sync
+        cmp      dword [initial_sync_done], 0
+        jz       .done
+
+        test     eax, eax
+        jz       .done
+
+; only retry on newer events than the last attempt
+        cmp      eax, [tz_last_tried_sec]
+        jbe      .done
+        mov      [tz_last_tried_sec], eax
+
+        push     ebx ecx edx esi edi
+
+        mov      [tz_server_sec], eax
+
+; read local date
+        mcall    SF_GET_SYS_DATE
+
+        mov      ebx, eax
+        shr      ebx, 16
+        and      ebx, 0xFF              ; DD (BCD)
+        mov      ecx, eax
+        shr      ecx, 8
+        and      ecx, 0xFF              ; MM (BCD)
+        and      eax, 0xFF              ; YY (BCD)
+
+; decode DD
+        mov      edx, ebx
+        shr      edx, 4
+        and      ebx, 0x0F
+        imul     edx, 10
+        add      ebx, edx               ; day (binary)
+
+; decode MM
+        mov      edx, ecx
+        shr      edx, 4
+        and      ecx, 0x0F
+        imul     edx, 10
+        add      ecx, edx               ; month (binary)
+
+; decode YY
+        mov      edx, eax
+        shr      edx, 4
+        and      eax, 0x0F
+        imul     edx, 10
+        add      eax, edx               ; YY (binary)
+        cmp      eax, 70
+        jb       @f
+        add      eax, 1900
+        jmp      .have_year
+
+  @@:
+        add      eax, 2000
+
+.have_year:
+        xchg     ebx, ecx               ; ebx = month, ecx = day
+        call     civil_to_days          ; eax = days since 1970
+
+        imul     eax, 86400
+        mov      [tz_local_days_sec], eax
+
+; read local time
+        mcall    SF_GET_SYS_TIME
+
+        mov      ebx, eax
+        shr      ebx, 16                        ; SS (BCD)
+        mov      ecx, eax
+        shr      ecx, 8
+        and      ecx, 0xFF                      ; MM (BCD)
+        and      eax, 0xFF                      ; HH (BCD)
+
+; decode HH
+        mov      edx, eax
+        shr      edx, 4
+        and      eax, 0x0F
+        imul     edx, 10
+        add      eax, edx                       ; eax = hour
+
+; decode MM
+        mov      edx, ecx
+        shr      edx, 4
+        and      ecx, 0x0F
+        imul     edx, 10
+        add      ecx, edx                       ; ecx = minute
+
+; decode SS
+        mov      edx, ebx
+        shr      edx, 4
+        and      ebx, 0x0F
+        imul     edx, 10
+        add      ebx, edx                       ; ebx = second
+
+        imul     eax, 3600
+        imul     ecx, 60
+        add      eax, ecx
+        add      eax, ebx
+        add      eax, [tz_local_days_sec]       ; local_unix
+
+; offset = local_unix − server_unix
+        sub      eax, [tz_server_sec]
+
+; reject if outside ±14 h (50400 s)
+; clocking isn't clocking!
+        cmp      eax, 50400
+        jg       .reject
+        cmp      eax, -50400
+        jl       .reject
+
+; round to nearest 900 s (15 min), preserving sign
+        test     eax, eax
+        jns      .round_pos
+        neg      eax
+        add      eax, 450
+        xor      edx, edx
+        mov      ecx, 900
+        div      ecx
+        imul     eax, 15
+        neg      eax
+        jmp      .store
+
+.round_pos:
+        add      eax, 450
+        xor      edx, edx
+        mov      ecx, 900
+        div      ecx
+        imul     eax, 15
+
+.store:
+        mov      [timezone_offset_min], eax
+        mov      dword [tz_detected], 1
+        DEBUGF   1, "tz: offset=%d min\n", eax
+        pop      edi esi edx ecx ebx
+        ret
+
+.reject:
+        DEBUGF   1, "tz: rejected (offset out of range)\n"
+        pop      edi esi edx ecx ebx
+        ret
+
+.done:
+        ret

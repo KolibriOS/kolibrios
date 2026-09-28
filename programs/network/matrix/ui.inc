@@ -177,6 +177,9 @@ SENDER_BODY_GAP                         equ 6
 BODY_LINE_H                             equ 18
 MESSAGE_GAP                             equ 16
 
+TIMEZONE_OFFSET_MIN                     equ 0       ; fallback
+TIMESTAMP_WIDTH_CHARS                   equ 5       ; "HH:MM"
+TIMESTAMP_GAP_CHARS                     equ 1       ; space between sender name and timestamp
 
 ;; --- login screen ---
 LOGIN_FIELD_WIDTH                       equ 260

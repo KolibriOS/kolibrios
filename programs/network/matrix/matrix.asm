@@ -549,6 +549,7 @@ msg_origin_ts             dd 0
 
 ds_sender_ptr             dd 0
 ds_sender_len             dd 0
+ds_drawn_len              dd 0
 
 aev_room                  dd 0
 aev_event                 dd 0
@@ -615,6 +616,12 @@ sync_stop                 dd 0
 sync_worker_alive         dd 0
 sync_worker_tid           dd 0
 wait_ticks                dd 0
+
+timezone_offset_min       dd TIMEZONE_OFFSET_MIN
+tz_detected               dd 0
+tz_server_sec             dd 0
+tz_last_tried_sec         dd 0
+tz_local_days_sec         dd 0
 
 pag_worker_alive          dd 0
 pag_worker_tid            dd 0
@@ -761,6 +768,8 @@ login_error_text          rb 256
 
 md_plain_buf              rb 512
 md_html_buf               rb 4096
+
+ts_buf                    rb 8                          ; "HH:MM" + null terminator
 
 ; system info
 xsize                     dd ?
