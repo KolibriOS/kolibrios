@@ -114,6 +114,7 @@ measure_message:
 
         mov     edi, SENDER_LINE_H
         add     edi, MESSAGE_GAP
+        add     edi, SENDER_BODY_GAP
 
         mov     esi, [ebx + Message.body_ptr]
         mov     ecx, [ebx + Message.body_len]

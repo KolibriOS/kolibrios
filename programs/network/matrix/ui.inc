@@ -173,8 +173,9 @@ INPUTBOX_TOP                            equ 572
 FONT_CHAR_W                             equ 8
 FONT_HEADING_CHAR_W                     equ FONT_CHAR_W
 SENDER_LINE_H                           equ 16
+SENDER_BODY_GAP                         equ 6
 BODY_LINE_H                             equ 18
-MESSAGE_GAP                             equ 8
+MESSAGE_GAP                             equ 16
 
 
 ;; --- login screen ---

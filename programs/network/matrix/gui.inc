@@ -1194,6 +1194,7 @@ draw_main_window:
 ; draw sender name
         call     draw_sender
         add      edi, SENDER_LINE_H
+        add      edi, SENDER_BODY_GAP
 
 ; draw wrapped body
         mov      esi, [ebx + Message.body_ptr]
