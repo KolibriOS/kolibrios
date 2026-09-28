@@ -18,6 +18,7 @@ struct Message
         body_len        dd ?
         event_id        rb EVENT_ID_MAX_LEN
         flags           dd ?
+        origin_ts       dd ?                    ; Unix ms, low 32 bits (UTC)
 ends
 
 struct Room

@@ -855,6 +855,11 @@ append_message_to_room:
         call     copy_asciiz
         mov      dword [eax + Message.flags], 0
 
+; origin_server_ts
+        mov      esi, [append_frame.src]
+        mov      esi, [esi + Message.origin_ts]
+        mov      [eax + Message.origin_ts], esi
+
         inc      dword [ebx + Room.msg_count]
 
         xor      eax, eax
@@ -995,6 +1000,11 @@ prepend_message_to_room:
         lea      edi, [eax + Message.event_id]
         call     copy_asciiz
         mov      dword [eax + Message.flags], 0
+
+; origin_server_ts
+        mov      esi, [prepend_frame.src]
+        mov      esi, [esi + Message.origin_ts]
+        mov      [eax + Message.origin_ts], esi
 
         inc      dword [ebx + Room.msg_count]
 
@@ -1201,19 +1211,43 @@ apply_matrix_event:
         rep     movsb
         mov     byte [edi], 0
 
+; extract origin_server_ts (low 32 bits)
+        mov     ebx, [aev_event]
+        mov     eax, key_origin_server_ts
+        call    get_json_key_value
+        test    edx, edx
+        jz      .no_ts
+
+        mov     eax, [edx + json_value.u_length]
+        mov     [msg_origin_ts], eax
+        jmp     .have_ts
+
+.no_ts:
+        mov     dword [msg_origin_ts], 0
+
+.have_ts:
 ; dedup
         mov     ebx, [aev_room]
         mov     eax, [aev_scratch]
         call    find_message_by_event_id
         test    ebx, ebx
-        jnz     .done
+        jz      .is_new_message
 
+; existing message, just update the origin_server_ts
+        mov     eax, [msg_origin_ts]
+        mov     [ebx + Message.origin_ts], eax
+        jmp     .done
+
+.is_new_message:
 ; build a source descriptor on the stack
         sub     esp, sizeof.Message
 
         lea     edi, [esp + Message.event_id]
         mov     esi, [aev_scratch]
         call    copy_asciiz
+
+        mov     eax, [msg_origin_ts]
+        mov     [esp + Message.origin_ts], eax
 
         mov     ebx, [aev_event]
         mov     eax, key_sender

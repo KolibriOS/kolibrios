@@ -545,6 +545,8 @@ map_mxid_len              dd 0
 map_name_ptr              dd 0
 map_name_len              dd 0
 
+msg_origin_ts             dd 0
+
 ds_sender_ptr             dd 0
 ds_sender_len             dd 0
 
@@ -656,6 +658,7 @@ szZ key_new_content,      'm.new_content'
 szZ key_state,            'state'
 szZ key_timeline,         'timeline'
 szZ key_events,           'events'
+szZ key_origin_server_ts, 'origin_server_ts'
 szZ str_m_room_name,      'm.room.name'
 szZ str_m_room_topic,     'm.room.topic'
 szZ str_m_room_message,   'm.room.message'

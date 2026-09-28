@@ -1462,8 +1462,10 @@ send_clicked:
 
 ; add the message to the room's own history
         sub      esp, sizeof.Message
-        mov      dword [esp + Message.sender_ptr], str_you
-        mov      dword [esp + Message.sender_len], str_you.size
+        mov      dword [esp + Message.origin_ts], 0                             ; refreshed on next sync
+        mov      dword [esp + Message.sender_ptr], user_id_buf
+        mov      eax, [user_id_len]
+        mov      [esp + Message.sender_len], eax
         mov      dword [esp + Message.body_ptr], input_text
         mov      eax, [send_input_box.size]
         mov      [esp + Message.body_len], eax
