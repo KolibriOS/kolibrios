@@ -99,6 +99,16 @@ layout_compute:
         mov     [sidebar_scrollbar.y_size], ax
         mov     [sidebar_scrollbar.cur_area], eax
 
+; sidebar visible region in window coordinates
+        mov      eax, WIN_MARGIN
+        add      eax, SIDEBAR_TOP_MARGIN
+        mov      [sidebar_list_top], eax
+
+        mov      eax, [ysize]
+        sub      eax, WIN_MARGIN
+        sub      eax, SIDEBAR_BOTTOM_MARGIN
+        mov      [sidebar_list_bottom], eax
+
 ; total content height
         mov     eax, [room_count]
         imul    eax, SIDEBAR_BUTTON_H
@@ -286,23 +296,22 @@ draw_sidebar_rooms:
         test     ecx, ecx
         jz       .done
 
-        mov      edi, WIN_MARGIN + SIDEBAR_TOP_MARGIN           ; Y of the first room button
+; Y of the first room, shifted up by the current scroll offset
+        mov      edi, [sidebar_list_top]
+        sub      edi, [sidebar_scrollbar.position]
         xor      ebp, ebp
 
 .draw_rooms:
         pusha
 
 ; skip if top edge is above the visible pane
-        cmp      edi, SIDEBAR_TOP_MARGIN ; win margin?
+        cmp      edi, [sidebar_list_top]
         jl       .skip
 
 ; skip if bottom edge is below the visible pane
         mov      eax, edi
         add      eax, SIDEBAR_BUTTON_H
-        mov      edx, [ysize]
-        sub      edx, WIN_MARGIN
-        sub      edx, SIDEBAR_BOTTOM_MARGIN
-        cmp      eax, edx
+        cmp      eax, [sidebar_list_bottom]
         jg       .skip
 
         mov      esi, COLOR_BTN_ROOM
@@ -352,7 +361,6 @@ draw_sidebar_rooms:
 .done:
         pop      ebp edi esi edx ecx ebx
         ret
-
 
 ;;============================================================================;;
 ; draw_sender ;///////////////////////////////////////////////////////////////;;

@@ -413,6 +413,8 @@ mouse_prev_scroll         dd 0
 user_mouse_dd             dd 0
 pass_mouse_dd             dd 0
 login_button_top          dd 0
+sidebar_list_top          dd 0
+sidebar_list_bottom       dd 0
 chat_scroll_offset        dd 0
 chat_text_x               dd 0
 chat_wrap_chars           dd 0
