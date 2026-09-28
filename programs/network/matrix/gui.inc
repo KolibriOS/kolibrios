@@ -141,6 +141,51 @@ theme_init:
         ret
 
 
+;;============================================================================;;
+; scroll_by_wheel ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Advances a scroll position. Shared by the sidebar and main chat.           ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = signed wheel delta.                                             ;;
+;>      ebx = step per notch (pixels)                                         ;;
+;>      ecx = current position                                                ;;
+;>      edx = max_area                                                        ;;
+;>      esi = cur_area                                                        ;;
+;< OUT: eax = new clamped position                                            ;;
+;<      edx = 1 if position changed, 0 otherwise                              ;;
+;? Clobbers eax, edx.                                                         ;;
+;;============================================================================;;
+scroll_by_wheel:
+        push     ecx
+
+        imul     eax, ebx                                ; delta * step
+        add      eax, ecx                                ; + current
+
+        mov      ecx, edx
+        sub      ecx, esi                                ; ecx = max - cur
+        test     ecx, ecx
+        jns      @f
+        xor      ecx, ecx
+
+  @@:
+        cmp      eax, ecx
+        jl       @f
+        mov      eax, ecx
+
+  @@:
+        test     eax, eax
+        jns      @f
+        xor      eax, eax
+
+  @@:
+        pop      ecx
+        xor      edx, edx
+        cmp      eax, ecx
+        je       .done
+        mov      edx, 1
+.done:
+        ret
+
 
 ;;============================================================================;;
 ; draw_text_ellipsized ;//////////////////////////////////////////////////////;;
@@ -286,7 +331,9 @@ draw_chat_header:
 
 
 ;;============================================================================;;
+;;----------------------------------------------------------------------------;;
 ; draw_sidebar_rooms ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
 ;;============================================================================;;
 draw_sidebar_rooms:
         push     ebx ecx edx esi edi ebp
@@ -361,6 +408,45 @@ draw_sidebar_rooms:
 .done:
         pop      ebp edi esi edx ecx ebx
         ret
+
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; redraw_sidebar ;////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;;============================================================================;;
+redraw_sidebar:
+        call     acquire_state_lock
+        mcall    SF_REDRAW, SSF_BEGIN_DRAW
+
+; clear the room list region only
+        mov      ebx, WIN_MARGIN
+        shl      ebx, 16
+        add      ebx, SIDEBAR_WIDTH                      ; ebx = <x, w>
+
+        mov      ecx, [sidebar_list_top]
+        shl      ecx, 16
+        mov      eax, [sidebar_list_bottom]
+        sub      eax, [sidebar_list_top]
+        add      ecx, eax                                ; ecx = <y, h>
+
+        mcall    SF_DRAW_RECT, ebx, ecx, COLOR_BG_SIDEBAR
+
+        call     draw_sidebar_rooms
+
+        mov      eax, [sidebar_scrollbar.max_area]
+        cmp      eax, [sidebar_scrollbar.cur_area]
+        jbe      .done
+
+        mov      dword [sidebar_scrollbar.all_redraw], 1
+        push     dword sidebar_scrollbar
+        call     [scrollbar_draw]
+
+.done:
+        mcall    SF_REDRAW, SSF_END_DRAW
+        call     release_state_lock
+        ret
+
 
 ;;============================================================================;;
 ; draw_sender ;///////////////////////////////////////////////////////////////;;

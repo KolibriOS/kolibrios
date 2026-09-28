@@ -218,13 +218,95 @@ mouse:
         push     dword join_input_box
         call     [edit_box_mouse]
 
-; handle edit box mouse events
-        push     dword send_input_box
-        call     [edit_box_mouse]
+; position & delta
+        mcall    SF_MOUSE_GET, SSF_WINDOW_POSITION
+        shr      eax, 16
+        mov      [mouse_x], eax
 
-; handle scrollbar mouse events        
+        mcall    SF_MOUSE_GET, SSF_SCROLL_DATA
+        test     ax, ax
+        jz       .process_sb_clicks                             ; no wheel event
+
+        movsx    eax, ax                                        ; signed delta
+
+        cmp      dword [mouse_x], WIN_MARGIN + SIDEBAR_WIDTH
+        jl       .wheel_sidebar
+
+; wheel over chat
+        mov      ecx, [chat_scrollbar.position]
+        mov      [mouse_prev_scroll], ecx
+        mov      ebx, [chat_scrollbar.ar_offset]
+        mov      edx, [chat_scrollbar.max_area]
+        mov      esi, [chat_scrollbar.cur_area]
+        call     scroll_by_wheel
+        test     edx, edx
+        jz       mainloop
+
+        mov      [chat_scrollbar.position], eax
+        mov      [chat_scroll_offset], eax
+
+; trigger pagination only on transition to 0
+        test     eax, eax
+        jnz      .wheel_chat_persist
+        cmp      dword [mouse_prev_scroll], 0
+        je       .wheel_chat_persist
+
+        mov      dword [pag_chain_count], 0
+        mov      dword [auto_pag_count], 0
+        call     maybe_enqueue_pagination
+
+.wheel_chat_persist:
+        push     eax
+        call     acquire_state_lock
+        pop      eax
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       .wheel_chat_unlock
+        mov      [ebx + Room.scroll_offset], eax
+
+.wheel_chat_unlock:
+        call     release_state_lock
+        jmp      redraw
+
+; wheel over sidebar
+.wheel_sidebar:
+        mov      ecx, [sidebar_scrollbar.position]
+        mov      ebx, [sidebar_scrollbar.ar_offset]
+        mov      edx, [sidebar_scrollbar.max_area]
+        mov      esi, [sidebar_scrollbar.cur_area]
+        call     scroll_by_wheel
+        test     edx, edx
+        jz       mainloop
+
+        mov      [sidebar_scrollbar.position], eax
+        call     redraw_sidebar
+        jmp      mainloop
+
+.process_sb_clicks:
+
+; click & drag handling:
+; sidebar scrollbar
+        mov      eax, [sidebar_scrollbar.max_area]
+        cmp      eax, [sidebar_scrollbar.cur_area]
+        jbe      @f
+
+        mov      eax, [sidebar_scrollbar.position]
+        mov      [mouse_prev_scroll_sidebar], eax
+
+        push     dword sidebar_scrollbar
+        call     [scrollbar_mouse]
+
+        mov      eax, [sidebar_scrollbar.position]
+        cmp      eax, [mouse_prev_scroll_sidebar]
+        je       @f
+
+        call     redraw_sidebar
+        jmp      mainloop
+
+  @@:
+; chat scrollbar
         mov      eax, [chat_scrollbar.max_area]
-        cmp      eax, [chat_scrollbar.cur_area]         ; no scrolling needed?
+        cmp      eax, [chat_scrollbar.cur_area]
         jbe      @f
 
         mov      eax, [chat_scrollbar.position]
@@ -235,7 +317,7 @@ mouse:
 
         mov      eax, [chat_scrollbar.position]
         cmp      eax, [mouse_prev_scroll]
-        je       @f                                     ; no change, skip
+        je       @f
 
         mov      [chat_scroll_offset], eax
 
@@ -410,6 +492,8 @@ sys_colors                system_colors
 
 mouse_dd                  dd 0
 mouse_prev_scroll         dd 0
+mouse_prev_scroll_sidebar dd 0
+mouse_x                   dd 0
 user_mouse_dd             dd 0
 pass_mouse_dd             dd 0
 login_button_top          dd 0

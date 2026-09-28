@@ -46,7 +46,7 @@ COLOR_SCROLLBAR_BG                      equ 0x00F0F0F0
 COLOR_SCROLLBAR_FRONT                   equ 0x00C8CDD3
 COLOR_SCROLLBAR_LINE                    equ 0x00303030
 
-COLOR_BG_FRAME                          equ 0x00B0B8C0
+COLOR_BG_FRAME                          equ 0x00F5F5F5
 
 ;;============================================================
 ;; PER-BUTTON COLORS
