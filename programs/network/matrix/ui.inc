@@ -46,7 +46,7 @@ COLOR_SCROLLBAR_BG                      equ 0x00F0F0F0
 COLOR_SCROLLBAR_FRONT                   equ 0x00C8CDD3
 COLOR_SCROLLBAR_LINE                    equ 0x00303030
 
-
+COLOR_BG_FRAME                          equ 0x00B0B8C0
 
 ;;============================================================
 ;; PER-BUTTON COLORS
@@ -85,7 +85,7 @@ WINDOW_SPAWN_Y                          equ 50
 
 
 ;; --- outer frame ---
-WIN_MARGIN                              equ 0
+WIN_MARGIN                              equ 6
 PANEL_GAP                               equ 0
 PANEL_BORDER_W                          equ 0
 TOP_Y                                   equ 0
@@ -140,7 +140,7 @@ CHAT_HEADER_H                           equ 40
 CHAT_HEADER_PAD_TOP                     equ 6
 CHAT_HEADER_BTN_W                       equ 60
 CHAT_HEADER_BTN_GAP                     equ 8
-CHAT_CONTENT_TOP                        equ (CHAT_HEADER_H + CHAT_TOP_MARGIN)
+CHAT_CONTENT_TOP                        equ (WIN_MARGIN + CHAT_HEADER_H + CHAT_TOP_MARGIN)
 CHAT_HEADER_SUB_GAP                     equ 2
 CHAT_HEADER_BTN_H                       equ 22
 CHAT_HEADER_BTN_TOP                     equ ((CHAT_HEADER_H - CHAT_HEADER_BTN_H) / 2)
@@ -151,12 +151,12 @@ SCROLLBAR_GAP                           equ 8
 SCROLL_SLACK_MESSAGES                   equ 12
 
 ; bottom chat strip (input box + buttons)
-CHAT_INPUT_LEFT                         equ 190
-CHAT_INPUT_W                            equ 510
+CHAT_INPUT_LEFT                         equ 190 + WIN_MARGIN
+CHAT_INPUT_W                            equ 500
 INPUTBOX_TOP                            equ 572
 
 ; send button
-CHAT_SEND_BTN_X                         equ 710
+CHAT_SEND_BTN_X                         equ 710 - WIN_MARGIN
 CHAT_SEND_BTN_Y                         equ 570
 CHAT_SEND_BTN_W                         equ 60
 CHAT_SEND_BTN_H                         equ 20

@@ -17,7 +17,8 @@
 layout_compute:
 
 ; chat text X
-        mov     eax, SIDEBAR_WIDTH
+        mov     eax, WIN_MARGIN
+        add     eax, SIDEBAR_WIDTH
         add     eax, CHAT_LEFT_MARGIN
         add     eax, PANEL_GAP
         mov     [chat_text_x], eax
@@ -26,6 +27,7 @@ layout_compute:
         mov     ecx, [xsize]                                    ; window width
         sub     ecx, eax
         sub     ecx, SCROLLBAR_WIDTH + CHAT_RIGHT_MARGIN        ; available width
+        sub     ecx, WIN_MARGIN                                 ; right frame
         test    ecx, ecx
         jns     .wrap_ok
         xor     ecx, ecx                                        ; no space for chat text
@@ -49,6 +51,7 @@ layout_compute:
         sub     ecx, CHAT_RIGHT_MARGIN
         sub     ecx, CHAT_HEADER_BTN_W
         sub     ecx, CHAT_HEADER_BTN_GAP
+        sub     ecx, WIN_MARGIN
         test    ecx, ecx
         jns     .hdr_ok
         xor     ecx, ecx
@@ -67,6 +70,7 @@ layout_compute:
 
 ; visible chat height in pixels
         mov     eax, INPUTBOX_TOP
+        sub     eax, WIN_MARGIN
         sub     eax, CHAT_TOP_MARGIN
         sub     eax, CHAT_HEADER_H
         test    eax, eax
@@ -77,18 +81,21 @@ layout_compute:
         mov     [chat_visible_h], eax
 
 ; sidebar scrollbar geometry
-        mov     eax, SIDEBAR_WIDTH
+        mov     eax, WIN_MARGIN
+        add     eax, SIDEBAR_WIDTH
         sub     eax, SIDEBAR_SCROLLBAR_GAP
         sub     eax, SIDEBAR_SCROLLBAR_W
         mov     [sidebar_scrollbar.x_pos], ax
 
-        mov     ax, SIDEBAR_TOP_MARGIN
+        mov     ax, WIN_MARGIN + SIDEBAR_TOP_MARGIN
         mov     [sidebar_scrollbar.y_pos], ax
 
 ; visible sidebar height
         mov     eax, [ysize]
+        sub     eax, WIN_MARGIN
         sub     eax, SIDEBAR_TOP_MARGIN
         sub     eax, SIDEBAR_BOTTOM_MARGIN
+        sub     eax, WIN_MARGIN
         mov     [sidebar_scrollbar.y_size], ax
         mov     [sidebar_scrollbar.cur_area], eax
 
@@ -205,7 +212,7 @@ draw_chat_header:
         mov     eax, [chat_header_wrap_chars]
         mov     ecx, [chat_text_x]
         shl     ecx, 16
-        add     ecx, CHAT_HEADER_PAD_TOP
+        add     ecx, WIN_MARGIN + CHAT_HEADER_PAD_TOP
         mov     ebx, COLOR_TXT_PRIMARY
         call    draw_text_ellipsized
 
@@ -224,7 +231,7 @@ draw_chat_header:
         mov     eax, [chat_header_wrap_chars]
         mov     ecx, [chat_text_x]
         shl     ecx, 16
-        add     ecx, CHAT_HEADER_PAD_TOP + SENDER_LINE_H + CHAT_HEADER_SUB_GAP
+        add     ecx, WIN_MARGIN + CHAT_HEADER_PAD_TOP + SENDER_LINE_H + CHAT_HEADER_SUB_GAP
         mov     ebx, COLOR_TXT_SECONDARY
         call    draw_text_ellipsized
 
@@ -235,6 +242,7 @@ draw_chat_header:
         jz      .done
 
         mov     ecx, [xsize]
+        sub     ecx, WIN_MARGIN
         sub     ecx, SCROLLBAR_WIDTH
         sub     ecx, CHAT_RIGHT_MARGIN
         sub     ecx, CHAT_HEADER_BTN_W
@@ -242,7 +250,7 @@ draw_chat_header:
         add     ecx, CHAT_HEADER_BTN_W        ; ecx = <x, w>
 
 ; vertical position and height
-        mov     edx, CHAT_HEADER_BTN_TOP
+        mov     edx, WIN_MARGIN + CHAT_HEADER_BTN_TOP
         shl     edx, 16
         add     edx, CHAT_HEADER_BTN_H        ; edx = <y, h>
 
@@ -250,12 +258,13 @@ draw_chat_header:
 
 ; label centered on the button
         mov     ecx, [xsize]
+        sub     ecx, WIN_MARGIN
         sub     ecx, SCROLLBAR_WIDTH
         sub     ecx, CHAT_RIGHT_MARGIN
         sub     ecx, CHAT_HEADER_BTN_W
         add     ecx, (CHAT_HEADER_BTN_W - (str_leave.size * FONT_CHAR_W)) / 2
         shl     ecx, 16
-        mov     eax, CHAT_HEADER_BTN_TOP
+        mov     eax, WIN_MARGIN + CHAT_HEADER_BTN_TOP
         add     eax, CHAT_HEADER_BTN_LBL_Y
         add     ecx, eax
 
@@ -277,20 +286,21 @@ draw_sidebar_rooms:
         test     ecx, ecx
         jz       .done
 
-        mov      edi, SIDEBAR_TOP_MARGIN
+        mov      edi, WIN_MARGIN + SIDEBAR_TOP_MARGIN           ; Y of the first room button
         xor      ebp, ebp
 
 .draw_rooms:
         pusha
 
 ; skip if top edge is above the visible pane
-        cmp      edi, SIDEBAR_TOP_MARGIN
+        cmp      edi, SIDEBAR_TOP_MARGIN ; win margin?
         jl       .skip
 
 ; skip if bottom edge is below the visible pane
         mov      eax, edi
         add      eax, SIDEBAR_BUTTON_H
         mov      edx, [ysize]
+        sub      edx, WIN_MARGIN
         sub      edx, SIDEBAR_BOTTOM_MARGIN
         cmp      eax, edx
         jg       .skip
@@ -308,7 +318,7 @@ draw_sidebar_rooms:
         add      ecx, SIDEBAR_BUTTON_H
         mov      edx, ebp
         add      edx, ROOM_BUTTON_ID_BASE
-        mcall    SF_DEFINE_BUTTON, <SIDEBAR_CONTENT_MARGIN, SIDEBAR_BUTTON_W>, ecx, edx, esi
+        mcall    SF_DEFINE_BUTTON, <WIN_MARGIN + SIDEBAR_CONTENT_MARGIN, SIDEBAR_BUTTON_W>, ecx, edx, esi
         pop      ebx
 
 ; draw room name
@@ -320,7 +330,7 @@ draw_sidebar_rooms:
         dec      esi
 
         mov      eax, ((SIDEBAR_BUTTON_W - SIDEBAR_BUTTON_TEXT_PAD) / FONT_CHAR_W)
-        mov      ecx, SIDEBAR_CONTENT_MARGIN + SIDEBAR_BUTTON_PAD_X
+        mov      ecx, WIN_MARGIN + SIDEBAR_CONTENT_MARGIN + SIDEBAR_BUTTON_PAD_X
         shl      ecx, 16
         add      ecx, edi
         add      ecx, SIDEBAR_BUTTON_PAD_Y
@@ -415,10 +425,10 @@ draw_login_window:
         
         call     theme_init
 
-; draw login window
+; draw login window (frame color as window background)
         mov      edx, 0x34000000
-        add      edx, COLOR_BG_WINDOW
-        mcall    SF_CREATE_WINDOW, <WINDOW_SPAWN_X, WIN_W>, <WINDOW_SPAWN_X, WIN_H>, edx, 0, str_title
+        add      edx, COLOR_BG_FRAME
+        mcall    SF_CREATE_WINDOW, <WINDOW_SPAWN_X, WIN_W>, <WINDOW_SPAWN_Y, WIN_H>, edx, 0, str_title
 
 ; get current window dimensions
         mcall    SF_THREAD_INFO, thread_info, -1
@@ -426,6 +436,21 @@ draw_login_window:
         mov      [xsize], eax
         mov      eax, [thread_info.client_box.height]
         mov      [ysize], eax
+
+; draw the inner card
+        mov      ebx, WIN_MARGIN
+        shl      ebx, 16
+        mov      eax, [xsize]
+        sub      eax, WIN_MARGIN * 2
+        add      ebx, eax                    ; ebx = <card_x, card_w>
+
+        mov      ecx, WIN_MARGIN
+        shl      ecx, 16
+        mov      eax, [ysize]
+        sub      eax, WIN_MARGIN * 2
+        add      ecx, eax                    ; ecx = <card_y, card_h>
+
+        mcall    SF_DRAW_RECT, ebx, ecx, COLOR_BG_WINDOW
 
 ; center the fields horizontally
         mov      eax, [xsize]
@@ -553,18 +578,32 @@ draw_main_window:
 
 ; draw main window
         mov      edx, 0x34000000
-        add      edx, COLOR_BG_WINDOW
+        add      edx, COLOR_BG_FRAME
         mcall    SF_CREATE_WINDOW, <WINDOW_SPAWN_X, WIN_W>, <WINDOW_SPAWN_Y, WIN_H>, edx, 0, str_title
 
-; paint chat background
-       mcall    SF_DRAW_RECT, <SIDEBAR_WIDTH + PANEL_GAP, WIN_W - SIDEBAR_WIDTH - PANEL_GAP>, <WIN_MARGIN, WIN_H>, COLOR_BG_CHAT
-
-; get current window dimensions
+; get current window dimensions (drawable area)
         mcall    SF_THREAD_INFO, thread_info, -1
         mov      eax, [thread_info.client_box.width]
         mov      [xsize], eax
         mov      eax, [thread_info.client_box.height]
         mov      [ysize], eax
+
+; paint chat background
+        mov      ebx, WIN_MARGIN + SIDEBAR_WIDTH + PANEL_GAP
+        shl      ebx, 16
+        mov      eax, [xsize]
+        sub      eax, SIDEBAR_WIDTH
+        sub      eax, PANEL_GAP
+        sub      eax, WIN_MARGIN * 2
+        add      ebx, eax                    ; ebx = <chat_x, chat_w>
+
+        mov      ecx, WIN_MARGIN
+        shl      ecx, 16
+        mov      eax, [ysize]
+        sub      eax, WIN_MARGIN * 2
+        add      ecx, eax                    ; ecx = <chat_y, chat_h>
+
+        mcall    SF_DRAW_RECT, ebx, ecx, COLOR_BG_CHAT
 
         call     layout_compute
 
@@ -586,13 +625,14 @@ draw_main_window:
   @@:
 ; calculate scrollbar horizontal position and vertical size
         mov      eax, [xsize]
+        sub      eax, WIN_MARGIN
         sub      eax, SCROLLBAR_WIDTH + SCROLLBAR_GAP
         mov      [chat_scrollbar.x_pos], ax
 
         mov      eax, [chat_visible_h]
         mov      [chat_scrollbar.y_size], ax
 
-        mov      ax, CHAT_HEADER_H
+        mov      ax, WIN_MARGIN + CHAT_HEADER_H
         mov      [chat_scrollbar.y_pos], ax
 
 ; total content height in pixels
@@ -762,7 +802,18 @@ draw_main_window:
 
 .sidebar:
 ; draw sidebar background
-        mcall    SF_DRAW_RECT, <WIN_MARGIN, SIDEBAR_WIDTH>, <WIN_MARGIN, WIN_H>, COLOR_BG_SIDEBAR
+; draw sidebar background
+        mov      ebx, WIN_MARGIN
+        shl      ebx, 16
+        add      ebx, SIDEBAR_WIDTH          ; ebx = <sidebar_x, sidebar_w>
+
+        mov      ecx, WIN_MARGIN
+        shl      ecx, 16
+        mov      eax, [ysize]
+        sub      eax, WIN_MARGIN * 2
+        add      ecx, eax                    ; ecx = <sidebar_y, sidebar_h>
+
+        mcall    SF_DRAW_RECT, ebx, ecx, COLOR_BG_SIDEBAR
 
 ; sidebar scrollbar
         mov      eax, [sidebar_scrollbar.max_area]
@@ -776,10 +827,10 @@ draw_main_window:
   @@:
 ; sidebar header:
 ; compute input box position and size
-        mov      eax, SIDEBAR_CONTENT_MARGIN
+        mov      eax, WIN_MARGIN + SIDEBAR_CONTENT_MARGIN
         mov      [join_input_box.left], eax
 
-        mov      eax, SIDEBAR_HEADER_PAD_Y
+        mov      eax, WIN_MARGIN + SIDEBAR_HEADER_PAD_Y
         mov      [join_input_box.top], eax
 
         mov      eax, SIDEBAR_WIDTH
@@ -799,26 +850,28 @@ draw_main_window:
         call     [edit_box_draw]
 
 ; draw the + button
-        mov      ecx, SIDEBAR_WIDTH
+        mov      ecx, WIN_MARGIN
+        add      ecx, SIDEBAR_WIDTH
         sub      ecx, SIDEBAR_CONTENT_MARGIN
         sub      ecx, SIDEBAR_JOIN_BTN_W
         shl      ecx, 16
         add      ecx, SIDEBAR_JOIN_BTN_W                ; ecx = <x, w>
 
-        mov      edx, SIDEBAR_HEADER_PAD_Y
+        mov      edx, WIN_MARGIN + SIDEBAR_HEADER_PAD_Y
         shl      edx, 16
         add      edx, SIDEBAR_JOIN_BTN_H                ; edx = <y, h>
 
         mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_JOIN_ID, COLOR_BTN_JOIN
 
 ; "+" label centered on the button
-        mov      ecx, SIDEBAR_WIDTH
+        mov      ecx, WIN_MARGIN
+        add      ecx, SIDEBAR_WIDTH
         sub      ecx, SIDEBAR_CONTENT_MARGIN
         sub      ecx, SIDEBAR_JOIN_BTN_W
         add      ecx, (SIDEBAR_JOIN_BTN_W - FONT_CHAR_W) / 2
         shl      ecx, 16
-        mov      eax, SIDEBAR_HEADER_PAD_Y
-        add      eax, (SIDEBAR_JOIN_BTN_H - SIDEBAR_JOIN_LBL_GLYPH_H) / 2     ; approx vertical center
+        mov      eax, WIN_MARGIN + SIDEBAR_HEADER_PAD_Y
+        add      eax, (SIDEBAR_JOIN_BTN_H - SIDEBAR_JOIN_LBL_GLYPH_H) / 2
         add      ecx, eax
         mcall    SF_DRAW_TEXT, ecx, COLOR_BTN_JOIN_TEXT, str_plus, 1
 
