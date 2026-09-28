@@ -885,8 +885,9 @@ draw_login_window:
         mcall    SF_DRAW_TEXT, ecx, COLOR_BTN_LOGIN_TEXT, str_login, str_login.size
 
 ; draw the status/error message
-        cmp      dword [login_error_flag], 0
-        je       .no_status
+        mov      edx, [login_status_ptr]
+        test     edx, edx
+        jz       .no_status
 
         mov      eax, [login_status_len]
         imul     eax, FONT_CHAR_W
@@ -897,10 +898,16 @@ draw_login_window:
         mov      eax, [login_button_top]
         add      eax, LOGIN_BUTTON_H + LOGIN_ERROR_GAP
         add      ecx, eax
-
-        mov      edx, [login_status_ptr]
         mov      esi, [login_status_len]
-        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_ERROR, edx, esi
+
+; pick color
+        mov      eax, COLOR_TXT_SECONDARY
+        cmp      dword [login_error_flag], 0
+        je       @f
+        mov      eax, COLOR_TXT_ERROR
+
+  @@:
+        mcall    SF_DRAW_TEXT, ecx, eax, edx, esi
 
 .no_status:
         mcall    SF_REDRAW, SSF_END_DRAW
@@ -1508,7 +1515,26 @@ leave_clicked:
         jmp      mainloop
 
 
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; login_clicked ;/////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;;============================================================================;;
 login_clicked:
+; guard against re-entry
+        cmp      dword [login_in_progress], 0
+        jnz      .done
+
+        mov      dword [login_in_progress], 1
+        mov      dword [login_error_flag], 0
+
+; show "Logging in..." before the network blocks
+        mov      eax, str_logging_in
+        mov      [login_status_ptr], eax
+        mov      eax, str_logging_in.size
+        mov      [login_status_len], eax
+        call     draw_login_window
+
         call     matrix_login
         test     eax, eax
         jnz      .show_error
@@ -1527,7 +1553,8 @@ login_clicked:
         DEBUGF   1, " !Error: fetching sync data\n"
 
   @@:
-        mov      [current_window], 1            ; change login window to main window
+        mov      dword [login_in_progress], 0
+        mov      [current_window], 1
         call     draw_main_window
         call     start_sync_worker
         call     start_pag_worker
@@ -1536,11 +1563,21 @@ login_clicked:
 .show_error:
         mov      dword [pass_input_box.size], 0
         mov      dword [pass_input_box.pos], 0
+        mov      dword [login_in_progress], 0
 
         call     draw_login_window
         ret
 
+.done:
+        ret
 
+
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; send_clicked ;/////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;;============================================================================;;
 send_clicked:
         mov      ecx, [send_input_box.size]
         test     ecx, ecx                       ; input empty?

@@ -1000,7 +1000,6 @@ matrix_login:
         rep      movsb
         pop      ecx
         mov      byte [edi], 0
-        inc      ecx
         mov      [login_status_len], ecx
         mov      dword [login_status_ptr], login_error_text
         jmp      .fail

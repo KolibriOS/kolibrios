@@ -681,6 +681,7 @@ szZ homeserver_url,       'https://matrix.org'
 ; --- Auth states ---
 szZ str_auth_prefix,      'Authorization: Bearer '
 szZ content_type_json,    'application/json'
+szZ str_logging_in,       'Logging in...'
 szZ str_login_missing,    'Please enter a username and password.'
 szZ str_login_failed,     'Login failed - check your username and password.'
 szZ str_login_net_error,  'Could not reach the homeserver. Please try again.'
@@ -729,6 +730,7 @@ szZ json_send_p3,         '"}'
 
 next_batch_len            dd 0
 access_token_len          dd 0
+login_in_progress         dd 0
 login_error_flag          dd 0
 login_status_ptr          dd 0
 login_status_len          dd 0
