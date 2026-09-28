@@ -160,6 +160,42 @@ theme_init:
 
 
 ;;============================================================================;;
+; hash_sender_color ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Deterministically maps the sender MXID to one of NUM_SENDER_COLORS colors. ;;
+;? Uses FNV-1a — same MXID always yields the same index, similar MXIDs yield  ;;
+;? different indices.                                                         ;;
+;----------------------------------------------------------------------------;;
+;> IN : [ds_sender_ptr], [ds_sender_len]                                     ;;
+;< OUT: ebp = raw color (no FONT_ATTR)                                       ;;
+;? Clobbers eax, edx, esi, ecx.                                              ;;
+;;============================================================================;;
+hash_sender_color:
+        mov      esi, [ds_sender_ptr]
+        mov      ecx, [ds_sender_len]
+        test     ecx, ecx
+        jz       .empty
+
+        mov      eax, 2166136261                ; FNV-1a offset basis
+.hash_loop:
+        movzx    edx, byte [esi]
+        xor      eax, edx
+        imul     eax, 16777619                  ; FNV-1a prime
+        inc      esi
+        dec      ecx
+        jnz      .hash_loop
+
+        and      eax, NUM_SENDER_COLORS - 1
+        mov      ebp, [sender_palette + eax * 4]
+        or       ebp, FONT_ATTR
+        ret
+
+.empty:
+        mov      ebp, COLOR_TXT_ACCENT
+        ret
+
+
+;;============================================================================;;
 ; scroll_by_wheel ;///////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Advances a scroll position. Shared by the sidebar and main chat.           ;;
@@ -483,6 +519,34 @@ redraw_sidebar:
 
 
 ;;============================================================================;;
+; draw_text_bold ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws a string twice, the second time offset by BOLD_X_OFFSET px to the    ;;
+;? right, creating a bold effect.                                             ;;
+;;----------------------------------------------------------------------------;;
+;> IN : edx = text ptr                                                        ;;
+;>      esi = text length                                                     ;;
+;>      ecx = packed <x, y>                                                   ;;
+;>      ebp = text color                                                      ;;
+;< OUT: none                                                                  ;;
+;? Clobbers eax, ebx, ecx, edx, esi.                                          ;;
+;;============================================================================;;
+draw_text_bold:
+        mov     [bold_ecx], ecx
+        mov     [bold_edx], edx
+        mov     [bold_esi], esi
+        mcall   SF_DRAW_TEXT, ecx, ebp, edx, esi
+
+        mov     ecx, [bold_ecx]
+        add     ecx, BOLD_X_OFFSET shl 16
+        mov     edx, [bold_edx]
+        mov     esi, [bold_esi]
+        mcall   SF_DRAW_TEXT, ecx, ebp, edx, esi
+
+        ret
+
+
+;;============================================================================;;
 ; draw_sender ;///////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Draws a message's sender name.                                             ;;
@@ -498,10 +562,50 @@ draw_sender:
         mov     esi, [ebx + Message.sender_len]
         test    esi, esi
         jz      .done
-        dec     esi                                             ; drop trailing NUL
+        dec     esi                                         ; drop trailing NUL
         test    esi, esi
         jz      .done
 
+        mov     [ds_sender_ptr], edx
+        mov     [ds_sender_len], esi
+
+; is this user's own message?
+        cmp     esi, [user_id_len]
+        jne     .try_lookup
+
+        push    edi edx esi
+        mov     edi, edx
+        mov     esi, user_id_buf
+        mov     ecx, [ds_sender_len]
+        cld
+        repe    cmpsb
+        pop     esi edx edi
+        jne     .try_lookup
+
+        mov     edx, str_you
+        mov     esi, str_you.size
+        mov     ebp, COLOR_TXT_ACCENT
+        jmp     .have_name
+
+.try_lookup:
+; pick a color from the palette (for other users)
+        call    hash_sender_color               ; ebp = color
+
+        mov     esi, [ds_sender_ptr]
+        mov     ecx, [ds_sender_len]
+        call    find_member
+        test    eax, eax
+        jz      .no_match
+
+        lea     edx, [eax + Member.name]
+        mov     esi, [eax + Member.name_len]
+        jmp     .have_name
+
+.no_match:
+        mov     edx, [ds_sender_ptr]
+        mov     esi, [ds_sender_len]
+
+.have_name:
         mov     eax, [chat_wrap_chars]
         cmp     esi, eax
         jbe     .full
@@ -517,30 +621,33 @@ draw_sender:
         mov     ecx, [chat_text_x]
         shl     ecx, 16
         add     ecx, edi
-        mov     esi, eax                                        ; length
-        mcall   SF_DRAW_TEXT, ecx, COLOR_TXT_ACCENT, edx, esi
+        mov     esi, eax                                    ; length
+        call    draw_text_bold
 
-; draw ellipsis at the end of the truncated name
         imul    eax, FONT_CHAR_W
         add     eax, [chat_text_x]
         shl     eax, 16
         add     eax, edi
         mov     ecx, eax
-        mcall   SF_DRAW_TEXT, ecx, COLOR_TXT_ACCENT, str_ellipsis, 3
+        mov     edx, str_ellipsis
+        mov     esi, 3
+        call    draw_text_bold
         jmp     .done
 
 .dots_only:
+        mov     edx, str_ellipsis
+        mov     esi, 3
         mov     ecx, [chat_text_x]
         shl     ecx, 16
         add     ecx, edi
-        mcall   SF_DRAW_TEXT, ecx, COLOR_TXT_ACCENT, str_ellipsis, 3
+        call    draw_text_bold
         jmp     .done
 
 .full:
         mov     ecx, [chat_text_x]
         shl     ecx, 16
         add     ecx, edi
-        mcall   SF_DRAW_TEXT, ecx, COLOR_TXT_ACCENT, edx, esi
+        call    draw_text_bold
 
 .done:
         pop     eax edi ecx edx esi ebx

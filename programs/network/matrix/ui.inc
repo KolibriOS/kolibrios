@@ -78,6 +78,9 @@ COLOR_BTN_ROOM_ACTIVE                   equ 0x00FFFFFF
 COLOR_BTN_ROOM_TEXT                     equ COLOR_BTN_TEXT
 
 
+;; --- per-sender colors ---
+NUM_SENDER_COLORS                       equ 8
+
 
 ;;============================================================
 ;; LAYOUT — pixel dimensions

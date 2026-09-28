@@ -492,6 +492,8 @@ chat_scrollbar            scrollbar SCROLLBAR_WIDTH, 0, 0, TOP_Y, SCROLLBAR_WIDT
 sidebar_scrollbar         scrollbar SIDEBAR_SCROLLBAR_W, 0, 0, TOP_Y, SIDEBAR_SCROLLBAR_W, 0, 0, 0, COLOR_SCROLLBAR_BG, COLOR_SCROLLBAR_FRONT, COLOR_SCROLLBAR_LINE, SIDEBAR_SCROLLBAR_AR_OFFSET
 
 sys_colors                system_colors
+sender_palette            dd 0x001565C0, 0x00C62828, 0x002E7D32, 0x006A1B9A
+                          dd 0x00E65100, 0x0000695C, 0x00AD1457, 0x004527A0
 
 mouse_dd                  dd 0
 mouse_prev_scroll         dd 0
@@ -559,6 +561,10 @@ md_html_len               dd 0
 md_url_start              dd 0
 md_body_base              dd 0
 md_url_end                dd 0
+
+bold_ecx                  dd 0
+bold_edx                  dd 0
+bold_esi                  dd 0
 
 ; --- Strings ---
 szZ str_title,            'Matrix Client'
