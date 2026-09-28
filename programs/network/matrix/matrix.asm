@@ -41,6 +41,12 @@ MAX_AUTO_PAG_PER_REDRAW                 equ 3
 MAX_PAG_CHAIN                           equ 5
 
 
+; for debugging purposes
+macro b ID {
+    int3
+    mov eax, ID
+}
+
 
 include "../../macros.inc"      
 include "../../KOSfuncs.inc"
@@ -108,6 +114,21 @@ CODE
         mcall    SF_SET_EVENTS_MASK, EVM_REDRAW or EVM_KEY or EVM_BUTTON or EVM_MOUSE
                 
         call     theme_init
+
+        mov      eax, sync_context
+        call     json_arena_init
+        test     eax, eax
+        jnz      exit
+
+        mov      eax, send_context
+        call     json_arena_init
+        test     eax, eax
+        jnz      exit
+
+        mov      eax, pag_context
+        call     json_arena_init
+        test     eax, eax
+        jnz      exit
 
         cmp      dword [room_count], 0
         jz       redraw
@@ -279,6 +300,7 @@ room_clicked:
         mov      [active_room], eax             ; update the active room
 
         mov      dword [auto_pag_count], 0
+        mov      dword [pag_chain_count], 0
 
         call     find_room_by_index
         mov      [active_room_ptr], ebx
@@ -527,15 +549,6 @@ szZ str_m_room_topic,     'm.room.topic'
 szZ str_m_room_message,   'm.room.message'
 szZ str_m_room_redaction, 'm.room.redaction'
 szZ str_m_replace,        'm.replace'
-
-align 4
-app_json_settings:
-    dd 0                        ; max_memory
-    dd 0                        ; settings/flags
-    dd json_mem_alloc           ; mem_alloc callback
-    dd json_mem_free            ; mem_free callback
-    dd 0                        ; user_data
-    dd 0                        ; value_extra
 
 ; --- HTTP states ---
 szZ homeserver_url,       'https://matrix.org'

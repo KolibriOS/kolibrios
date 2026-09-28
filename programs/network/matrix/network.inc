@@ -605,8 +605,11 @@ process_pagination:
         mov      edx, pag_context
         mov      byte [edx + network_context.ctx_response + ebx], 0     ; NUL-terminate
 
+        mov      eax, pag_context
+        call     json_arena_reset
+
         lea      esi, [pag_context + network_context.ctx_response]
-        cinvoke  json_parse_ex, app_json_settings, esi, ebx, 0
+        cinvoke  json_parse_ex, pag_context + network_context.ctx_json_settings, esi, ebx, 0
         test     eax, eax
         jz       .abort_idle
 
@@ -791,7 +794,7 @@ process_pagination:
 
 .no_chain:
         mov      eax, [pframe.json_root]
-        cinvoke  json_value_free_ex, app_json_settings, eax
+        cinvoke  json_value_free_ex, pag_context + network_context.ctx_json_settings, eax
 
         mov      dword [sync_dirty], 1                          ; mark for redraw
         jmp      .done
@@ -802,6 +805,7 @@ process_pagination:
 
 .abort_idle:
 ; network or parse failure; reset pag_state
+        DEBUGF   1, "pp: abort_idle (parse or net failure)\n"
         call     acquire_state_lock
         mov      eax, [pframe.room_id_ptr]
         call     find_room_by_id
@@ -816,15 +820,16 @@ process_pagination:
 
 .abort_parse:
 ; chunk/end fields missing or wrong type
+        DEBUGF   1, "pp: abort_parse (chunk missing or wrong type)\n"
         mov      eax, [pframe.json_root]
-        cinvoke  json_value_free_ex, app_json_settings, eax
+        cinvoke  json_value_free_ex, pag_context + network_context.ctx_json_settings, eax
         jmp      .abort_idle
 
 .abort_apply_unlock:
 ; room was removed while we were fetching
         call     release_state_lock
         mov      eax, [pframe.json_root]
-        cinvoke  json_value_free_ex, app_json_settings, eax
+        cinvoke  json_value_free_ex, pag_context + network_context.ctx_json_settings, eax
         jmp      .done
 
 .done:
@@ -913,8 +918,11 @@ matrix_login:
         mov      edx, sync_context
         mov      byte [edx + network_context.ctx_response + ebx], 0
 
+        mov      eax, sync_context
+        call     json_arena_reset
+
         lea      esi, [sync_context + network_context.ctx_response]
-        cinvoke  json_parse_ex, app_json_settings, esi, ebx, 0
+        cinvoke  json_parse_ex, sync_context + network_context.ctx_json_settings, esi, ebx, 0
         test     eax, eax
         jnz      .parse_ok
 
@@ -968,7 +976,7 @@ matrix_login:
         DEBUGF   1, " . user_id stored: %s\n", user_id_buf
 
         pop      eax
-        cinvoke  json_value_free_ex, app_json_settings, eax
+        cinvoke  json_value_free_ex, sync_context + network_context.ctx_json_settings, eax
         xor      eax, eax
         ret
 
@@ -1007,7 +1015,7 @@ matrix_login:
         DEBUGF   1, " . login failed: %s\n", [login_status_ptr]
         mov      dword [login_error_flag], 1
         pop      eax
-        cinvoke  json_value_free_ex, app_json_settings, eax
+        cinvoke  json_value_free_ex, sync_context + network_context.ctx_json_settings, eax
         mov      eax, -1
         ret
 
@@ -1094,8 +1102,11 @@ matrix_upload_filter:
         mov      edx, sync_context
         mov      byte [edx + network_context.ctx_response + ebx], 0
 
+        mov      eax, sync_context
+        call     json_arena_reset
+
         lea      esi, [sync_context + network_context.ctx_response]
-        cinvoke  json_parse_ex, app_json_settings, esi, ebx, 0
+        cinvoke  json_parse_ex, sync_context + network_context.ctx_json_settings, esi, ebx, 0
         test     eax, eax
         jnz      .parse_ok
         DEBUGF   1, " . filter upload: bad response JSON\n"
@@ -1124,14 +1135,14 @@ matrix_upload_filter:
         DEBUGF   1, " . filter_id stored: %s\n", filter_id_buf
 
         pop      eax
-        cinvoke  json_value_free_ex, app_json_settings, eax
+        cinvoke  json_value_free_ex, sync_context + network_context.ctx_json_settings, eax
         xor      eax, eax
         ret
 
 .no_id:
         DEBUGF   1, " . filter upload: no filter_id in response\n"
         pop      eax
-        cinvoke  json_value_free_ex, app_json_settings, eax
+        cinvoke  json_value_free_ex, sync_context + network_context.ctx_json_settings, eax
         mov      eax, -1
         ret
 
@@ -1187,8 +1198,11 @@ matrix_sync:
         mov      edx, sync_context
         mov      byte [edx + network_context.ctx_response + ebx], 0
 
+        mov      eax, sync_context
+        call     json_arena_reset
+
         lea      esi, [sync_context + network_context.ctx_response]
-        cinvoke  json_parse_ex, app_json_settings, esi, ebx, 0
+        cinvoke  json_parse_ex, sync_context + network_context.ctx_json_settings, esi, ebx, 0
         test     eax, eax
         jnz      .parse_ok
         DEBUGF   1, " . failed to parse sync JSON\n"
@@ -1236,7 +1250,7 @@ matrix_sync:
         DEBUGF   1, " . sync rooms mapped, room_count=%d\n", [room_count]
 
         pop      eax
-        cinvoke  json_value_free_ex, app_json_settings, eax
+        cinvoke  json_value_free_ex, sync_context + network_context.ctx_json_settings, eax
         mov      dword [initial_sync_done], 1
         xor      eax, eax
         ret
@@ -1244,7 +1258,7 @@ matrix_sync:
 .map_failed:
         DEBUGF   1, " . sync mapping skipped, room_count=%d\n", [room_count]
         pop      eax
-        cinvoke  json_value_free_ex, app_json_settings, eax
+        cinvoke  json_value_free_ex, sync_context + network_context.ctx_json_settings, eax
         mov      dword [initial_sync_done], 1
         xor      eax, eax
         ret
@@ -1333,8 +1347,12 @@ matrix_send_message:
   @@:
         mov      edx, send_context
         mov      byte [edx + network_context.ctx_response + ebx], 0
+
+        mov      eax, send_context
+        call     json_arena_reset
+
         lea      esi, [send_context + network_context.ctx_response]
-        cinvoke  json_parse_ex, app_json_settings, esi, ebx, 0
+        cinvoke  json_parse_ex, send_context + network_context.ctx_json_settings, esi, ebx, 0
         test     eax, eax
         jz       .parse_error
         push     eax
@@ -1354,14 +1372,14 @@ matrix_send_message:
         mov      byte [edi], 0
 
         pop      eax
-        cinvoke  json_value_free_ex, app_json_settings, eax
+        cinvoke  json_value_free_ex, send_context + network_context.ctx_json_settings, eax
         DEBUGF   1, " . message sent ok\n"
         xor      eax, eax
         ret
 
 .response_error:
         pop      eax
-        cinvoke  json_value_free_ex, app_json_settings, eax
+        cinvoke  json_value_free_ex, send_context + network_context.ctx_json_settings, eax
         DEBUGF   1, " . send response has no valid event_id\n"
         mov      eax, -1
         ret
