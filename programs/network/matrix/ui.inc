@@ -123,6 +123,7 @@ SIDEBAR_JOIN_BTN_H                      equ (SIDEBAR_HEADER_H - SIDEBAR_HEADER_P
 SIDEBAR_BUTTON_PAD_X                    equ 6
 SIDEBAR_BUTTON_PAD_Y                    equ 12
 SIDEBAR_BUTTON_TEXT_PAD                 equ 12
+SIDEBAR_ACCENT_W                        equ 3
 SIDEBAR_JOIN_LBL_GLYPH_H                equ 13
 
 

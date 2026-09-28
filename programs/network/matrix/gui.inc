@@ -377,6 +377,22 @@ draw_sidebar_rooms:
         mcall    SF_DEFINE_BUTTON, <WIN_MARGIN + SIDEBAR_CONTENT_MARGIN, SIDEBAR_BUTTON_W>, ecx, edx, esi
         pop      ebx
 
+; accent bar on the left edge of the active room
+        cmp      ebx, [active_room_ptr]
+        jne      .no_accent
+
+        push     ebx
+        mov      ebx, WIN_MARGIN + SIDEBAR_CONTENT_MARGIN
+        shl      ebx, 16
+        add      ebx, SIDEBAR_ACCENT_W
+        mov      ecx, edi
+        shl      ecx, 16
+        add      ecx, SIDEBAR_BUTTON_H
+        mcall    SF_DRAW_RECT, ebx, ecx, COLOR_RAW_ACCENT
+        pop      ebx
+
+.no_accent:
+
 ; draw room name
         push     ebx
         lea      edx, [ebx + Room.name]
