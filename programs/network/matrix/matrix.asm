@@ -37,8 +37,11 @@ MESSAGE_FLAG_EDITED                     equ 2
 MSG_ARRAY_INITIAL_CAPACITY              equ 16
 
 ; pagination limits
-MAX_AUTO_PAG_PER_REDRAW                 equ 3
+MAX_AUTO_PAG_PER_REDRAW                 equ 5
 MAX_PAG_CHAIN                           equ 5
+
+MEMBER_STR_MAX                          equ 96
+MEMBER_CAPACITY                         equ 200
 
 
 ; for debugging purposes
@@ -526,11 +529,20 @@ dwt_run_end               dd 0
 dwt_run_style             dd 0
 dwt_run_length            dd 0
 dwt_clip_bottom           dd 0
+
 msg_loop_cur              dd 0
 msg_loop_y                dd 0
 msg_loop_remaining        dd 0
 msg_loop_h                dd 0
 map_room_obj              dd 0
+map_mxid_ptr              dd 0
+map_mxid_len              dd 0
+map_name_ptr              dd 0
+map_name_len              dd 0
+
+ds_sender_ptr             dd 0
+ds_sender_len             dd 0
+
 aev_room                  dd 0
 aev_event                 dd 0
 aev_scratch               dd 0
@@ -640,6 +652,9 @@ szZ str_m_room_topic,     'm.room.topic'
 szZ str_m_room_message,   'm.room.message'
 szZ str_m_room_redaction, 'm.room.redaction'
 szZ str_m_replace,        'm.replace'
+szZ key_state_key,        'state_key'
+szZ key_displayname,      'displayname'
+szZ str_m_room_member,    'm.room.member'
 
 ; --- HTTP states ---
 szZ homeserver_url,       'https://matrix.org'
@@ -686,7 +701,7 @@ szZ str_join_path,        '/_matrix/client/v3/join/'
 szZ str_leave_path_p2,    '/leave'
 szZ str_forget_path_p2,   '/forget'
 
-szZ filter_body,          '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.avatar"]},"timeline":{"limit":20}}}'
+szZ filter_body,          '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.avatar","m.room.member"]},"timeline":{"limit":20}}}'
 
 ; p1 + escaped message body + p2
 szZ json_send_p1,         '{"msgtype":"m.text","body":"'
@@ -741,5 +756,6 @@ ysize                     dd ?
 thread_info               process_information
 
 room_array                rb sizeof.Room * ROOM_ARRAY_CAPACITY
+member_table              rb sizeof.Member * MEMBER_CAPACITY
 
 KOS_APP_END

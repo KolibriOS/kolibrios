@@ -33,5 +33,13 @@ struct Room
         scroll_offset   dd ?
         prev_batch      rb 512
         prev_batch_len  dd ?
-        pag_state       dd ?                ; 0 = idle, 1 = loading, 2 = exhausted
+        pag_state       dd ?                    ; 0 = idle, 1 = loading, 2 = exhausted
+ends
+
+struct Member
+        used            dd ?                    ; 0 = free slot, 1 = occupied
+        mxid_len        dd ?
+        name_len        dd ?
+        mxid            rb MEMBER_STR_MAX
+        name            rb MEMBER_STR_MAX
 ends
