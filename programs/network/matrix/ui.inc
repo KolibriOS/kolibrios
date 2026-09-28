@@ -11,42 +11,51 @@
 
 
 ;;============================================================
-;; THEME
+;; THEME — Kolibri Chat Light
 ;;============================================================
 ;; Format: 0x00RRGGBB
 
-COLOR_BG_WINDOW                         equ 0x00EFF1F3
-COLOR_BG_SIDEBAR                        equ 0x00F3F8FD
-COLOR_BG_CHAT                           equ 0x00FFFFFF
-COLOR_LINE                              equ 0x00BCC2C9
-
+;; --- font ---
 FONT_NUM                                equ 1
 FONT_MULT                               equ 1
 FONT_ATTR                               equ (FONT_NUM shl 28) or ((FONT_MULT - 1) shl 24)
-; FONT_ATTR_LARGE                         equ (0 shl 28) or ((2 - 1) shl 24)
 
-
-
-COLOR_RAW_PRIMARY                       equ 0x002E2F32
-COLOR_RAW_SECONDARY                     equ 0x0061708B
+;; --- raw text  ---
+COLOR_RAW_PRIMARY                       equ 0x001A1D1F
+COLOR_RAW_SECONDARY                     equ 0x005E6E80
 COLOR_RAW_ACCENT                        equ 0x003596FC
 COLOR_RAW_ERROR                         equ 0x00D14848
 
+;; --- text colors (with font bits) ---
 COLOR_TXT_PRIMARY                       equ FONT_ATTR or COLOR_RAW_PRIMARY
 COLOR_TXT_SECONDARY                     equ FONT_ATTR or COLOR_RAW_SECONDARY
 COLOR_TXT_ACCENT                        equ FONT_ATTR or COLOR_RAW_ACCENT
 COLOR_TXT_ERROR                         equ FONT_ATTR or COLOR_RAW_ERROR
 COLOR_TXT_HEADING                       equ COLOR_TXT_PRIMARY
 
-COLOR_BTN_FACE                          equ 0x00C8CDD3
+;; --- surfaces ---
+COLOR_BG_FRAME                          equ 0x00A0A5B0
+COLOR_BG_WINDOW                         equ 0x00FFFFFF
+COLOR_BG_SIDEBAR                        equ 0x00F2F5F8
+COLOR_BG_CHAT                           equ 0x00FFFFFF
+COLOR_LINE                              equ 0x00E0E6EC
+
+;; --- buttons ---
+COLOR_BTN_FACE                          equ 0x00E4E9EE
 COLOR_BTN_FACE_ACTIVE                   equ 0x00FFFFFF
-COLOR_BTN_TEXT                          equ FONT_ATTR or COLOR_RAW_PRIMARY
+COLOR_BTN_TEXT                          equ COLOR_TXT_PRIMARY
 
-COLOR_SCROLLBAR_BG                      equ 0x00F0F0F0
-COLOR_SCROLLBAR_FRONT                   equ 0x00C8CDD3
-COLOR_SCROLLBAR_LINE                    equ 0x00303030
+;; --- scrollbars ---
+COLOR_SCROLLBAR_BG                      equ 0x00E0E6EC
+COLOR_SCROLLBAR_FRONT                   equ 0x00FFFFFF
+COLOR_SCROLLBAR_LINE                    equ 0x005E6E80
 
-COLOR_BG_FRAME                          equ 0x00F5F5F5
+;; --- edit boxes ---
+COLOR_INPUT_BG                          equ 0x00FFFFFF
+COLOR_INPUT_BORDER                      equ 0x00C8D0D8
+COLOR_INPUT_TEXT                        equ 0x001A1D1F
+COLOR_INPUT_SEL                         equ 0x003596FC
+
 
 ;;============================================================
 ;; PER-BUTTON COLORS
@@ -58,17 +67,14 @@ COLOR_BTN_LOGIN_TEXT                    equ COLOR_BTN_TEXT
 COLOR_BTN_SEND                          equ COLOR_BTN_FACE
 COLOR_BTN_SEND_TEXT                     equ COLOR_BTN_TEXT
 
-COLOR_BTN_SYNC                          equ COLOR_BTN_FACE
-COLOR_BTN_SYNC_TEXT                     equ COLOR_BTN_TEXT
-
 COLOR_BTN_JOIN                          equ COLOR_BTN_FACE
 COLOR_BTN_JOIN_TEXT                     equ COLOR_BTN_TEXT
 
-COLOR_BTN_LEAVE                         equ COLOR_BTN_FACE
-COLOR_BTN_LEAVE_TEXT                    equ COLOR_BTN_TEXT
+COLOR_BTN_LEAVE                         equ 0x00A85040
+COLOR_BTN_LEAVE_TEXT                    equ FONT_ATTR or 0x00FFFFFF
 
-COLOR_BTN_ROOM                          equ COLOR_BTN_FACE
-COLOR_BTN_ROOM_ACTIVE                   equ COLOR_BTN_FACE_ACTIVE
+COLOR_BTN_ROOM                          equ 0x00E8EDF3
+COLOR_BTN_ROOM_ACTIVE                   equ 0x00FFFFFF
 COLOR_BTN_ROOM_TEXT                     equ COLOR_BTN_TEXT
 
 
@@ -94,6 +100,7 @@ TOP_Y                                   equ 0
 ;; --- buttons ---
 BUTTON_LABEL_INSET_X                    equ 15
 BUTTON_LABEL_INSET_Y                    equ 6
+BUTTON_H                                equ 24
 
 ;; --- scroll behavior ---
 SCROLLBAR_WIDTH                         equ 16
@@ -109,7 +116,7 @@ SIDEBAR_JOIN_BTN_GAP                    equ 4
 
 
 ; sidebar layout
-SIDEBAR_WIDTH                           equ 170
+SIDEBAR_WIDTH                           equ 185
 SIDEBAR_SCROLLBAR_W                     equ SCROLLBAR_WIDTH
 SIDEBAR_SCROLLBAR_GAP                   equ 4
 SIDEBAR_CONTENT_MARGIN                  equ 8
@@ -117,7 +124,7 @@ SIDEBAR_LEFT_MARGIN                     equ 10                              ; X 
 SIDEBAR_TOP_MARGIN                      equ (SIDEBAR_HEADER_H + 8)          ; Y of first room button
 SIDEBAR_BOTTOM_MARGIN                   equ 8                               ; bottom padding of the room list
 SIDEBAR_BUTTON_W                        equ SIDEBAR_WIDTH - SIDEBAR_SCROLLBAR_W - SIDEBAR_SCROLLBAR_GAP - (SIDEBAR_CONTENT_MARGIN * 2)
-SIDEBAR_BUTTON_H                        equ 40
+SIDEBAR_BUTTON_H                        equ 52
 SIDEBAR_SCROLLBAR_AR_OFFSET             equ SIDEBAR_BUTTON_H
 SIDEBAR_JOIN_BTN_H                      equ (SIDEBAR_HEADER_H - SIDEBAR_HEADER_PAD_Y * 2)
 SIDEBAR_BUTTON_PAD_X                    equ 6
@@ -143,7 +150,7 @@ CHAT_HEADER_BTN_W                       equ 60
 CHAT_HEADER_BTN_GAP                     equ 8
 CHAT_CONTENT_TOP                        equ (WIN_MARGIN + CHAT_HEADER_H + CHAT_TOP_MARGIN)
 CHAT_HEADER_SUB_GAP                     equ 2
-CHAT_HEADER_BTN_H                       equ 22
+CHAT_HEADER_BTN_H                       equ BUTTON_H
 CHAT_HEADER_BTN_TOP                     equ ((CHAT_HEADER_H - CHAT_HEADER_BTN_H) / 2)
 CHAT_HEADER_BTN_LBL_Y                   equ 5
 
@@ -151,19 +158,13 @@ CHAT_HEADER_BTN_LBL_Y                   equ 5
 SCROLLBAR_GAP                           equ 8
 SCROLL_SLACK_MESSAGES                   equ 12
 
-; bottom chat strip (input box + buttons)
-CHAT_INPUT_LEFT                         equ 190 + WIN_MARGIN
-CHAT_INPUT_W                            equ 500
-INPUTBOX_TOP                            equ 572
-
 ; send button
-CHAT_SEND_BTN_X                         equ 710 - WIN_MARGIN
-CHAT_SEND_BTN_Y                         equ 570
 CHAT_SEND_BTN_W                         equ 60
-CHAT_SEND_BTN_H                         equ 20
-CHAT_SEND_LBL_X                         equ CHAT_SEND_BTN_X + BUTTON_LABEL_INSET_X
-CHAT_SEND_LBL_Y                         equ CHAT_SEND_BTN_Y + BUTTON_LABEL_INSET_Y
-
+CHAT_SEND_BTN_H                         equ BUTTON_H
+CHAT_SEND_BTN_Y                         equ 570
+CHAT_SEND_BTN_GAP                       equ 8       ; gap between send button and chat scrollbar
+CHAT_INPUT_SEND_GAP                     equ 8       ; gap between input box and send button
+INPUTBOX_TOP                            equ 572
 
 ;; --- message typography ---
 FONT_CHAR_W                             equ 8
@@ -177,7 +178,7 @@ MESSAGE_GAP                             equ 8
 LOGIN_FIELD_WIDTH                       equ 260
 LOGIN_FIELD_GAP                         equ 30
 LOGIN_BUTTON_W                          equ 80
-LOGIN_BUTTON_H                          equ 22
+LOGIN_BUTTON_H                          equ BUTTON_H
 LOGIN_BUTTON_GAP                        equ 20
 LOGIN_FORM_TOP_MARGIN                   equ 0
 LOGIN_HEADING_GAP                       equ 52

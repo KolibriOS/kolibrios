@@ -481,10 +481,10 @@ include_debug_strings
 
 ; --- UI components & states ---
 align 4
-send_input_box            edit_box CHAT_INPUT_W, CHAT_INPUT_LEFT, INPUTBOX_TOP, 0xffffff, 0x888888, 0, 0, 0x10000000, 400, input_text, mouse_dd, 0, 0, 0
-user_input_box            edit_box LOGIN_FIELD_WIDTH, 0, 0, 0xffffff, 0x888888, 0x0080ff, 0, 0x10000000, 255, user_input_text, user_mouse_dd, 0, 0, 0
-pass_input_box            edit_box LOGIN_FIELD_WIDTH, 0, 0, 0xffffff, 0x888888, 0x0080ff, 0, 0x10000000, 255, pass_input_text, pass_mouse_dd, ed_pass, 0, 0
-join_input_box            edit_box SIDEBAR_JOIN_BOX_W, 0, 0, 0xffffff, 0x888888, 0x0080ff, 0, 0x10000000, 255, join_input_text, join_mouse_dd, 0, 0, 0
+send_input_box            edit_box 0, 0, INPUTBOX_TOP, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_TEXT, COLOR_INPUT_SEL, 0x10000000, 400, input_text, mouse_dd, 0, 0, 0
+user_input_box            edit_box LOGIN_FIELD_WIDTH, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_TEXT, COLOR_INPUT_SEL, 0x10000000, 255, user_input_text, user_mouse_dd, 0, 0, 0
+pass_input_box            edit_box LOGIN_FIELD_WIDTH, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_TEXT, COLOR_INPUT_SEL, 0x10000000, 255, pass_input_text, pass_mouse_dd, ed_pass, 0, 0
+join_input_box            edit_box SIDEBAR_JOIN_BOX_W, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_TEXT, COLOR_INPUT_SEL, 0x10000000, 255, join_input_text, join_mouse_dd, 0, 0, 0
 chat_scrollbar            scrollbar SCROLLBAR_WIDTH, 0, 0, TOP_Y, SCROLLBAR_WIDTH, 0, 0, 0, COLOR_SCROLLBAR_BG, COLOR_SCROLLBAR_FRONT, COLOR_SCROLLBAR_LINE, 1
 sidebar_scrollbar         scrollbar SIDEBAR_SCROLLBAR_W, 0, 0, TOP_Y, SIDEBAR_SCROLLBAR_W, 0, 0, 0, COLOR_SCROLLBAR_BG, COLOR_SCROLLBAR_FRONT, COLOR_SCROLLBAR_LINE, SIDEBAR_SCROLLBAR_AR_OFFSET
 
@@ -501,6 +501,11 @@ sidebar_list_top          dd 0
 sidebar_list_bottom       dd 0
 chat_scroll_offset        dd 0
 chat_text_x               dd 0
+send_btn_x                dd 0
+send_btn_lbl_x            dd 0
+send_btn_lbl_y            dd 0
+chat_input_left           dd 0
+chat_input_width          dd 0
 chat_wrap_chars           dd 0
 chat_header_wrap_chars    dd 0
 chat_visible_h            dd 0

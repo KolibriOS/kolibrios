@@ -80,6 +80,38 @@ layout_compute:
 .vis_ok:
         mov     [chat_visible_h], eax
 
+; send button X position
+        mov      eax, [xsize]
+        sub      eax, WIN_MARGIN
+        sub      eax, SCROLLBAR_WIDTH
+        sub      eax, SCROLLBAR_GAP
+        sub      eax, CHAT_SEND_BTN_GAP
+        sub      eax, CHAT_SEND_BTN_W
+        mov      [send_btn_x], eax
+
+; send button label offset
+        mov      eax, [send_btn_x]
+        add      eax, BUTTON_LABEL_INSET_X
+        mov      [send_btn_lbl_x], eax
+
+        mov      eax, CHAT_SEND_BTN_Y
+        add      eax, BUTTON_LABEL_INSET_Y
+        mov      [send_btn_lbl_y], eax
+
+; input box position and width
+        mov      eax, [chat_text_x]
+        mov      [chat_input_left], eax
+
+        mov      eax, [send_btn_x]
+        sub      eax, [chat_text_x]
+        sub      eax, CHAT_INPUT_SEND_GAP
+        mov      [chat_input_width], eax
+
+        mov      eax, [chat_input_left]
+        mov      [send_input_box.left], eax
+        mov      eax, [chat_input_width]
+        mov      [send_input_box.width], eax
+
 ; sidebar scrollbar geometry
         mov     eax, WIN_MARGIN
         add     eax, SIDEBAR_WIDTH
@@ -124,20 +156,6 @@ layout_compute:
 ;;============================================================================;;
 theme_init:
         mcall    SF_STYLE_SETTINGS, SSF_GET_COLORS, sys_colors, sizeof.system_colors
-
-; scrollbar
-        mov      eax, [sys_colors.work_dark]
-        mov      [chat_scrollbar.bg_color], eax
-        mov      [sidebar_scrollbar.bg_color], eax
-
-        mov      eax, [sys_colors.work_light]
-        mov      [chat_scrollbar.front_color], eax
-        mov      [sidebar_scrollbar.front_color], eax
-
-        mov      eax, [sys_colors.frame]
-        mov      [chat_scrollbar.line_color], eax
-        mov      [sidebar_scrollbar.line_color], eax
-
         ret
 
 
@@ -323,7 +341,7 @@ draw_chat_header:
         add     eax, CHAT_HEADER_BTN_LBL_Y
         add     ecx, eax
 
-        mcall   SF_DRAW_TEXT, ecx, COLOR_BTN_TEXT, str_leave, str_leave.size
+        mcall   SF_DRAW_TEXT, ecx, COLOR_BTN_LEAVE_TEXT, str_leave, str_leave.size
 
 .done:
         pop     eax edi ecx edx esi ebx
@@ -537,7 +555,7 @@ draw_login_window:
 
 ; draw login window (frame color as window background)
         mov      edx, 0x34000000
-        add      edx, COLOR_BG_FRAME
+        add      edx, [sys_colors.work]
         mcall    SF_CREATE_WINDOW, <WINDOW_SPAWN_X, WIN_W>, <WINDOW_SPAWN_Y, WIN_H>, edx, 0, str_title
 
 ; get current window dimensions
@@ -688,7 +706,7 @@ draw_main_window:
 
 ; draw main window
         mov      edx, 0x34000000
-        add      edx, COLOR_BG_FRAME
+        add      edx, [sys_colors.work]
         mcall    SF_CREATE_WINDOW, <WINDOW_SPAWN_X, WIN_W>, <WINDOW_SPAWN_Y, WIN_H>, edx, 0, str_title
 
 ; get current window dimensions (drawable area)
@@ -1161,8 +1179,18 @@ draw_main_window:
 
 .chat_done:
 ; draw send button
-        mcall    SF_DEFINE_BUTTON, <CHAT_SEND_BTN_X, CHAT_SEND_BTN_W>, <CHAT_SEND_BTN_Y, CHAT_SEND_BTN_H>, BTN_SEND_ID, COLOR_BTN_SEND
-        mcall    SF_DRAW_TEXT, <CHAT_SEND_LBL_X, CHAT_SEND_LBL_Y>, COLOR_BTN_SEND_TEXT, str_send, str_send.size
+        mov      ecx, [send_btn_x]
+        shl      ecx, 16
+        add      ecx, CHAT_SEND_BTN_W
+        mov      edx, CHAT_SEND_BTN_Y
+        shl      edx, 16
+        add      edx, CHAT_SEND_BTN_H
+        mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_SEND_ID, COLOR_BTN_SEND
+
+        mov      ecx, [send_btn_lbl_x]
+        shl      ecx, 16
+        add      ecx, [send_btn_lbl_y]
+        mcall    SF_DRAW_TEXT, ecx, COLOR_BTN_SEND_TEXT, str_send, str_send.size
 
 ; draw edit box
         push     dword send_input_box
