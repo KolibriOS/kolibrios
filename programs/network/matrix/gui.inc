@@ -242,6 +242,99 @@ scroll_by_wheel:
 
 
 ;;============================================================================;;
+; format_timestamp ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Formats Unix seconds as "HH:MM" in local time (UTC + TIMEZONE_OFFSET_MIN). ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = Unix time in seconds                                            ;;
+;< OUT: ts_buf filled with a 5-character NUL-terminated string                ;;
+;? Clobbers eax, ebx, ecx, edx.                                               ;;
+;;============================================================================;;
+format_timestamp:
+        push     edi
+        mov      ebx, [timezone_offset_min]
+        imul     ebx, 60
+        add      eax, ebx
+        xor      edx, edx
+        mov      ecx, 86400
+        div      ecx                             ; edx = seconds since local midnight
+        mov      eax, edx
+
+        xor      edx, edx
+        mov      ecx, 3600
+        div      ecx                             ; eax = hours
+        mov      ebx, eax
+        mov      eax, edx
+
+        xor      edx, edx
+        mov      ecx, 60
+        div      ecx                             ; eax = minutes
+        mov      edi, eax
+
+; write hours
+        mov      eax, ebx
+        xor      edx, edx
+        mov      ecx, 10
+        div      ecx                             ; eax = tens, edx = ones
+        add      al, '0'
+        mov      [ts_buf], al
+        add      dl, '0'
+        mov      [ts_buf + 1], dl
+        mov      byte [ts_buf + 2], ':'
+
+; write minutes
+        mov      eax, edi
+        xor      edx, edx
+        mov      ecx, 10
+        div      ecx
+        add      al, '0'
+        mov      [ts_buf + 3], al
+        add      dl, '0'
+        mov      [ts_buf + 4], dl
+        mov      byte [ts_buf + 5], 0
+
+        pop      edi
+        ret
+
+
+;;============================================================================;;
+; draw_timestamp ;////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws a message's timestamp in the chat window.                            ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Message*                                                        ;;
+;>      edi = Y pixel (the sender line's Y)                                   ;;
+;< OUT: none                                                                  ;;
+;? Clobbers eax, ebx, ecx, edx, esi.                                          ;;
+;;============================================================================;;
+draw_timestamp:
+        push    ebx edi
+
+        mov     eax, [ebx + Message.origin_ts]
+        test    eax, eax
+        jz      .done                                   ; no timestamp yet
+
+        call    format_timestamp
+
+; compute X position
+        mov      eax, [ds_drawn_len]
+        imul     eax, FONT_CHAR_W
+        add      eax, [chat_text_x]
+        add      eax, TIMESTAMP_GAP_CHARS * FONT_CHAR_W
+        shl      eax, 16
+        add      eax, edi
+        mov      ecx, eax
+
+        mov      edx, ts_buf
+        mov      esi, TIMESTAMP_WIDTH_CHARS
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_SECONDARY, edx, esi
+
+.done:
+        pop     edi ebx
+        ret
+
+
+;;============================================================================;;
 ; draw_text_ellipsized ;//////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Draws text at a position, ellipsizing with "..." if it exceeds max_chars.  ;;
@@ -588,9 +681,7 @@ draw_sender:
         jmp     .have_name
 
 .try_lookup:
-; pick a color from the palette (for other users)
-        call    hash_sender_color               ; ebp = color
-
+        call    hash_sender_color
         mov     esi, [ds_sender_ptr]
         mov     ecx, [ds_sender_len]
         call    find_member
@@ -606,7 +697,9 @@ draw_sender:
         mov     esi, [ds_sender_len]
 
 .have_name:
+; reserve room for the timestamp on the same line
         mov     eax, [chat_wrap_chars]
+        sub     eax, TIMESTAMP_WIDTH_CHARS + TIMESTAMP_GAP_CHARS
         cmp     esi, eax
         jbe     .full
 
@@ -618,12 +711,19 @@ draw_sender:
         test    eax, eax
         jz      .dots_only
 
+; visible length
+        mov     [ds_drawn_len], eax
+        add     dword [ds_drawn_len], ELLIPSIS_CHARS
+
         mov     ecx, [chat_text_x]
         shl     ecx, 16
         add     ecx, edi
-        mov     esi, eax                                    ; length
+        mov     esi, eax
         call    draw_text_bold
 
+; ellipsis X
+        mov     eax, [ds_drawn_len]
+        sub     eax, ELLIPSIS_CHARS
         imul    eax, FONT_CHAR_W
         add     eax, [chat_text_x]
         shl     eax, 16
@@ -635,6 +735,7 @@ draw_sender:
         jmp     .done
 
 .dots_only:
+        mov     dword [ds_drawn_len], 3
         mov     edx, str_ellipsis
         mov     esi, 3
         mov     ecx, [chat_text_x]
@@ -644,6 +745,7 @@ draw_sender:
         jmp     .done
 
 .full:
+        mov     [ds_drawn_len], esi
         mov     ecx, [chat_text_x]
         shl     ecx, 16
         add     ecx, edi
@@ -1193,6 +1295,7 @@ draw_main_window:
 
 ; draw sender name
         call     draw_sender
+        call     draw_timestamp
         add      edi, SENDER_LINE_H
         add      edi, SENDER_BODY_GAP
 
