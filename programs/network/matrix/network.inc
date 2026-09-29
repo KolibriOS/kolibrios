@@ -1429,7 +1429,11 @@ matrix_send_message:
 matrix_join_room:
         push     eax
 
-; build the request path
+; clear any stale error
+        mov      dword [join_error_ptr], 0
+        mov      dword [join_error_len], 0
+
+; build request path
         lea      edi, [send_context + network_context.ctx_path]
 
         mov      esi, str_join_path
@@ -1450,15 +1454,97 @@ matrix_join_room:
         mov      ebp, send_context
         call     api_post
         test     eax, eax
-        jz       .ok
+        jnz      .net_fail
 
-        DEBUGF   1, "join: request failed\n"
+; parse the response body for an "error" field
+        cmp      ebx, JSON_BUF_MAX_SIZE - 1
+        jb       @f
+        mov      ebx, JSON_BUF_MAX_SIZE - 1
+
+  @@:
+        mov      edx, send_context
+        mov      byte [edx + network_context.ctx_response + ebx], 0
+
+        mov      eax, send_context
+        call     json_arena_reset
+
+        lea      esi, [send_context + network_context.ctx_response]
+        cinvoke  json_parse_ex, send_context + network_context.ctx_json_settings, esi, ebx, 0
+        test     eax, eax
+        jz       .parse_fail
+
+        push     eax
+        mov      ebx, eax
+        mov      eax, key_error
+        call     get_json_key_value
+        test     edx, edx
+        jnz      .server_error
+
+; success
+        pop      eax
+        cinvoke  json_value_free_ex, send_context + network_context.ctx_json_settings, eax
+        DEBUGF   1, "join: server accepted\n"
+        xor      eax, eax
+        ret
+
+.server_error:
+        mov      ebx, [esp]                     ; root
+        mov      eax, key_errcode
+        call     get_json_key_value
+        test     edx, edx
+        jz       .generic_err
+
+        mov      eax, str_M_NOT_FOUND
+        call     json_cmp_asciiz
+        test     eax, eax
+        jnz      .not_found
+
+        mov      ebx, [esp]
+        mov      eax, key_errcode
+        call     get_json_key_value
+        test     edx, edx
+        jz       .generic_err
+        mov      eax, str_M_FORBIDDEN
+        call     json_cmp_asciiz
+        test     eax, eax
+        jnz      .forbidden
+
+.generic_err:
+        mov      dword [join_error_ptr], str_dg_join_gen_err
+        mov      eax, str_dg_join_gen_err.size
+        mov      [join_error_len], eax
+        jmp      .server_err_done
+
+.not_found:
+        mov      dword [join_error_ptr], str_dg_join_not_found
+        mov      eax, str_dg_join_not_found.size
+        mov      [join_error_len], eax
+        jmp      .server_err_done
+
+.forbidden:
+        mov      dword [join_error_ptr], str_dg_join_forbidden
+        mov      eax, str_dg_join_forbidden.size
+        mov      [join_error_len], eax
+
+.server_err_done:
+        pop      eax
+        cinvoke  json_value_free_ex, send_context + network_context.ctx_json_settings, eax
+        DEBUGF   1, "join: server rejected\n"
         mov      eax, -1
         ret
 
-.ok:
-        DEBUGF   1, "join: server accepted, waiting for sync\n"
-        xor      eax, eax
+.parse_fail:
+        mov      dword [join_error_ptr], str_dg_join_parse_err
+        mov      eax, str_dg_join_parse_err.size
+        mov      [join_error_len], eax
+        mov      eax, -1
+        ret
+
+.net_fail:
+        mov      dword [join_error_ptr], str_dg_join_net_err
+        mov      eax, str_dg_join_net_err.size
+        mov      [join_error_len], eax
+        mov      eax, -1
         ret
 
 

@@ -1608,51 +1608,34 @@ draw_main_window:
 
   @@:
 ; sidebar header:
-; compute input box position and size
-        mov      eax, WIN_MARGIN + SIDEBAR_CONTENT_MARGIN
-        mov      [join_input_box.left], eax
+; sidebar header label
+        mov      edx, str_rooms_label
+        mov      esi, str_rooms_label.size
+        mov      ecx, WIN_MARGIN + SIDEBAR_CONTENT_MARGIN
+        shl      ecx, 16
+        mov      eax, WIN_MARGIN + (SIDEBAR_HEADER_H - 16) / 2
+        add      ecx, eax
+        mov      ebp, COLOR_TXT_PRIMARY
+        call     draw_text_bold
 
-        mov      eax, WIN_MARGIN + SIDEBAR_HEADER_PAD_Y
-        mov      [join_input_box.top], eax
-
-        mov      eax, SIDEBAR_WIDTH
-        sub      eax, SIDEBAR_CONTENT_MARGIN       ; right side
-        sub      eax, SIDEBAR_JOIN_BTN_W           ; button
-        sub      eax, SIDEBAR_JOIN_BTN_GAP         ; gap
-        sub      eax, SIDEBAR_CONTENT_MARGIN       ; left side
-        mov      [join_input_box.width], eax
-
-        mov      eax, SIDEBAR_HEADER_H
-        sub      eax, SIDEBAR_HEADER_PAD_Y
-        sub      eax, SIDEBAR_HEADER_PAD_Y
-        mov      [join_input_box.height], eax
-
-; draw the input box
-        push     dword join_input_box
-        call     [edit_box_draw]
-
-; draw the + button
-        mov      ecx, WIN_MARGIN
-        add      ecx, SIDEBAR_WIDTH
-        sub      ecx, SIDEBAR_CONTENT_MARGIN
+; "+" button
+        mov      ecx, WIN_MARGIN + SIDEBAR_CONTENT_MARGIN + SIDEBAR_BUTTON_W
         sub      ecx, SIDEBAR_JOIN_BTN_W
         shl      ecx, 16
-        add      ecx, SIDEBAR_JOIN_BTN_W                ; ecx = <x, w>
+        add      ecx, SIDEBAR_JOIN_BTN_W                        ; ecx = <x, w>
 
-        mov      edx, WIN_MARGIN + SIDEBAR_HEADER_PAD_Y
+        mov      edx, WIN_MARGIN + SIDEBAR_JOIN_BTN_TOP
         shl      edx, 16
-        add      edx, SIDEBAR_JOIN_BTN_H                ; edx = <y, h>
+        add      edx, SIDEBAR_JOIN_BTN_H                        ; edx = <y, h>
 
         mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_JOIN_ID, COLOR_BTN_JOIN
 
-; "+" label centered on the button
-        mov      ecx, WIN_MARGIN
-        add      ecx, SIDEBAR_WIDTH
-        sub      ecx, SIDEBAR_CONTENT_MARGIN
+; "+" glyph centered on the button
+        mov      ecx, WIN_MARGIN + SIDEBAR_CONTENT_MARGIN + SIDEBAR_BUTTON_W
         sub      ecx, SIDEBAR_JOIN_BTN_W
         add      ecx, (SIDEBAR_JOIN_BTN_W - FONT_CHAR_W) / 2
         shl      ecx, 16
-        mov      eax, WIN_MARGIN + SIDEBAR_HEADER_PAD_Y
+        mov      eax, WIN_MARGIN + SIDEBAR_JOIN_BTN_TOP
         add      eax, (SIDEBAR_JOIN_BTN_H - SIDEBAR_JOIN_LBL_GLYPH_H) / 2
         add      ecx, eax
         mcall    SF_DRAW_TEXT, ecx, COLOR_BTN_JOIN_TEXT, str_plus, 1
@@ -1851,30 +1834,62 @@ draw_main_window:
         push     dword send_input_box
         call     [edit_box_draw]
 
+; dialog on top of everything
+        call     dialog_draw
+
         mcall    SF_REDRAW, SSF_END_DRAW
         call     release_state_lock
         ret
 
-join_clicked:
-        cmp      dword [join_input_box.size], 0
-        je       .done
 
-        lea      eax, [join_input_text]
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; join_do_it / join_clicked ;/////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;;============================================================================;;
+join_do_it:
+        cmp      dword [dialog_join_box.size], 0
+        je       .empty
+
+        lea      eax, [dialog_join_input]
         call     matrix_join_room
         test     eax, eax
-        jnz      .done
+        jnz      .fail
 
-; clear the input box on success
-        mov      dword [join_input_box.size], 0
-        mov      dword [join_input_box.pos], 0
-        push     dword join_input_box
-        call     [edit_box_draw]
+; clear and close
+        mov      dword [dialog_join_box.size], 0
+        mov      dword [dialog_join_box.pos], 0
+        mov      byte  [dialog_join_input], 0
+        mov      dword [join_error_ptr], 0
+        mov      dword [join_error_len], 0
+        call     dialog_close
+        jmp      redraw
+
+.empty:
+        mov      dword [join_error_ptr], str_dg_join_empty_err
+        mov      eax, str_dg_join_empty_err.size
+        mov      [join_error_len], eax
+        jmp      redraw
+
+.fail:
+        jmp      redraw
 
 .done:
         jmp      mainloop
 
+join_clicked:
+        mov      eax, DLG_JOIN
+        call     dialog_open
+        jmp      redraw
 
-leave_clicked:
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; leave_do_it / leave_clicked ;///////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;;============================================================================;;
+leave_do_it:
         mov      ebx, [active_room_ptr]
         test     ebx, ebx
         jz       .done
@@ -1952,6 +1967,12 @@ leave_clicked:
         jmp      mainloop
 
 
+leave_clicked:
+        mov      eax, DLG_LEAVE
+        call     dialog_open
+        jmp      redraw
+
+
 ;;============================================================================;;
 ;;----------------------------------------------------------------------------;;
 ; login_clicked ;/////////////////////////////////////////////////////////////;;
@@ -2012,7 +2033,7 @@ login_clicked:
 
 ;;============================================================================;;
 ;;----------------------------------------------------------------------------;;
-; send_clicked ;/////////////////////////////////////////////////////////////;;
+; send_clicked ;//////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;;============================================================================;;
 send_clicked:

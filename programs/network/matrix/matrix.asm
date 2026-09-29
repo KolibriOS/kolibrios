@@ -160,6 +160,9 @@ redraw:
         jmp      mainloop
 
 mainloop:
+        cmp      dword [dialog_kind], DLG_NONE
+        jne      .mainloop_dialog
+
         cmp      dword [current_window], 1
         jne      .check_sidebar_dirty
 
@@ -180,6 +183,19 @@ mainloop:
         jz       .wait_event
         call     redraw_sidebar
 
+.mainloop_dialog:
+        mcall    SF_WAIT_EVENT_TIMEOUT, SYNC_UI_TIMEOUT
+        
+        cmp      eax, 1
+        je       redraw
+        cmp      eax, 2
+        je       key_pressed
+        cmp      eax, 3
+        je       button
+        cmp      eax, 6
+        je       mouse
+        jmp      mainloop
+
 .wait_event:
         mcall    SF_WAIT_EVENT_TIMEOUT, SYNC_UI_TIMEOUT
 
@@ -192,10 +208,13 @@ mainloop:
         cmp      eax, 6                         ; mouse event
         je       mouse
 
-        jmp      mainloop                
+        jmp      mainloop        
 
 key_pressed:
         mcall    SF_GET_KEY                     ; clear key buffer
+
+        cmp      dword [dialog_kind], DLG_NONE
+        jne      .dialog_key_dispatch
 
         cmp      dword [current_window], 1
         je       .main_key
@@ -207,12 +226,11 @@ key_pressed:
 
         jmp      mainloop
 
-.main_key:
-        push     dword join_input_box
-        call     [edit_box_key]
-        cmp      ah, 13
-        je       join_clicked
+.dialog_key_dispatch:
+        call     dialog_handle_key
+        jmp      mainloop
 
+.main_key:
         push     dword send_input_box
         call     [edit_box_key]
         cmp      ah, 13
@@ -221,6 +239,9 @@ key_pressed:
         jmp      mainloop
 
 mouse:
+        cmp      dword [dialog_kind], DLG_NONE
+        jne      dialog_mouse_dispatch
+
         cmp      dword [current_window], 1
         je       .main_mouse
 
@@ -231,9 +252,6 @@ mouse:
         jmp      mainloop
 
 .main_mouse:
-        push     dword join_input_box
-        call     [edit_box_mouse]
-
         push     dword send_input_box
         call     [edit_box_mouse]
 
@@ -377,6 +395,9 @@ button:
         cmp      ah, 1                          ; window close
         je       exit
 
+        cmp      dword [dialog_kind], DLG_NONE
+        jne      dialog_button_dispatch
+
         cmp      ah, BTN_JOIN_ID
         je       join_clicked
 
@@ -393,6 +414,14 @@ button:
 
   @@:
         jmp      room_clicked                   ; for now all other buttons are room buttons
+
+dialog_button_dispatch:
+        call     dialog_handle_button
+        jmp      mainloop
+
+dialog_mouse_dispatch:
+        call     dialog_handle_mouse
+        jmp      mainloop
 
 room_clicked:
         movzx    eax, ah                        ; save clicked room index
@@ -505,7 +534,7 @@ align 4
 send_input_box            edit_box 0, 0, INPUTBOX_TOP, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_TEXT, COLOR_INPUT_SEL, 0x10000000, 400, input_text, mouse_dd, 0, 0, 0
 user_input_box            edit_box LOGIN_FIELD_WIDTH, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_TEXT, COLOR_INPUT_SEL, 0x10000000, 255, user_input_text, user_mouse_dd, 0, 0, 0
 pass_input_box            edit_box LOGIN_FIELD_WIDTH, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_TEXT, COLOR_INPUT_SEL, 0x10000000, 255, pass_input_text, pass_mouse_dd, ed_pass, 0, 0
-join_input_box            edit_box SIDEBAR_JOIN_BOX_W, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_TEXT, COLOR_INPUT_SEL, 0x10000000, 255, join_input_text, join_mouse_dd, 0, 0, 0
+dialog_join_box           edit_box 0, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_TEXT, COLOR_INPUT_SEL, 0x10000000, DIALOG_JOIN_BOX_MAXLEN, dialog_join_input, dialog_join_mouse_dd, 0, 0, 0
 chat_scrollbar            scrollbar SCROLLBAR_WIDTH, 0, 0, TOP_Y, SCROLLBAR_WIDTH, 0, 0, 0, COLOR_SCROLLBAR_BG, COLOR_SCROLLBAR_FRONT, COLOR_SCROLLBAR_LINE, 1
 sidebar_scrollbar         scrollbar SIDEBAR_SCROLLBAR_W, 0, 0, TOP_Y, SIDEBAR_SCROLLBAR_W, 0, 0, 0, COLOR_SCROLLBAR_BG, COLOR_SCROLLBAR_FRONT, COLOR_SCROLLBAR_LINE, SIDEBAR_SCROLLBAR_AR_OFFSET
 
@@ -583,6 +612,9 @@ dialog_cancel_y           dd 0
 dialog_primary_x          dd 0
 dialog_primary_y          dd 0
 
+join_error_ptr            dd 0
+join_error_len            dd 0
+dialog_join_mouse_dd      dd 0
 
 ; --- Rich text state ---
 style_run_count           dd 0
@@ -623,6 +655,20 @@ szZ str_message_deleted,  '[message deleted]'
 szZ str_message_edited,   ' (edited)'
 szZ str_ellipsis,         '...'
 szZ str_plus,             '+'
+szZ str_rooms_label,      'Rooms'
+szZ str_dg_leave_title,   'Leave room'
+szZ str_dg_leave_body1,   'Are you sure you want to leave'
+szZ str_dg_cancel,        'Cancel'
+szZ str_dg_leave_confirm, 'Leave'
+szZ str_dg_join_title,    'Join room'
+szZ str_dg_join_prompt,   'Enter a room ID or alias'
+szZ str_dg_join_confirm,  'Join'
+szZ str_dg_join_empty_err,'Please enter a room ID or alias'
+szZ str_dg_join_net_err,  'Could not reach the server'
+szZ str_dg_join_parse_err,'Unexpected server response'
+szZ str_dg_join_not_found,'Room not found'
+szZ str_dg_join_forbidden,'Cannot join this room'
+szZ str_dg_join_gen_err,  'Could not join room'
 
 ; --- HTML tags & entities ---
 szZ str_tag_b_open,       '<b>'
@@ -750,6 +796,9 @@ szZ key_prev_batch,       'prev_batch'
 szZ key_chunk,            'chunk'
 szZ key_end,              'end'
 szZ key_topic,            'topic'
+szZ key_errcode,          'errcode'
+szZ str_M_NOT_FOUND,      'M_NOT_FOUND'
+szZ str_M_FORBIDDEN,      'M_FORBIDDEN'
 
 ; --- API endpoints ---
 szZ str_login_path,       '/_matrix/client/v3/login'
@@ -813,6 +862,8 @@ filter_id_buf             rb 64
 next_batch_buf            rb 512
 
 login_error_text          rb 256
+
+dialog_join_input         rb DIALOG_JOIN_BOX_MAXLEN + 1
 
 md_plain_buf              rb 512
 md_html_buf               rb 4096

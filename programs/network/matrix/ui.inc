@@ -80,6 +80,9 @@ COLOR_BTN_JOIN_TEXT                     equ COLOR_BTN_TEXT
 COLOR_BTN_LEAVE                         equ 0x00A85040
 COLOR_BTN_LEAVE_TEXT                    equ FONT_ATTR or 0x00FFFFFF
 
+COLOR_BTN_JOIN_CONFIRM                  equ 0x003596FC
+COLOR_BTN_JOIN_CONFIRM_TEXT             equ FONT_ATTR or 0x00FFFFFF
+
 COLOR_BTN_ROOM                          equ 0x00E8EDF3
 COLOR_BTN_ROOM_ACTIVE                   equ 0x00FFFFFF
 COLOR_BTN_ROOM_TEXT                     equ COLOR_BTN_TEXT
@@ -121,31 +124,29 @@ SCROLLBAR_WIDTH                         equ 16
 ; sidebar header
 SIDEBAR_HEADER_H                        equ 34
 SIDEBAR_HEADER_PAD_Y                    equ 6
-SIDEBAR_JOIN_BTN_W                      equ 20
-SIDEBAR_JOIN_BTN_GAP                    equ 4 
-
 
 ; sidebar layout
 SIDEBAR_WIDTH                           equ 185
 SIDEBAR_SCROLLBAR_W                     equ SCROLLBAR_WIDTH
 SIDEBAR_SCROLLBAR_GAP                   equ 4
 SIDEBAR_CONTENT_MARGIN                  equ 8
-SIDEBAR_LEFT_MARGIN                     equ 10                              ; X of room name text
-SIDEBAR_TOP_MARGIN                      equ (SIDEBAR_HEADER_H + 8)          ; Y of first room button
-SIDEBAR_BOTTOM_MARGIN                   equ 8                               ; bottom padding of the room list
+SIDEBAR_LEFT_MARGIN                     equ 10
+SIDEBAR_TOP_MARGIN                      equ (SIDEBAR_HEADER_H + 8)
+SIDEBAR_BOTTOM_MARGIN                   equ 8
 SIDEBAR_BUTTON_W                        equ SIDEBAR_WIDTH - SIDEBAR_SCROLLBAR_W - SIDEBAR_SCROLLBAR_GAP - (SIDEBAR_CONTENT_MARGIN * 2)
 SIDEBAR_BUTTON_H                        equ 60
 SIDEBAR_SCROLLBAR_AR_OFFSET             equ SIDEBAR_BUTTON_H
-SIDEBAR_JOIN_BTN_H                      equ (SIDEBAR_HEADER_H - SIDEBAR_HEADER_PAD_Y * 2)
+
+; '+' button
+SIDEBAR_JOIN_BTN_W                      equ 22
+SIDEBAR_JOIN_BTN_H                      equ 22
+SIDEBAR_JOIN_BTN_TOP                    equ ((SIDEBAR_HEADER_H - SIDEBAR_JOIN_BTN_H) / 2)
+
 SIDEBAR_BUTTON_PAD_X                    equ 6
 SIDEBAR_BUTTON_PAD_Y                    equ 12
 SIDEBAR_BUTTON_TEXT_PAD                 equ 12
 SIDEBAR_ACCENT_W                        equ 3
 SIDEBAR_JOIN_LBL_GLYPH_H                equ 13
-
-
-; input
-SIDEBAR_JOIN_BOX_W                      equ 120
 
 
 ;; --- chat area ---
@@ -258,3 +259,11 @@ DIALOG_BTN_BOTTOM_MARGIN                equ 16
 BTN_DIALOG_CANCEL_ID                    equ 20
 BTN_DIALOG_PRIMARY_ID                   equ 21
 
+DLG_JOIN                                equ 2
+DIALOG_H_JOIN                           equ 200
+DIALOG_JOIN_PROMPT_TOP                  equ DIALOG_BODY_TOP
+DIALOG_JOIN_BOX_TOP                     equ DIALOG_BODY_TOP + 24
+DIALOG_JOIN_BOX_H                       equ 24
+DIALOG_JOIN_ERR_TOP                     equ DIALOG_JOIN_BOX_TOP + DIALOG_JOIN_BOX_H + 8
+DIALOG_JOIN_BOX_MAXLEN                  equ 128
+DIALOG_JOIN_ERR_MAX                     equ 200
