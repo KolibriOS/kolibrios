@@ -429,6 +429,88 @@ get_json_key_value:
 
 
 ;;============================================================================;;
+; get_bundled_edit_body ;/////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Reads the server-bundled edit.                                             ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = event object (json_value* of type json_object)                  ;;
+;< OUT: eax = body pointer, 0 if no bundled edit                              ;;
+;<      ecx = body length                                                     ;;
+;<      [bundled_edit_ts] = the edit's ts, or 0 if no bundled edit            ;;
+;;============================================================================;;
+get_bundled_edit_body:
+        push    ebx edx
+
+        mov     dword [bundled_edit_ts], 0
+
+        mov     eax, key_unsigned
+        call    get_json_key_value
+        test    edx, edx
+        jz      .none
+
+        mov     ebx, edx
+        mov     eax, key_m_relations
+        call    get_json_key_value
+        test    edx, edx
+        jz      .none
+
+        mov     ebx, edx
+        mov     eax, str_m_replace
+        call    get_json_key_value
+        test    edx, edx
+        jz      .none
+
+        mov     [bundled_replace_obj], edx      ; save m.replace object
+
+; extract origin_server_ts
+        mov     ebx, edx
+        mov     eax, key_origin_server_ts
+        call    get_json_key_value
+        test    edx, edx
+        jz      .none
+        mov     eax, [edx + json_value.u_length]
+        mov     ecx, [edx + json_value.u_ptr]
+        push    eax
+        mov     eax, ecx
+        xor     edx, edx
+        mov     ecx, 1000                       ; convert ms to seconds
+        div     ecx
+        pop     eax
+        div     ecx
+        mov     [bundled_edit_ts], eax
+
+; now read the bundled body
+        mov     ebx, [bundled_replace_obj]
+        mov     eax, key_content
+        call    get_json_key_value
+        test    edx, edx
+        jz      .none
+
+        mov     ebx, edx
+        mov     eax, key_new_content
+        call    get_json_key_value
+        test    edx, edx
+        jz      .none
+
+        mov     ebx, edx
+        mov     eax, key_body
+        call    get_json_key_value
+        test    edx, edx
+        jz      .none
+
+        mov     eax, [edx + json_value.u_ptr]
+        mov     ecx, [edx + json_value.u_length]
+        pop     edx ebx
+        ret
+
+.none:
+        xor     eax, eax
+        xor     ecx, ecx
+        pop     edx ebx
+        ret
+
+
+;;============================================================================;;
 ; find_newest_event_of_type ;/////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Scans an events array backward for the first event whose "type" field      ;;
@@ -853,12 +935,18 @@ append_message_to_room:
         lea      esi, [esi + Message.event_id]
         lea      edi, [eax + Message.event_id]
         call     copy_asciiz
-        mov      dword [eax + Message.flags], 0
+        mov      esi, [append_frame.src]
+        mov      esi, [esi + Message.flags]
+        mov      [eax + Message.flags], esi
 
 ; origin_server_ts
         mov      esi, [append_frame.src]
         mov      esi, [esi + Message.origin_ts]
         mov      [eax + Message.origin_ts], esi
+
+        mov      esi, [append_frame.src]
+        mov      esi, [esi + Message.edit_ts]
+        mov      [eax + Message.edit_ts], esi
 
         inc      dword [ebx + Room.msg_count]
 
@@ -999,12 +1087,18 @@ prepend_message_to_room:
         lea      esi, [esi + Message.event_id]
         lea      edi, [eax + Message.event_id]
         call     copy_asciiz
-        mov      dword [eax + Message.flags], 0
+        mov      esi, [prepend_frame.src]
+        mov      esi, [esi + Message.flags]
+        mov      [eax + Message.flags], esi
 
 ; origin_server_ts
         mov      esi, [prepend_frame.src]
         mov      esi, [esi + Message.origin_ts]
         mov      [eax + Message.origin_ts], esi
+
+        mov      esi, [append_frame.src]
+        mov      esi, [esi + Message.edit_ts]
+        mov      [eax + Message.edit_ts], esi
 
         inc      dword [ebx + Room.msg_count]
 
@@ -1097,6 +1191,9 @@ apply_matrix_event:
         test    eax, eax
         jz      .new_message
 
+        cmp     dword [pag_edit_pass], 1                ; first pass ?
+        je      .done
+
 ; --- edit path ---
         mov     ebx, [aev_event]
         mov     eax, key_content
@@ -1128,7 +1225,33 @@ apply_matrix_event:
         test    ebx, ebx
         jz      .done
 
-        push    ebx                                     ; target Message*
+        push    ebx                                     ; save target Message*
+
+; extract the edit's origin_server_ts
+        mov     ebx, [aev_event]
+        mov     eax, key_origin_server_ts
+        call    get_json_key_value
+        test    edx, edx
+        jz      .edit_drop
+        mov     eax, [edx + json_value.u_length]
+        mov     ecx, [edx + json_value.u_ptr]
+        push    eax
+        mov     eax, ecx
+        xor     edx, edx
+        mov     ecx, 1000
+        div     ecx
+        pop     eax
+        div     ecx                                     ; eax = edit_ts (seconds)
+
+; check against the target's existing edit_ts
+        mov     ebx, [esp]                              ; target Message*
+        cmp     [ebx + Message.edit_ts], eax
+        jge     .edit_drop                              ; existing >= new? skip
+
+; store the new edit_ts
+        mov     [ebx + Message.edit_ts], eax
+
+; get the edit's new body
         mov     ebx, [aev_event]
         mov     eax, key_content
         call    get_json_key_value
@@ -1158,6 +1281,9 @@ apply_matrix_event:
 
 ; --- redaction path ---
 .redaction:
+        cmp     dword [pag_edit_pass], 1                ; first pass?
+        je      .done
+
         mov     ebx, [aev_event]
         mov     eax, key_content
         call    get_json_key_value
@@ -1197,6 +1323,9 @@ apply_matrix_event:
 
 ; --- new message path ---
 .new_message:
+        cmp     dword [pag_edit_pass], 2                ; second pass?
+        je      .done
+
         mov     ebx, [aev_event]
         mov     eax, key_event_id
         call    get_json_key_value
@@ -1237,9 +1366,15 @@ apply_matrix_event:
         mov     dword [msg_origin_ts], 0
 
 .have_ts:
+; timezone detection only for fresh events
+        cmp     dword [aev_mode], 0             ; append mode?
+        jne     .skip_tz
+
+; detect the timezone
         mov     eax, [msg_origin_ts]
         call    tz_detect
 
+.skip_tz:
 ; dedup
         mov     ebx, [aev_room]
         mov     eax, [aev_scratch]
@@ -1262,6 +1397,8 @@ apply_matrix_event:
 
         mov     eax, [msg_origin_ts]
         mov     [esp + Message.origin_ts], eax
+        
+        mov     dword [esp + Message.edit_ts], 0
 
         mov     ebx, [aev_event]
         mov     eax, key_sender
@@ -1274,6 +1411,23 @@ apply_matrix_event:
         mov     [esp + Message.sender_ptr], eax
         mov     [esp + Message.sender_len], ecx
 
+; initialize flags to 0
+        mov     dword [esp + Message.flags], 0
+
+; try server-bundled edit first
+        mov     ebx, [aev_event]
+        call    get_bundled_edit_body
+        test    eax, eax
+        jz      .no_bundled_edit
+
+        mov     [esp + Message.body_ptr], eax
+        mov     [esp + Message.body_len], ecx
+        or      dword [esp + Message.flags], MESSAGE_FLAG_EDITED
+        mov     eax, [bundled_edit_ts]
+        mov     [esp + Message.edit_ts], eax
+        jmp     .have_body
+
+.no_bundled_edit:
         mov     ebx, [aev_event]
         mov     eax, key_content
         call    get_json_key_value                      ; content
@@ -1291,6 +1445,7 @@ apply_matrix_event:
         mov     [esp + Message.body_ptr], eax
         mov     [esp + Message.body_len], ecx
 
+.have_body:
         mov     esi, esp
         mov     ebx, [aev_room]
         cmp     dword [aev_mode], 0
@@ -1703,6 +1858,7 @@ map_rooms_from_sync:
         jnz      .room_loop
 
 .done:
+        mov      dword [sync_dirty_sidebar], 1
         xor      eax, eax
         ret
 

@@ -159,13 +159,24 @@ redraw:
         jmp      mainloop
 
 mainloop:
+        cmp      dword [current_window], 1
+        jne      .check_sidebar_dirty
+
         xor      eax, eax
         xchg     eax, [sync_dirty]
         test     eax, eax
-        jz       .wait_event
+        jz       .check_sidebar_dirty
+        call     redraw_chat
+
+.check_sidebar_dirty:
         cmp      dword [current_window], 1
         jne      .wait_event
-        call     redraw
+
+        xor      eax, eax
+        xchg     eax, [sync_dirty_sidebar]
+        test     eax, eax
+        jz       .wait_event
+        call     redraw_sidebar
 
 .wait_event:
         mcall    SF_WAIT_EVENT_TIMEOUT, SYNC_UI_TIMEOUT
@@ -272,7 +283,8 @@ mouse:
 
 .wheel_chat_unlock:
         call     release_state_lock
-        jmp      redraw
+        call     redraw_chat
+        jmp      mainloop
 
 ; wheel over sidebar
 .wheel_sidebar:
@@ -352,13 +364,14 @@ mouse:
         call     release_state_lock
 
 .mouse_draw:
-        call     redraw                            ; TODO: optimize to redraw only chat area
+        call     redraw_chat
 
   @@:
         jmp      mainloop
 
 button:
         mcall    SF_GET_BUTTON
+        DEBUGF   1, "btn: ah=%d\n", eax
         cmp      ah, 1                          ; window close
         je       exit
 
@@ -575,6 +588,11 @@ bold_esi                  dd 0
 status_len                dd 0
 status_bg                 dd 0
 
+mm_last_line_len          dd 0
+
+bundled_edit_ts           dd 0
+bundled_replace_obj       dd 0
+
 ; --- Strings ---
 szZ str_title,            'Matrix Client'
 szZ str_send,             'Send'
@@ -615,6 +633,7 @@ removed_room_index        dd 0
 initial_sync_done         dd 0
 state_lock                dd 0
 sync_dirty                dd 0
+sync_dirty_sidebar        dd 0
 sync_stop                 dd 0
 sync_worker_alive         dd 0
 sync_worker_tid           dd 0
@@ -645,6 +664,8 @@ pag_chain_count           dd 0
 auto_pag_count            dd 0
 pag_old_scroll            dd 0
 sync_pre_msg_count        dd 0
+
+pag_edit_pass             dd 0
 
 join_mouse_dd             dd 0
 join_input_status_ptr     dd 0
@@ -677,6 +698,8 @@ szZ str_m_replace,        'm.replace'
 szZ key_state_key,        'state_key'
 szZ key_displayname,      'displayname'
 szZ str_m_room_member,    'm.room.member'
+szZ key_unsigned,         'unsigned'
+szZ key_m_relations,      'm.relations'
 
 ; --- HTTP states ---
 szZ homeserver_url,       'https://matrix.org'

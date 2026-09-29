@@ -669,9 +669,37 @@ process_pagination:
         mov      eax, [chat_scroll_offset]
         mov      [pag_old_scroll], eax
 
-.chunk_loop:
-; iterate chunk from 0 to n-1, prepending each event
-        cmp      dword [sync_stop], 0                   ; abandon on shutdown
+        mov      dword [pag_work_chunk_idx], 0
+
+; pass 1: add new messages (skip edits and redactions)
+        mov      dword [pag_edit_pass], 1
+
+.chunk_loop_p1:
+        cmp      dword [sync_stop], 0
+        jnz      .apply_done
+
+        mov      eax, [pag_work_chunk_idx]
+        cmp      eax, [pag_work_chunk_count]
+        jae      .chunk_p1_done
+
+        mov      ecx, [pag_work_chunk_array]
+        mov      edx, [ecx + eax*4]
+
+        mov      ebx, [pag_work_room_ptr]
+        lea      edi, [pag_context + network_context.ctx_scratch]
+        mov      esi, 1
+        call     apply_matrix_event
+
+        inc      dword [pag_work_chunk_idx]
+        jmp      .chunk_loop_p1
+
+.chunk_p1_done:
+; pass 2: apply edits and redactions
+        mov      dword [pag_edit_pass], 2
+        mov      dword [pag_work_chunk_idx], 0
+
+.chunk_loop_p2:
+        cmp      dword [sync_stop], 0
         jnz      .apply_done
 
         mov      eax, [pag_work_chunk_idx]
@@ -679,15 +707,15 @@ process_pagination:
         jae      .chunk_done
 
         mov      ecx, [pag_work_chunk_array]
-        mov      edx, [ecx + eax*4]                     ; this event object
+        mov      edx, [ecx + eax*4]
 
         mov      ebx, [pag_work_room_ptr]
         lea      edi, [pag_context + network_context.ctx_scratch]
-        mov      esi, 1                                 ; mode = PREPEND
+        mov      esi, 1
         call     apply_matrix_event
 
         inc      dword [pag_work_chunk_idx]
-        jmp      .chunk_loop
+        jmp      .chunk_loop_p2
 
 .chunk_done:
 ; compute how many messages were actually prepended
@@ -757,6 +785,7 @@ process_pagination:
         mov      dword [ebx + Room.pag_state], 2
 
 .apply_done:
+        mov      dword [pag_edit_pass], 0
         call     release_state_lock
 
 ; check if we should chain another pagination request
