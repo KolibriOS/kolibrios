@@ -558,6 +558,7 @@ map_mxid_ptr              dd 0
 map_mxid_len              dd 0
 map_name_ptr              dd 0
 map_name_len              dd 0
+map_rooms_all             dd 0
 
 msg_origin_ts             dd 0
 
@@ -682,6 +683,7 @@ szZ key_sender,           'sender'
 szZ key_body,             'body'
 szZ key_rooms,            'rooms'
 szZ key_join,             'join'
+szZ key_leave,            'leave'
 szZ key_type,             'type'
 szZ key_content,          'content'
 szZ key_redacts,          'redacts'
@@ -752,7 +754,7 @@ szZ str_join_path,        '/_matrix/client/v3/join/'
 szZ str_leave_path_p2,    '/leave'
 szZ str_forget_path_p2,   '/forget'
 
-szZ filter_body,          '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.avatar","m.room.member"]},"timeline":{"limit":20}}}'
+szZ filter_body,          '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"include_leave":true,"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.avatar","m.room.member"]},"timeline":{"limit":20}}}'
 
 ; p1 + escaped message body + p2
 szZ json_send_p1,         '{"msgtype":"m.text","body":"'

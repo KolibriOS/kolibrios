@@ -20,7 +20,7 @@ FONT_NUM                                equ 1
 FONT_MULT                               equ 1
 FONT_ATTR                               equ (FONT_NUM shl 28) or ((FONT_MULT - 1) shl 24)
 
-FONT_NUM_SMALL                          equ 1       
+FONT_NUM_SMALL                          equ 0      
 FONT_MULT_SMALL                         equ 1
 FONT_ATTR_SMALL                         equ (FONT_NUM_SMALL shl 28) or ((FONT_MULT_SMALL - 1) shl 24)
 
@@ -134,7 +134,7 @@ SIDEBAR_LEFT_MARGIN                     equ 10                              ; X 
 SIDEBAR_TOP_MARGIN                      equ (SIDEBAR_HEADER_H + 8)          ; Y of first room button
 SIDEBAR_BOTTOM_MARGIN                   equ 8                               ; bottom padding of the room list
 SIDEBAR_BUTTON_W                        equ SIDEBAR_WIDTH - SIDEBAR_SCROLLBAR_W - SIDEBAR_SCROLLBAR_GAP - (SIDEBAR_CONTENT_MARGIN * 2)
-SIDEBAR_BUTTON_H                        equ 52
+SIDEBAR_BUTTON_H                        equ 60
 SIDEBAR_SCROLLBAR_AR_OFFSET             equ SIDEBAR_BUTTON_H
 SIDEBAR_JOIN_BTN_H                      equ (SIDEBAR_HEADER_H - SIDEBAR_HEADER_PAD_Y * 2)
 SIDEBAR_BUTTON_PAD_X                    equ 6

@@ -1486,9 +1486,89 @@ map_rooms_from_sync:
         jmp      .bad_shape
 
 .rooms_found:
+        mov      [map_rooms_all], edx                           ; save 'rooms' object
         mov      ebx, edx
+
+; remove rooms users have left
+        mov      eax, key_leave
+        call     get_json_key_value                             ; get 'rooms.leave' object
+        test     edx, edx
+        jz       .no_leaves
+
+        cmp      dword [edx + json_value.type], json_object
+        jne      .no_leaves
+
+        mov      esi, [edx + json_value.u_ptr]
+        mov      ecx, [edx + json_value.u_length]
+        test     ecx, ecx
+        jz       .no_leaves
+
+.leave_loop:
+        push     ecx esi
+
+        mov      eax, [esi + json_object_entry.name]            ; room id
+        call     find_room_by_id
+        test     ebx, ebx
+        jz       .leave_skip
+
+; compute the index of the room being removed
+        mov      eax, ebx
+        sub      eax, room_array
+        xor      edx, edx
+        mov      ecx, sizeof.Room
+        div      ecx
+
+; adjust active_room
+        mov      edx, [active_room]
+        cmp      edx, eax
+        jbe      .leave_skip_adj
+        dec      edx
+        mov      [active_room], edx
+
+.leave_skip_adj:
+
+        call     remove_room_from_array
+
+.leave_skip:
+        pop      esi ecx
+        add      esi, sizeof.json_object_entry
+        dec      ecx
+        jnz      .leave_loop
+
+; rebuild active_room_ptr once, after all removals
+        mov      edx, [active_room]
+        mov      eax, [room_count]
+        cmp      edx, eax
+        jb       .leave_active_ok
+        test     eax, eax
+        jz       .leave_no_rooms
+        dec      eax
+        mov      edx, eax
+
+.leave_active_ok:
+        mov      [active_room], edx
+        mov      ebx, edx
+        imul     ebx, sizeof.Room
+        add      ebx, room_array
+        mov      [active_room_ptr], ebx
+        mov      eax, [ebx + Room.scroll_offset]
+        cmp      eax, 0xFFFFFFFF
+        jne      .leave_set_scroll
+        mov      eax, 0x7FFFFFFF
+
+.leave_set_scroll:
+        mov      [chat_scroll_offset], eax
+        jmp      .no_leaves
+
+.leave_no_rooms:
+        mov      dword [active_room], 0
+        mov      dword [active_room_ptr], 0
+        mov      dword [chat_scroll_offset], 0
+
+.no_leaves:
+        mov      ebx, [map_rooms_all]
         mov      eax, key_join
-        call     get_json_key_value                             ; get 'join' object
+        call     get_json_key_value                             ; get 'rooms.join' object
         test     edx, edx
         jnz      .join_found
         jmp      .bad_shape
@@ -1869,12 +1949,14 @@ map_rooms_from_sync:
 
 .nothing_to_map:
         DEBUGF   1, " . map: rooms.join is empty\n"
+        mov      dword [sync_dirty], 1
         mov      dword [sync_dirty_sidebar], 1
         mov      eax, -1
         ret
 
 .bad_shape:
         DEBUGF   1, " . map: sync response has no usable rooms.join\n"
+        mov      dword [sync_dirty], 1
         mov      dword [sync_dirty_sidebar], 1
         mov      eax, -1
         ret
