@@ -672,19 +672,26 @@ redraw_sidebar:
         call     acquire_state_lock
         mcall    SF_REDRAW, SSF_BEGIN_DRAW
 
-; clear the room list region only
+; clear top strip
         mov      ebx, WIN_MARGIN
         shl      ebx, 16
-        add      ebx, SIDEBAR_WIDTH                      ; ebx = <x, w>
-
+        add      ebx, SIDEBAR_WIDTH
         mov      ecx, [sidebar_list_top]
         shl      ecx, 16
-        mov      eax, [sidebar_list_bottom]
-        sub      eax, [sidebar_list_top]
-        add      ecx, eax                                ; ecx = <y, h>
-
+        add      ecx, SIDEBAR_BUTTON_H
         mcall    SF_DRAW_RECT, ebx, ecx, COLOR_BG_SIDEBAR
 
+; clear bottom strip
+        mov      ebx, WIN_MARGIN
+        shl      ebx, 16
+        add      ebx, SIDEBAR_WIDTH
+        mov      ecx, [sidebar_list_bottom]
+        sub      ecx, SIDEBAR_BUTTON_H
+        shl      ecx, 16
+        add      ecx, SIDEBAR_BUTTON_H
+        mcall    SF_DRAW_RECT, ebx, ecx, COLOR_BG_SIDEBAR
+
+; draw buttons on top
         call     draw_sidebar_rooms
 
         mov      eax, [sidebar_scrollbar.max_area]
@@ -1235,7 +1242,6 @@ draw_main_window:
 ;-----------------------------
 
 .sidebar:
-; draw sidebar background
 ; draw sidebar background
         mov      ebx, WIN_MARGIN
         shl      ebx, 16
