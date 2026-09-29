@@ -670,6 +670,7 @@ draw_sidebar_rooms:
 ;;============================================================================;;
 redraw_sidebar:
         call     acquire_state_lock
+        call     layout_compute
 
 ; clear top strip
         mov      ebx, WIN_MARGIN
@@ -774,10 +775,32 @@ clamp_chat_scroll:
 redraw_chat:
         call     acquire_state_lock
 
+        call     layout_compute
+
 ; ensure chat_scroll_offset is a valid index (may be 0x7FFFFFFF sentinel)
         call     clamp_chat_scroll
 
 ; clear the entire chat content area
+        cmp      dword [rc_clear_header], 0
+        jz       .skip_header_clear
+
+        mov      ebx, WIN_MARGIN + SIDEBAR_WIDTH + PANEL_GAP
+        shl      ebx, 16
+        mov      eax, [xsize]
+        sub      eax, SIDEBAR_WIDTH
+        sub      eax, PANEL_GAP
+        sub      eax, WIN_MARGIN * 2
+        add      ebx, eax
+
+        mov      ecx, WIN_MARGIN
+        shl      ecx, 16
+        add      ecx, CHAT_HEADER_H
+        mcall    SF_DRAW_RECT, ebx, ecx, COLOR_BG_CHAT
+
+        mov      dword [rc_clear_header], 0
+
+.skip_header_clear:
+; clear the chat content area
         mov      ebx, WIN_MARGIN + SIDEBAR_WIDTH + PANEL_GAP
         shl      ebx, 16
         mov      eax, [xsize]

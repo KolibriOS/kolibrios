@@ -1858,6 +1858,7 @@ map_rooms_from_sync:
         jnz      .room_loop
 
 .done:
+        mov      dword [sync_dirty], 1
         mov      dword [sync_dirty_sidebar], 1
         xor      eax, eax
         ret
@@ -1868,10 +1869,12 @@ map_rooms_from_sync:
 
 .nothing_to_map:
         DEBUGF   1, " . map: rooms.join is empty\n"
+        mov      dword [sync_dirty_sidebar], 1
         mov      eax, -1
         ret
 
 .bad_shape:
         DEBUGF   1, " . map: sync response has no usable rooms.join\n"
+        mov      dword [sync_dirty_sidebar], 1
         mov      eax, -1
         ret

@@ -166,6 +166,7 @@ mainloop:
         xchg     eax, [sync_dirty]
         test     eax, eax
         jz       .check_sidebar_dirty
+        mov      dword [rc_clear_header], 1
         call     redraw_chat
 
 .check_sidebar_dirty:
@@ -666,6 +667,7 @@ pag_old_scroll            dd 0
 sync_pre_msg_count        dd 0
 
 pag_edit_pass             dd 0
+rc_clear_header           dd 0
 
 join_mouse_dd             dd 0
 join_input_status_ptr     dd 0
