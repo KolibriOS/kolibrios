@@ -68,6 +68,7 @@ include "thread.inc"
 include "text.inc"
 include "rich.inc"
 include "gui.inc"
+include "dialog.inc"
 include "json.inc"
 include "mapper.inc"
 include "utils.inc"
@@ -570,6 +571,18 @@ aev_room                  dd 0
 aev_event                 dd 0
 aev_scratch               dd 0
 aev_mode                  dd 0
+
+; --- Dialog states ---
+dialog_kind               dd 0
+dialog_left               dd 0
+dialog_top                dd 0
+dialog_w                  dd 0
+dialog_h                  dd 0
+dialog_cancel_x           dd 0
+dialog_cancel_y           dd 0
+dialog_primary_x          dd 0
+dialog_primary_y          dd 0
+
 
 ; --- Rich text state ---
 style_run_count           dd 0

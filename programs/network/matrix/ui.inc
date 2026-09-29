@@ -43,7 +43,7 @@ COLOR_BG_FRAME                          equ 0x00A0A5B0
 COLOR_BG_WINDOW                         equ 0x00FFFFFF
 COLOR_BG_SIDEBAR                        equ 0x00F2F5F8
 COLOR_BG_CHAT                           equ 0x00FFFFFF
-COLOR_LINE                              equ 0x00E0E6EC
+COLOR_LINE                              equ 0x00B0B0B0
 COLOR_LOADING_BG                        equ 0x00E0EEFF
 COLOR_STATUS_BG                         equ 0x00F0F0F0
 
@@ -234,6 +234,27 @@ ELLIPSIS_CHARS                          equ 3
 ;; --- text style vertical offsets ---
 BOLD_X_OFFSET                           equ 1
 FONT_HEADING_BOLD_DX                    equ BOLD_X_OFFSET
-STRIKE_Y_OFFSET                         equ 5
+STRIKE_Y_OFFSET                         equ 8
 UNDERLINE_Y_OFFSET                      equ 13
+
+
+;;============================================================
+;; DIALOGS
+;;============================================================
+
+DLG_NONE                                equ 0
+DLG_LEAVE                               equ 1
+
+DIALOG_W                                equ 400
+DIALOG_H_LEAVE                          equ 160
+DIALOG_PAD                              equ 20
+DIALOG_TITLE_TOP                        equ 14
+DIALOG_BODY_TOP                         equ 46
+DIALOG_BTN_W                            equ 90
+DIALOG_BTN_H                            equ BUTTON_H
+DIALOG_BTN_GAP                          equ 12
+DIALOG_BTN_BOTTOM_MARGIN                equ 16
+
+BTN_DIALOG_CANCEL_ID                    equ 20
+BTN_DIALOG_PRIMARY_ID                   equ 21
 

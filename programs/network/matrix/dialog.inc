@@ -1,0 +1,479 @@
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;                                                             ;;
+;; Copyright (C) KolibriOS team 2026. All rights reserved.     ;;
+;; Distributed under terms of the GNU General Public License   ;;
+;;                                                             ;;
+;;              GNU GENERAL PUBLIC LICENSE                     ;;
+;;                 Version 2, June 1991                        ;;
+;;                                                             ;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+
+;;============================================================================;;
+; dialog_open ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Opens a dialog of the given kind.                                          ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = DLG_*                                                           ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+dialog_open:
+        mov      [dialog_kind], eax
+
+        cmp      eax, DLG_JOIN
+        jne      .done
+
+; clear input and error
+        mov      dword [dialog_join_box.size], 0
+        mov      dword [dialog_join_box.pos], 0
+        mov      byte  [dialog_join_input], 0
+        mov      dword [join_error_ptr], 0
+        mov      dword [join_error_len], 0
+
+.done:
+        ret
+
+
+;;============================================================================;;
+; dialog_close ;//////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Closes any open dialog.                                                    ;;
+;;============================================================================;;
+dialog_close:
+        mov      dword [dialog_kind], DLG_NONE
+        ret
+
+
+;;============================================================================;;
+; dialog_compute_layout ;/////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Centers the dialog card on the window and derives the two button rects.    ;;
+;;============================================================================;;
+dialog_compute_layout:
+        mov      dword [dialog_w], DIALOG_W
+
+; height depends on kind
+        mov      eax, DIALOG_H_LEAVE
+        cmp      dword [dialog_kind], DLG_JOIN
+        jne      @f
+        mov      eax, DIALOG_H_JOIN
+
+  @@:
+        mov      [dialog_h], eax
+
+; left = (xsize - w) / 2
+        mov      eax, [xsize]
+        sub      eax, [dialog_w]
+        sar      eax, 1
+        mov      [dialog_left], eax
+
+; top = (ysize - h) / 2
+        mov      eax, [ysize]
+        sub      eax, [dialog_h]
+        sar      eax, 1
+        mov      [dialog_top], eax
+
+; button row Y position
+        mov      edx, eax
+        add      edx, [dialog_h]
+        sub      edx, DIALOG_BTN_BOTTOM_MARGIN
+        sub      edx, DIALOG_BTN_H
+        mov      [dialog_cancel_y], edx
+        mov      [dialog_primary_y], edx
+
+; button row X positions
+        mov      eax, DIALOG_BTN_W
+        shl      eax, 1
+        add      eax, DIALOG_BTN_GAP
+        mov      ecx, [dialog_w]
+        sub      ecx, eax
+        sar      ecx, 1
+        add      ecx, [dialog_left]
+        mov      [dialog_cancel_x], ecx
+
+        add      ecx, DIALOG_BTN_W
+        add      ecx, DIALOG_BTN_GAP
+        mov      [dialog_primary_x], ecx
+
+; join-dialog input box geometry
+        cmp      dword [dialog_kind], DLG_JOIN
+        jne      .no_join_box
+
+        mov      eax, [dialog_left]
+        add      eax, DIALOG_PAD
+        mov      [dialog_join_box.left], eax
+
+        mov      eax, [dialog_top]
+        add      eax, DIALOG_JOIN_BOX_TOP
+        mov      [dialog_join_box.top], eax
+
+        mov      dword [dialog_join_box.width], DIALOG_W - DIALOG_PAD * 2
+
+.no_join_box:
+        ret
+
+
+;;============================================================================;;
+; dialog_draw_frame ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws the border, card, and title of the dialog.                           ;;
+;;============================================================================;;
+dialog_draw_frame:
+        push     eax ebx ecx edx esi ebp
+
+; border
+        mov      ebx, [dialog_left]
+        dec      ebx
+        shl      ebx, 16
+        mov      eax, [dialog_w]
+        add      eax, 2
+        add      ebx, eax
+
+        mov      ecx, [dialog_top]
+        dec      ecx
+        shl      ecx, 16
+        mov      eax, [dialog_h]
+        add      eax, 2
+        add      ecx, eax
+
+        mov      edx, COLOR_LINE
+        mcall    SF_DRAW_RECT, ebx, ecx, edx
+
+; card
+        mov      ebx, [dialog_left]
+        shl      ebx, 16
+        mov      eax, [dialog_w]
+        add      ebx, eax
+
+        mov      ecx, [dialog_top]
+        shl      ecx, 16
+        mov      eax, [dialog_h]
+        add      ecx, eax
+
+        mov      edx, COLOR_BG_WINDOW
+        mcall    SF_DRAW_RECT, ebx, ecx, edx
+
+; title text
+        mov      edx, str_dg_leave_title
+        mov      esi, str_dg_leave_title.size
+        cmp      dword [dialog_kind], DLG_JOIN
+        jne      @f
+        mov      edx, str_dg_join_title
+        mov      esi, str_dg_join_title.size
+
+  @@:
+        mov      ecx, [dialog_left]
+        add      ecx, DIALOG_PAD
+        shl      ecx, 16
+        mov      eax, [dialog_top]
+        add      eax, DIALOG_TITLE_TOP
+        add      ecx, eax
+        mov      ebp, COLOR_TXT_PRIMARY
+        call     draw_text_bold
+
+        pop      ebp esi edx ecx ebx eax
+        ret
+
+
+;;============================================================================;;
+; dialog_draw_leave_body ;////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws the leave-dialog body: a static question and the room name.          ;;
+;;============================================================================;;
+dialog_draw_leave_body:
+        push     eax ebx ecx edx esi ebp
+
+; static line
+        mov      edx, str_dg_leave_body1
+        mov      esi, str_dg_leave_body1.size
+        mov      ecx, [dialog_left]
+        add      ecx, DIALOG_PAD
+        shl      ecx, 16
+        mov      eax, [dialog_top]
+        add      eax, DIALOG_BODY_TOP
+        add      ecx, eax
+        mov      ebp, COLOR_TXT_SECONDARY
+        mcall    SF_DRAW_TEXT, ecx, ebp, edx, esi
+
+; room name
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       .done
+
+        lea      edx, [ebx + Room.name]
+        mov      esi, [ebx + Room.name_len]
+        test     esi, esi
+        jz       .done
+        dec      esi
+        test     esi, esi
+        jz       .done
+
+        mov      ecx, [dialog_left]
+        add      ecx, DIALOG_PAD
+        shl      ecx, 16
+        mov      eax, [dialog_top]
+        add      eax, DIALOG_BODY_TOP + SENDER_LINE_H + 4
+        add      ecx, eax
+        mov      ebp, COLOR_TXT_ACCENT
+        call     draw_text_bold
+
+.done:
+        pop      ebp esi edx ecx ebx eax
+        ret
+
+
+;;============================================================================;;
+; dialog_draw_join_body ;/////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws the join-dialog body: a prompt label and the edit box.               ;;
+;;============================================================================;;
+dialog_draw_join_body:
+        push     eax ebx ecx edx esi ebp
+
+; prompt label
+        mov      edx, str_dg_join_prompt
+        mov      esi, str_dg_join_prompt.size
+        mov      ecx, [dialog_left]
+        add      ecx, DIALOG_PAD
+        shl      ecx, 16
+        mov      eax, [dialog_top]
+        add      eax, DIALOG_BODY_TOP
+        add      ecx, eax
+        mov      ebp, COLOR_TXT_SECONDARY
+        mcall    SF_DRAW_TEXT, ecx, ebp, edx, esi
+
+; input box
+        push     dword dialog_join_box
+        call     [edit_box_draw]
+
+; error line, if any
+        mov      edx, [join_error_ptr]
+        test     edx, edx
+        jz       .done
+
+        mov      esi, [join_error_len]
+        mov      ecx, [dialog_left]
+        add      ecx, DIALOG_PAD
+        shl      ecx, 16
+        mov      eax, [dialog_top]
+        add      eax, DIALOG_JOIN_ERR_TOP
+        add      ecx, eax
+        mov      ebp, COLOR_TXT_ERROR
+        mcall    SF_DRAW_TEXT, ecx, ebp, edx, esi
+
+.done:
+        pop      ebp esi edx ecx ebx eax
+        ret
+
+
+;;============================================================================;;
+; dialog_draw_buttons ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws Cancel and Leave buttons with centered labels.                       ;;
+;;============================================================================;;
+dialog_draw_buttons:
+        push     eax ebx ecx edx esi edi ebp
+
+; cancel button
+        mov      ecx, [dialog_cancel_x]
+        shl      ecx, 16
+        add      ecx, DIALOG_BTN_W
+        mov      edx, [dialog_cancel_y]
+        shl      edx, 16
+        add      edx, DIALOG_BTN_H
+        mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_DIALOG_CANCEL_ID, COLOR_BTN_FACE
+
+        mov      eax, str_dg_cancel.size
+        imul     eax, FONT_CHAR_W
+        mov      ecx, DIALOG_BTN_W
+        sub      ecx, eax
+        sar      ecx, 1
+        add      ecx, [dialog_cancel_x]
+        shl      ecx, 16
+        mov      eax, [dialog_cancel_y]
+        add      eax, (DIALOG_BTN_H - 16) / 2
+        add      ecx, eax
+        mcall    SF_DRAW_TEXT, ecx, COLOR_BTN_TEXT, str_dg_cancel, str_dg_cancel.size
+
+; primary button (leave or join)
+        mov      ebx, COLOR_BTN_LEAVE
+        mov      edx, str_dg_leave_confirm
+        mov      esi, str_dg_leave_confirm.size
+        mov      ebp, COLOR_BTN_LEAVE_TEXT
+        cmp      dword [dialog_kind], DLG_JOIN
+        jne      .primary_picked
+        mov      ebx, COLOR_BTN_JOIN_CONFIRM
+        mov      edx, str_dg_join_confirm
+        mov      esi, str_dg_join_confirm.size
+        mov      ebp, COLOR_BTN_JOIN_CONFIRM_TEXT
+
+.primary_picked:
+        push     edx esi ebp
+
+        mov      ecx, [dialog_primary_x]
+        shl      ecx, 16
+        add      ecx, DIALOG_BTN_W
+        mov      edx, [dialog_primary_y]
+        shl      edx, 16
+        add      edx, DIALOG_BTN_H
+        mov      esi, ebx
+        mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_DIALOG_PRIMARY_ID, esi
+
+        pop      ebp esi edx
+
+; center the label on the button
+        mov      eax, esi
+        imul     eax, FONT_CHAR_W
+        mov      ecx, DIALOG_BTN_W
+        sub      ecx, eax
+        sar      ecx, 1
+        add      ecx, [dialog_primary_x]
+        shl      ecx, 16
+        mov      eax, [dialog_primary_y]
+        add      eax, (DIALOG_BTN_H - 16) / 2
+        add      ecx, eax
+        mcall    SF_DRAW_TEXT, ecx, ebp, edx, esi
+
+        pop      ebp edi esi edx ecx ebx eax
+        ret
+
+
+;;============================================================================;;
+; dialog_draw ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws the currently-open dialog, if any.                                   ;;
+;;============================================================================;;
+dialog_draw:
+        cmp      dword [dialog_kind], DLG_NONE
+        jz       .done
+
+        call     dialog_compute_layout
+        call     dialog_draw_frame
+
+        cmp      dword [dialog_kind], DLG_JOIN
+        je       .join_body
+        call     dialog_draw_leave_body
+        jmp      .buttons
+
+.join_body:
+        call     dialog_draw_join_body
+
+.buttons:
+        call     dialog_draw_buttons
+
+.done:
+        ret
+
+
+;;============================================================================;;
+; dialog_handle_key ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Processes a key event while a dialog is up.                                ;;
+;?   Esc   -> cancel                                                          ;;
+;?   Enter -> confirm                                                         ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ah = key code                                                         ;;
+;< OUT: returns if the key was not consumed; otherwise jumps to redraw or     ;;
+;<      to the dialog's confirm action.                                       ;;
+;;============================================================================;;
+dialog_handle_key:
+; forward to the edit box first (if join)
+        cmp      dword [dialog_kind], DLG_JOIN
+        jne      .check_special
+
+        push     dword dialog_join_box
+        call     [edit_box_key]
+
+.check_special:
+        cmp      ah, 27                          ; Esc
+        je       .cancel
+        cmp      ah, 13                          ; Enter
+        je       .confirm
+        ret
+
+.cancel:
+        call     dialog_close
+        jmp      redraw
+
+.confirm:
+        mov      eax, [dialog_kind]
+        cmp      eax, DLG_LEAVE
+        je       .confirm_leave
+        cmp      eax, DLG_JOIN
+        je       .confirm_join
+        ret
+
+.confirm_leave:
+        call     dialog_close
+        jmp      leave_do_it
+
+.confirm_join:
+; no point opening a dialog on an empty string
+        cmp      dword [dialog_join_box.size], 0
+        jne      join_do_it
+
+        mov      dword [join_error_ptr], str_dg_join_empty_err
+        mov      eax, str_dg_join_empty_err.size
+        mov      [join_error_len], eax
+        jmp      redraw
+
+
+;;============================================================================;;
+; dialog_handle_button ;//////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Processes a button click while a dialog is up.                             ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ah = button ID                                                        ;;
+;< OUT: returns if the button was not consumed; otherwise jumps to redraw or  ;;
+;<      to the dialog's confirm action.                                       ;;
+;;============================================================================;;
+dialog_handle_button:
+        cmp      ah, BTN_DIALOG_CANCEL_ID
+        je       .cancel
+        cmp      ah, BTN_DIALOG_PRIMARY_ID
+        je       .confirm
+        ret
+
+.cancel:
+        call     dialog_close
+        jmp      redraw
+
+.confirm:
+        mov      eax, [dialog_kind]
+        cmp      eax, DLG_LEAVE
+        je       .confirm_leave
+        cmp      eax, DLG_JOIN
+        je       .confirm_join
+        ret
+
+.confirm_leave:
+        call     dialog_close
+        jmp      leave_do_it
+
+.confirm_join:
+        cmp      dword [dialog_join_box.size], 0
+        jne      .confirm_join_go
+
+        mov      dword [join_error_ptr], str_dg_join_empty_err
+        mov      eax, str_dg_join_empty_err.size
+        mov      [join_error_len], eax
+        jmp      redraw
+
+.confirm_join_go:
+        jmp      join_do_it
+
+
+;;============================================================================;;
+; dialog_handle_mouse ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Routes mouse events to the dialog's edit box, if any.                      ;;
+;;============================================================================;;
+dialog_handle_mouse:
+        cmp      dword [dialog_kind], DLG_JOIN
+        jne      .done
+
+        push     dword dialog_join_box
+        call     [edit_box_mouse]
+
+.done:
+        ret
