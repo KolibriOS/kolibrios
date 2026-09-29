@@ -39,6 +39,8 @@ COLOR_BG_WINDOW                         equ 0x00FFFFFF
 COLOR_BG_SIDEBAR                        equ 0x00F2F5F8
 COLOR_BG_CHAT                           equ 0x00FFFFFF
 COLOR_LINE                              equ 0x00E0E6EC
+COLOR_LOADING_BG                        equ 0x00E0EEFF
+COLOR_STATUS_BG                         equ 0x00F0F0F0
 
 ;; --- buttons ---
 COLOR_BTN_FACE                          equ 0x00E4E9EE
@@ -156,6 +158,8 @@ CHAT_HEADER_SUB_GAP                     equ 2
 CHAT_HEADER_BTN_H                       equ BUTTON_H
 CHAT_HEADER_BTN_TOP                     equ ((CHAT_HEADER_H - CHAT_HEADER_BTN_H) / 2)
 CHAT_HEADER_BTN_LBL_Y                   equ 5
+
+LOADING_STRIP_H                         equ 20
 
 ; chat scrollbar
 SCROLLBAR_GAP                           equ 8

@@ -572,6 +572,9 @@ bold_ecx                  dd 0
 bold_edx                  dd 0
 bold_esi                  dd 0
 
+status_len                dd 0
+status_bg                 dd 0
+
 ; --- Strings ---
 szZ str_title,            'Matrix Client'
 szZ str_send,             'Send'
@@ -685,6 +688,9 @@ szZ str_logging_in,       'Logging in...'
 szZ str_login_missing,    'Please enter a username and password.'
 szZ str_login_failed,     'Login failed - check your username and password.'
 szZ str_login_net_error,  'Could not reach the homeserver. Please try again.'
+
+szZ str_loading_hist,     'Loading older messages...'
+szZ str_room_start,       'Start of room'
 
 ; --- JSON stuff ---
 ; login payload

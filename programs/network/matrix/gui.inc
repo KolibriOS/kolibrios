@@ -395,6 +395,96 @@ draw_text_ellipsized:
         ret
 
 
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; draw_room_status_strip ;////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;;============================================================================;;
+draw_room_status_strip:
+        push    ebx ecx edx esi edi
+
+        mov     ebx, [active_room_ptr]
+        test    ebx, ebx
+        jz      .done
+
+; decide which message, if any, to show
+        cmp     dword [ebx + Room.pag_state], 1
+        je      .loading
+
+; is the room exhausted AND the user at the top?
+        cmp     dword [chat_scroll_offset], 0
+        jne     .done
+
+        cmp     dword [ebx + Room.pag_state], 2
+        je      .start_of_room
+
+        cmp     dword [ebx + Room.prev_batch_len], 0
+        jne     .done
+
+        cmp     dword [ebx + Room.msg_count], 0
+        je      .done
+
+.start_of_room:
+        mov     edi, str_room_start
+        mov     dword [status_len], str_room_start.size
+        mov     dword [status_bg], COLOR_STATUS_BG
+        jmp     .draw
+
+.loading:
+        mov     edi, str_loading_hist
+        mov     dword [status_len], str_loading_hist.size
+        mov     dword [status_bg], COLOR_LOADING_BG
+
+.draw:
+; strip background
+        mov     ebx, WIN_MARGIN + SIDEBAR_WIDTH + PANEL_GAP
+        shl     ebx, 16
+        mov     eax, [xsize]
+        sub     eax, SIDEBAR_WIDTH
+        sub     eax, PANEL_GAP
+        sub     eax, WIN_MARGIN * 2
+        sub     eax, SCROLLBAR_WIDTH + SCROLLBAR_GAP
+        add     ebx, eax                                ; ebx = <x, w>
+
+        mov     ecx, WIN_MARGIN + CHAT_HEADER_H
+        shl     ecx, 16
+        add     ecx, LOADING_STRIP_H
+        mov     edx, [status_bg]
+        mcall   SF_DRAW_RECT, ebx, ecx, edx
+
+        mov     esi, [status_len]
+
+; center the text on the strip
+        mov     eax, [xsize]
+        sub     eax, SCROLLBAR_WIDTH
+        sub     eax, SCROLLBAR_GAP
+        add     eax, SIDEBAR_WIDTH
+        add     eax, PANEL_GAP
+        sar     eax, 1                                  ; strip center X
+
+        mov     ecx, esi
+        imul    ecx, FONT_CHAR_W
+        sar     ecx, 1
+        sub     eax, ecx                                ; text X
+
+        shl     eax, 16
+        add     eax, WIN_MARGIN + CHAT_HEADER_H + (LOADING_STRIP_H - 16) / 2
+        mov     ecx, eax
+
+        mov     edx, edi
+        mcall   SF_DRAW_TEXT, ecx, COLOR_TXT_ACCENT, edx, esi
+
+.done:
+        pop     edi esi edx ecx ebx
+        ret
+
+
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; draw_chat_header ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;;============================================================================;;
 draw_chat_header:
         push    ebx esi edx ecx edi eax
 
@@ -1224,6 +1314,9 @@ draw_main_window:
 
 ; draw chat header
         call     draw_chat_header
+
+; draw status strip
+        call     draw_room_status_strip
 
 ; ----------------------------
 ; MAIN CHAT AREA
