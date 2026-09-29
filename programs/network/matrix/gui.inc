@@ -372,28 +372,34 @@ draw_text_ellipsized:
 ; draw the truncated prefix
         push    eax
         mov     esi, eax
-        mcall   SF_DRAW_TEXT, edi, ebp, edx, esi
+        mov     ecx, edi
+        call    draw_dte
 
 ; advance position for the dots
         pop     eax
         imul    eax, FONT_CHAR_W
         shl     eax, 16
         add     edi, eax
-        mcall   SF_DRAW_TEXT, edi, ebp, str_ellipsis, 3
+        mov     ecx, edi
+        mov     edx, str_ellipsis
+        mov     esi, 3
+        call    draw_dte
         jmp     .done
 
 .dots_only:
-        mcall   SF_DRAW_TEXT, edi, ebp, str_ellipsis, 3
+        mov     ecx, edi
+        mov     edx, str_ellipsis
+        mov     esi, 3
+        call    draw_dte
         jmp     .done
 
 .full:
         mov     ebp, ebx
-        mcall   SF_DRAW_TEXT, ecx, ebp, edx, esi
+        call    draw_dte
 
 .done:
         pop     ebp edi ebx
         ret
-
 
 ;;============================================================================;;
 ;;----------------------------------------------------------------------------;;
@@ -506,7 +512,9 @@ draw_chat_header:
         shl     ecx, 16
         add     ecx, WIN_MARGIN + CHAT_HEADER_PAD_TOP
         mov     ebx, COLOR_TXT_PRIMARY
+        mov     dword [dte_bold], 1
         call    draw_text_ellipsized
+        mov     dword [dte_bold], 0
 
 .no_name:
 
@@ -1195,7 +1203,11 @@ draw_sender:
         ret
 
 
-
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; draw_login_window ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;;============================================================================;;
 draw_login_window:
         mcall    SF_REDRAW, SSF_BEGIN_DRAW
         
@@ -1353,6 +1365,11 @@ draw_login_window:
         ret
 
 
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; draw_main_window ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;;============================================================================;;
 draw_main_window:
         call     acquire_state_lock
         mcall    SF_REDRAW, SSF_BEGIN_DRAW
@@ -2134,6 +2151,7 @@ send_clicked:
 .clear_and_draw:
         mov      [send_input_box.size], 0
         mov      [send_input_box.pos], 0
+        or       dword [send_input_box.flags], 2                ; refocus after send
         push     dword send_input_box
         call     [edit_box_draw]
         

@@ -243,6 +243,7 @@ dialog_draw_join_body:
         mcall    SF_DRAW_TEXT, ecx, ebp, edx, esi
 
 ; input box
+        or       dword [dialog_join_box.flags], 2               ; focus
         push     dword dialog_join_box
         call     [edit_box_draw]
 
