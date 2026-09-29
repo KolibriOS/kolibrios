@@ -670,7 +670,6 @@ draw_sidebar_rooms:
 ;;============================================================================;;
 redraw_sidebar:
         call     acquire_state_lock
-        mcall    SF_REDRAW, SSF_BEGIN_DRAW
 
 ; clear top strip
         mov      ebx, WIN_MARGIN
@@ -703,7 +702,327 @@ redraw_sidebar:
         call     [scrollbar_draw]
 
 .done:
-        mcall    SF_REDRAW, SSF_END_DRAW
+        call     release_state_lock
+        ret
+
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; clamp_chat_scroll ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;;============================================================================;;
+clamp_chat_scroll:
+        push     ebx ecx edx esi edi
+
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       .done
+
+        mov      ecx, [ebx + Room.msg_count]
+        test     ecx, ecx
+        jz       .set_zero
+
+        cmp      [chat_scroll_offset], ecx
+        jb       .done                                  ; in range, no clamp needed
+
+; walk backward from the last message
+        mov      ebx, [ebx + Room.msg_array]
+        mov      eax, ecx
+        dec      eax
+        imul     eax, sizeof.Message
+        add      ebx, eax
+        mov      ecx, eax
+        xor      edx, edx
+
+.scan:
+        push     ecx edx
+        call     measure_message
+        pop      edx ecx
+        add      edx, eax
+        cmp      edx, [chat_visible_h]
+        ja       .overshoot
+        test     ecx, ecx
+        jz       .found
+        sub      ecx, sizeof.Message
+        sub      ebx, sizeof.Message
+        jmp      .scan
+
+.overshoot:
+        add      ecx, sizeof.Message
+
+.found:
+        mov      eax, ecx
+        xor      edx, edx
+        mov      ecx, sizeof.Message
+        div      ecx
+        mov      [chat_scroll_offset], eax
+        jmp      .done
+
+.set_zero:
+        mov      dword [chat_scroll_offset], 0
+
+.done:
+        pop      edi esi edx ecx ebx
+        ret
+
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; redraw_chat ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;;============================================================================;;
+redraw_chat:
+        call     acquire_state_lock
+
+; ensure chat_scroll_offset is a valid index (may be 0x7FFFFFFF sentinel)
+        call     clamp_chat_scroll
+
+; clear the entire chat content area
+        mov      ebx, WIN_MARGIN + SIDEBAR_WIDTH + PANEL_GAP
+        shl      ebx, 16
+        mov      eax, [xsize]
+        sub      eax, SIDEBAR_WIDTH
+        sub      eax, PANEL_GAP
+        sub      eax, WIN_MARGIN * 2
+        add      ebx, eax
+
+        mov      ecx, WIN_MARGIN + CHAT_HEADER_H
+        shl      ecx, 16
+        mov      eax, INPUTBOX_TOP
+        sub      eax, WIN_MARGIN
+        sub      eax, CHAT_HEADER_H
+        add      ecx, eax
+        mcall    SF_DRAW_RECT, ebx, ecx, COLOR_BG_CHAT
+
+; draw the header & status strip
+        call     draw_chat_header
+        call     draw_room_status_strip
+
+; scrollbar geometry & fields
+        mov      eax, [chat_visible_h]
+        mov      [chat_scrollbar.y_size], ax
+
+        mov      dword [chat_total_h], 0
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       .total_done
+        mov      ecx, [ebx + Room.msg_count]
+        test     ecx, ecx
+        jz       .total_done
+        mov      ebx, [ebx + Room.msg_array]
+        push     ecx
+
+.total_loop:
+        push     ecx ebx
+        call     measure_message
+        pop      ebx ecx
+        add      [chat_total_h], eax
+        add      ebx, sizeof.Message
+        dec      ecx
+        jnz      .total_loop
+        pop      ecx
+
+.total_done:
+        mov      eax, [active_room_ptr]
+        test     eax, eax
+        jz       .no_max
+        mov      eax, [eax + Room.msg_count]
+        jmp      .set_max
+
+.no_max:
+        xor      eax, eax
+
+.set_max:
+        mov      [chat_scrollbar.max_area], eax
+
+        mov      ecx, [chat_total_h]
+        test     ecx, ecx
+        jz       .cur_min
+        mov      eax, [chat_scrollbar.max_area]
+        test     eax, eax
+        jz       .cur_min
+        imul     eax, [chat_visible_h]
+        xor      edx, edx
+        div      ecx
+        test     eax, eax
+        jnz      .cur_set
+
+.cur_min:
+        mov      eax, 1
+
+.cur_set:
+        mov      [chat_scrollbar.cur_area], eax
+
+        mov      eax, [chat_scroll_offset]
+        mov      [chat_scrollbar.position], eax
+
+; message list
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       .chat_done
+
+        mov      ecx, [ebx + Room.msg_count]
+        test     ecx, ecx
+        jz       .chat_done
+
+; starting index
+        mov      eax, [chat_scroll_offset]
+        cmp      eax, ecx
+        jb       @f
+        xor      eax, eax
+
+  @@:
+        sub      ecx, eax
+        mov      [msg_loop_remaining], ecx
+
+        imul     eax, sizeof.Message
+        add      eax, [ebx + Room.msg_array]
+        mov      [msg_loop_cur], eax
+
+        mov      ebx, [msg_loop_cur]
+        mov      ecx, [msg_loop_remaining]
+        mov      dword [chat_slice_h], 0
+
+.slice_loop:
+        push     ecx ebx
+        call     measure_message
+        pop      ebx ecx
+        add      [chat_slice_h], eax
+        mov      eax, [chat_slice_h]
+        cmp      eax, [chat_visible_h]
+        jae      .slice_done
+        add      ebx, sizeof.Message
+        dec      ecx
+        jnz      .slice_loop
+
+.slice_done:
+        mov      eax, [chat_slice_h]
+        cmp      eax, [chat_visible_h]
+        jae      .full_viewport
+        mov      edi, [chat_visible_h]
+        sub      edi, eax
+        add      edi, CHAT_CONTENT_TOP
+        jmp      .have_start_y
+
+.full_viewport:
+        mov      edi, CHAT_CONTENT_TOP
+
+.have_start_y:
+        mov      [msg_loop_y], edi
+
+.msg_loop:
+        mov      ebx, [msg_loop_cur]
+        mov      edi, [msg_loop_y]
+
+; measure height of this message
+        call     measure_message
+        mov      [msg_loop_h], eax
+
+; stop if this message would extend into the send strip
+        mov      eax, edi
+        add      eax, [msg_loop_h]
+        cmp      eax, INPUTBOX_TOP
+        ja       .chat_done
+
+        call     draw_sender
+        call     draw_timestamp
+        add      edi, SENDER_LINE_H
+        add      edi, SENDER_BODY_GAP
+
+        mov      esi, [ebx + Message.body_ptr]
+        mov      ecx, [ebx + Message.body_len]
+        test     ecx, ecx
+        jz       .no_body
+        dec      ecx
+        test     ecx, ecx
+        jz       .no_body
+
+        push     ebx ecx edi
+        call     parse_markdown
+        pop      edi ecx ebx
+
+        mov      eax, [chat_text_x]
+        mov      edx, [chat_visible_h]
+        add      edx, CHAT_CONTENT_TOP
+        call     draw_wrapped_text
+        jmp      .body_drawn
+
+.no_body:
+        mov      dword [dwt_last_line_len], 0
+
+.body_drawn:
+; edited marker (placed at the end of the message body if fits, or on the next line if not)
+        test     dword [ebx + Message.flags], MESSAGE_FLAG_EDITED
+        jz       .advance
+
+; Y of the top of the last body line
+        mov      edi, [msg_loop_y]
+        add      edi, [msg_loop_h]
+        sub      edi, MESSAGE_GAP
+        sub      edi, BODY_LINE_H
+
+; X end of last body line
+        mov      eax, [dwt_last_line_len]
+        imul     eax, FONT_CHAR_W
+        add      eax, [chat_text_x]
+
+; marker font width
+        mov      ecx, str_message_edited.size
+        imul     ecx, FONT_SMALL_CHAR_W
+
+; right edge of the text column
+        mov      edx, [xsize]
+        sub      edx, SCROLLBAR_WIDTH
+        sub      edx, CHAT_RIGHT_MARGIN
+
+; does it fit on the last body line?
+        mov      esi, eax
+        add      esi, ecx
+        cmp      esi, edx
+        ja       .edited_overflow
+
+; inline
+        shl      eax, 16
+        add      eax, edi
+        mov      ecx, eax
+        push     ebx
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_EDITED, str_message_edited, str_message_edited.size
+        pop      ebx
+        jmp      .advance
+
+.edited_overflow:
+        mov      eax, [chat_text_x]
+        shl      eax, 16
+        add      eax, edi
+        add      eax, BODY_LINE_H
+        mov      ecx, eax
+        push     ebx
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_EDITED, str_message_edited, str_message_edited.size
+        pop      ebx
+
+.advance:
+        mov      eax, [msg_loop_cur]
+        add      eax, sizeof.Message
+        mov      [msg_loop_cur], eax
+
+        mov      eax, [msg_loop_y]
+        add      eax, [msg_loop_h]
+        mov      [msg_loop_y], eax
+
+        dec      dword [msg_loop_remaining]
+        jnz      .msg_loop
+
+.chat_done:
+; draw the scrollbar
+        mov      eax, [chat_scrollbar.max_area]
+        cmp      eax, [chat_scrollbar.cur_area]
+        jbe      .done
+
+        mov      dword [chat_scrollbar.all_redraw], 1
+        push     dword chat_scrollbar
+        call     [scrollbar_draw]
+
+.done:
         call     release_state_lock
         ret
 
@@ -1389,15 +1708,15 @@ draw_main_window:
         mov      ebx, [msg_loop_cur]
         mov      edi, [msg_loop_y]
 
-; stop if this message would start below the visible area
-        mov      eax, [chat_visible_h]
-        add      eax, CHAT_CONTENT_TOP
-        cmp      edi, eax
-        jae      .chat_done
-
 ; measure height of this message
         call     measure_message
         mov      [msg_loop_h], eax
+
+; stop if this message would extend into the send strip
+        mov      eax, edi
+        add      eax, [msg_loop_h]
+        cmp      eax, INPUTBOX_TOP
+        ja       .chat_done
 
 ; draw sender name
         call     draw_sender
@@ -1433,37 +1752,38 @@ draw_main_window:
         test     dword [ebx + Message.flags], MESSAGE_FLAG_EDITED
         jz       .advance
 
-; compute Y of the last body line
+; Y of the top of the last body line
         mov      edi, [msg_loop_y]
         add      edi, [msg_loop_h]
         sub      edi, MESSAGE_GAP
         sub      edi, BODY_LINE_H
 
-; compute inline_x
+; X end of last body line
         mov      eax, [dwt_last_line_len]
         imul     eax, FONT_CHAR_W
         add      eax, [chat_text_x]
 
-; marker width
+; marker font width
         mov      ecx, str_message_edited.size
-        imul     ecx, FONT_CHAR_W
+        imul     ecx, FONT_SMALL_CHAR_W
 
 ; right edge of the text column
         mov      edx, [xsize]
         sub      edx, SCROLLBAR_WIDTH
         sub      edx, CHAT_RIGHT_MARGIN
 
-; does it fit inline?
+; does it fit on the last body line?
         mov      esi, eax
         add      esi, ecx
         cmp      esi, edx
         ja       .edited_overflow
 
+; inline
         shl      eax, 16
         add      eax, edi
         mov      ecx, eax
         push     ebx
-        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_SECONDARY, str_message_edited, str_message_edited.size
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_EDITED, str_message_edited, str_message_edited.size
         pop      ebx
         jmp      .advance
 
@@ -1474,13 +1794,8 @@ draw_main_window:
         add      eax, BODY_LINE_H
         mov      ecx, eax
         push     ebx
-        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_SECONDARY, str_message_edited, str_message_edited.size
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_EDITED, str_message_edited, str_message_edited.size
         pop      ebx
-
-; extend the message height to avoid overlap
-        mov      eax, [msg_loop_h]
-        add      eax, BODY_LINE_H
-        mov      [msg_loop_h], eax
 
 .advance:
         mov      eax, [msg_loop_cur]

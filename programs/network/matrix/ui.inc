@@ -20,6 +20,10 @@ FONT_NUM                                equ 1
 FONT_MULT                               equ 1
 FONT_ATTR                               equ (FONT_NUM shl 28) or ((FONT_MULT - 1) shl 24)
 
+FONT_NUM_SMALL                          equ 1       
+FONT_MULT_SMALL                         equ 1
+FONT_ATTR_SMALL                         equ (FONT_NUM_SMALL shl 28) or ((FONT_MULT_SMALL - 1) shl 24)
+
 ;; --- raw text  ---
 COLOR_RAW_PRIMARY                       equ 0x001A1D1F
 COLOR_RAW_SECONDARY                     equ 0x005E6E80
@@ -31,6 +35,7 @@ COLOR_TXT_PRIMARY                       equ FONT_ATTR or COLOR_RAW_PRIMARY
 COLOR_TXT_SECONDARY                     equ FONT_ATTR or COLOR_RAW_SECONDARY
 COLOR_TXT_ACCENT                        equ FONT_ATTR or COLOR_RAW_ACCENT
 COLOR_TXT_ERROR                         equ FONT_ATTR or COLOR_RAW_ERROR
+COLOR_TXT_EDITED                        equ FONT_ATTR_SMALL or COLOR_RAW_SECONDARY
 COLOR_TXT_HEADING                       equ COLOR_TXT_PRIMARY
 
 ;; --- surfaces ---
@@ -160,6 +165,7 @@ CHAT_HEADER_BTN_TOP                     equ ((CHAT_HEADER_H - CHAT_HEADER_BTN_H)
 CHAT_HEADER_BTN_LBL_Y                   equ 5
 
 LOADING_STRIP_H                         equ 20
+CHAT_REDRAW_STRIP_H                     equ 80
 
 ; chat scrollbar
 SCROLLBAR_GAP                           equ 8
@@ -175,6 +181,7 @@ INPUTBOX_TOP                            equ 572
 
 ;; --- message typography ---
 FONT_CHAR_W                             equ 8
+FONT_SMALL_CHAR_W                       equ 6
 FONT_HEADING_CHAR_W                     equ FONT_CHAR_W
 SENDER_LINE_H                           equ 16
 SENDER_BODY_GAP                         equ 6

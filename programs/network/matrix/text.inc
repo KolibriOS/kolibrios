@@ -116,32 +116,59 @@ measure_message:
         add     edi, MESSAGE_GAP
         add     edi, SENDER_BODY_GAP
 
+        mov     dword [mm_last_line_len], 0
+
         mov     esi, [ebx + Message.body_ptr]
         mov     ecx, [ebx + Message.body_len]
         test    ecx, ecx
-        jz      .done
+        jz      .check_edited
         dec     ecx                                     ; drop trailing NUL
         test    ecx, ecx
-        jz      .done
+        jz      .check_edited
         mov     edx, [chat_wrap_chars]
         test    edx, edx
-        jz      .done
+        jz      .check_edited
 
 .line_loop:
         call    wrap_next_line
 
         cmp     dword [wrap_line_len], 0
         je      .no_line
+        mov     eax, [wrap_line_len]
+        mov     [mm_last_line_len], eax
         add     edi, BODY_LINE_H
 
 .no_line:
         mov     eax, [wrap_line_next]
         test    eax, eax
-        jz      .done                                   ; safety: no progress
+        jz      .check_edited
         add     esi, eax
         sub     ecx, eax
-        jz      .done
+        jz      .check_edited
         jmp     .line_loop
+
+.check_edited:
+        test    dword [ebx + Message.flags], MESSAGE_FLAG_EDITED
+        jz      .done
+
+; does the marker fit on the last line?
+        mov     eax, [mm_last_line_len]
+        imul    eax, FONT_CHAR_W
+        add     eax, [chat_text_x]
+
+        mov     ecx, str_message_edited.size
+        imul    ecx, FONT_SMALL_CHAR_W
+
+        mov     edx, [xsize]
+        sub     edx, SCROLLBAR_WIDTH
+        sub     edx, CHAT_RIGHT_MARGIN
+
+        add     eax, ecx
+        cmp     eax, edx
+        jbe     .done
+
+; marker overflows to its own line
+        add     edi, BODY_LINE_H
 
 .done:
         mov     eax, edi
