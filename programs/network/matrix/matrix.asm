@@ -557,10 +557,10 @@ include_debug_strings
 
 ; --- UI components & states ---
 align 4
-send_input_box            edit_box 0, 0, INPUTBOX_TOP, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_TEXT, COLOR_INPUT_SEL, 0x10000000, 400, input_text, mouse_dd, 0, 0, 0
-user_input_box            edit_box LOGIN_FIELD_WIDTH, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_TEXT, COLOR_INPUT_SEL, 0x10000002, 255, user_input_text, user_mouse_dd, 0, 0, 0
-pass_input_box            edit_box LOGIN_FIELD_WIDTH, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_TEXT, COLOR_INPUT_SEL, 0x10000000, 255, pass_input_text, pass_mouse_dd, ed_pass, 0, 0
-dialog_join_box           edit_box 0, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_TEXT, COLOR_INPUT_SEL, 0x10000000, DIALOG_JOIN_BOX_MAXLEN, dialog_join_input, dialog_join_mouse_dd, 0, 0, 0
+send_input_box            edit_box 0, 0, INPUTBOX_TOP, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_BG, COLOR_INPUT_BG, 0x10000000, 400, input_text, mouse_dd, 0, 0, 0
+user_input_box            edit_box LOGIN_FIELD_WIDTH, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000002, 255, user_input_text, user_mouse_dd, 0, 0, 0
+pass_input_box            edit_box LOGIN_FIELD_WIDTH, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000000, 255, pass_input_text, pass_mouse_dd, ed_pass, 0, 0
+dialog_join_box           edit_box 0, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000000, DIALOG_JOIN_BOX_MAXLEN, dialog_join_input, dialog_join_mouse_dd, 0, 0, 0
 chat_scrollbar            scrollbar SCROLLBAR_WIDTH, 0, 0, TOP_Y, SCROLLBAR_WIDTH, 0, 0, 0, COLOR_SCROLLBAR_BG, COLOR_SCROLLBAR_FRONT, COLOR_SCROLLBAR_LINE, 1
 sidebar_scrollbar         scrollbar SIDEBAR_SCROLLBAR_W, 0, 0, TOP_Y, SIDEBAR_SCROLLBAR_W, 0, 0, 0, COLOR_SCROLLBAR_BG, COLOR_SCROLLBAR_FRONT, COLOR_SCROLLBAR_LINE, SIDEBAR_SCROLLBAR_AR_OFFSET
 
@@ -659,6 +659,7 @@ bold_edx                  dd 0
 bold_esi                  dd 0
 
 dte_bold                  dd 0
+theme_border_color        dd ?
 
 status_len                dd 0
 status_bg                 dd 0
@@ -679,6 +680,7 @@ szZ str_password_label,   'Password'
 szZ str_sync,             'Sync'
 szZ str_leave,            'Leave'
 szZ hex_chars,            '0123456789ABCDEF'
+szZ str_send_placeholder, 'Type a message...'
 szZ str_message_deleted,  '[message deleted]'
 szZ str_message_edited,   ' (edited)'
 szZ str_ellipsis,         '...'

@@ -118,6 +118,10 @@ BUTTON_H                                equ 24
 ;; --- scroll behavior ---
 SCROLLBAR_WIDTH                         equ 16
 
+;; --- edit box text inset ---
+EDIT_BOX_TEXT_PAD_X                     equ 3
+EDIT_BOX_TEXT_PAD_Y                     equ 3
+
 
 ;; --- sidebar ---
 
@@ -155,7 +159,7 @@ CHAT_RIGHT_MARGIN                       equ 8
 CHAT_TOP_MARGIN                         equ 30
 
 ; chat header
-CHAT_HEADER_H                           equ 40
+CHAT_HEADER_H                           equ 43
 CHAT_HEADER_PAD_TOP                     equ 6
 CHAT_HEADER_BTN_W                       equ 60
 CHAT_HEADER_BTN_GAP                     equ 8
@@ -175,10 +179,11 @@ SCROLL_SLACK_MESSAGES                   equ 12
 ; send button
 CHAT_SEND_BTN_W                         equ 60
 CHAT_SEND_BTN_H                         equ BUTTON_H
-CHAT_SEND_BTN_Y                         equ 570
+CHAT_SEND_BTN_Y                         equ 573
 CHAT_SEND_BTN_GAP                       equ 8       ; gap between send button and chat scrollbar
 CHAT_INPUT_SEND_GAP                     equ 8       ; gap between input box and send button
-INPUTBOX_TOP                            equ 572
+INPUTBOX_TOP                            equ 575
+SEPARATOR_SEND_Y                        equ 568
 
 ;; --- message typography ---
 FONT_CHAR_W                             equ 8

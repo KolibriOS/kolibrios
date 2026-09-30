@@ -69,7 +69,7 @@ layout_compute:
         mov     [chat_header_wrap_chars], eax
 
 ; visible chat height in pixels
-        mov     eax, INPUTBOX_TOP
+        mov     eax, SEPARATOR_SEND_Y
         sub     eax, WIN_MARGIN
         sub     eax, CHAT_TOP_MARGIN
         sub     eax, CHAT_HEADER_H
@@ -156,19 +156,21 @@ layout_compute:
 ;;============================================================================;;
 theme_init:
         mcall    SF_STYLE_SETTINGS, SSF_GET_COLORS, sys_colors, sizeof.system_colors
+        mov      eax, [sys_colors.frame]
+        mov      [theme_border_color], eax
         ret
 
 
 ;;============================================================================;;
-; hash_sender_color ;////////////////////////////////////////////////////////;;
+; hash_sender_color ;/////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Deterministically maps the sender MXID to one of NUM_SENDER_COLORS colors. ;;
 ;? Uses FNV-1a — same MXID always yields the same index, similar MXIDs yield  ;;
 ;? different indices.                                                         ;;
-;----------------------------------------------------------------------------;;
-;> IN : [ds_sender_ptr], [ds_sender_len]                                     ;;
-;< OUT: ebp = raw color (no FONT_ATTR)                                       ;;
-;? Clobbers eax, edx, esi, ecx.                                              ;;
+;-----------------------------------------------------------------------------;;
+;> IN : [ds_sender_ptr], [ds_sender_len]                                      ;;
+;< OUT: ebp = raw color (no FONT_ATTR)                                        ;;
+;? Clobbers eax, edx, esi, ecx.                                               ;;
 ;;============================================================================;;
 hash_sender_color:
         mov      esi, [ds_sender_ptr]
@@ -400,6 +402,118 @@ draw_text_ellipsized:
 .done:
         pop     ebp edi ebx
         ret
+
+
+;;============================================================================;;
+; draw_outer_frame ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws the 1-px rectangle just outside the content area.                    ;;
+;;============================================================================;;
+draw_outer_frame:
+        push     eax ebx ecx edx
+
+        mov      edx, [theme_border_color]
+
+; top
+        mov      ebx, (WIN_MARGIN - 1) shl 16
+        mov      eax, [xsize]
+        sub      eax, WIN_MARGIN
+        add      ebx, eax
+        mov      ecx, (WIN_MARGIN - 1) shl 16
+        add      ecx, WIN_MARGIN - 1
+        mcall    SF_DRAW_LINE, ebx, ecx, edx
+
+; bottom
+        mov      ebx, (WIN_MARGIN - 1) shl 16
+        mov      eax, [xsize]
+        sub      eax, WIN_MARGIN
+        add      ebx, eax
+        mov      ecx, [ysize]
+        sub      ecx, WIN_MARGIN
+        shl      ecx, 16
+        add      ecx, [ysize]
+        sub      ecx, WIN_MARGIN
+        mcall    SF_DRAW_LINE, ebx, ecx, edx
+
+; left
+        mov      ebx, (WIN_MARGIN - 1) shl 16
+        add      ebx, WIN_MARGIN - 1
+        mov      ecx, (WIN_MARGIN - 1) shl 16
+        mov      eax, [ysize]
+        sub      eax, WIN_MARGIN
+        add      ecx, eax
+        mcall    SF_DRAW_LINE, ebx, ecx, edx
+
+; right
+        mov      ebx, [xsize]
+        sub      ebx, WIN_MARGIN
+        shl      ebx, 16
+        add      ebx, [xsize]
+        sub      ebx, WIN_MARGIN
+        mov      ecx, (WIN_MARGIN - 1) shl 16
+        mov      eax, [ysize]
+        sub      eax, WIN_MARGIN
+        add      ecx, eax
+        mcall    SF_DRAW_LINE, ebx, ecx, edx
+
+        pop      edx ecx ebx eax
+        ret
+
+
+;;============================================================================;;
+; draw_inner_separators ;/////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws the three lines that separate the main window's panes.               ;;
+;;============================================================================;;
+draw_inner_separators:
+        push     eax ebx ecx edx
+
+        mov      edx, [theme_border_color]
+
+; sidebar | chat
+        mov      ebx, WIN_MARGIN + SIDEBAR_WIDTH
+        shl      ebx, 16
+        add      ebx, WIN_MARGIN + SIDEBAR_WIDTH
+        mov      ecx, WIN_MARGIN shl 16
+        mov      eax, [ysize]
+        sub      eax, WIN_MARGIN
+        add      ecx, eax
+        mcall    SF_DRAW_LINE, ebx, ecx, edx
+
+; header | content
+        mov      ebx, WIN_MARGIN + SIDEBAR_WIDTH
+        shl      ebx, 16
+        mov      eax, [xsize]
+        sub      eax, WIN_MARGIN
+        add      ebx, eax
+        mov      ecx, (WIN_MARGIN + CHAT_HEADER_H - 1) shl 16
+        add      ecx, WIN_MARGIN + CHAT_HEADER_H - 1
+        mcall    SF_DRAW_LINE, ebx, ecx, edx
+
+; content | send row
+        mov      ebx, WIN_MARGIN + SIDEBAR_WIDTH
+        shl      ebx, 16
+        mov      eax, [xsize]
+        sub      eax, WIN_MARGIN
+        add      ebx, eax
+        mov      ecx, SEPARATOR_SEND_Y shl 16
+        add      ecx, SEPARATOR_SEND_Y
+        mcall    SF_DRAW_LINE, ebx, ecx, edx
+
+        pop      edx ecx ebx eax
+        ret
+
+
+;;============================================================================;;
+; draw_separators ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws outer frame + all inner separators.                                  ;;
+;;============================================================================;;
+draw_separators:
+        call     draw_outer_frame
+        call     draw_inner_separators
+        ret
+
 
 ;;============================================================================;;
 ;;----------------------------------------------------------------------------;;
@@ -819,7 +933,7 @@ redraw_chat:
 
         mov      ecx, WIN_MARGIN + CHAT_HEADER_H
         shl      ecx, 16
-        mov      eax, INPUTBOX_TOP
+        mov      eax, SEPARATOR_SEND_Y
         sub      eax, WIN_MARGIN
         sub      eax, CHAT_HEADER_H
         add      ecx, eax
@@ -830,6 +944,8 @@ redraw_chat:
         call     draw_room_status_strip
 
 ; scrollbar geometry & fields
+        mov      ax, WIN_MARGIN + CHAT_HEADER_H + 12
+        mov      [chat_scrollbar.y_pos], ax
         mov      eax, [chat_visible_h]
         mov      [chat_scrollbar.y_size], ax
 
@@ -952,7 +1068,7 @@ redraw_chat:
 ; stop if this message would extend into the send strip
         mov      eax, edi
         add      eax, [msg_loop_h]
-        cmp      eax, INPUTBOX_TOP
+        cmp      eax, SEPARATOR_SEND_Y
         ja       .chat_done
 
         call     draw_sender
@@ -1044,6 +1160,9 @@ redraw_chat:
         jnz      .msg_loop
 
 .chat_done:
+; separator
+        call     draw_separators
+
 ; draw the scrollbar
         mov      eax, [chat_scrollbar.max_area]
         cmp      eax, [chat_scrollbar.cur_area]
@@ -1361,6 +1480,7 @@ draw_login_window:
         mcall    SF_DRAW_TEXT, ecx, eax, edx, esi
 
 .no_status:
+        call     draw_outer_frame
         mcall    SF_REDRAW, SSF_END_DRAW
         ret
 
@@ -1432,7 +1552,7 @@ draw_main_window:
         mov      eax, [chat_visible_h]
         mov      [chat_scrollbar.y_size], ax
 
-        mov      ax, WIN_MARGIN + CHAT_HEADER_H
+        mov      ax, WIN_MARGIN + CHAT_HEADER_H + 12
         mov      [chat_scrollbar.y_pos], ax
 
 ; total content height in pixels
@@ -1738,7 +1858,7 @@ draw_main_window:
 ; stop if this message would extend into the send strip
         mov      eax, edi
         add      eax, [msg_loop_h]
-        cmp      eax, INPUTBOX_TOP
+        cmp      eax, SEPARATOR_SEND_Y
         ja       .chat_done
 
 ; draw sender name
@@ -1850,6 +1970,24 @@ draw_main_window:
 ; draw edit box
         push     dword send_input_box
         call     [edit_box_draw]
+
+; placeholder when the input is empty
+        cmp      dword [send_input_box.size], 0
+        jne      @f
+
+        mov      edx, str_send_placeholder
+        mov      esi, str_send_placeholder.size
+        mov      ecx, [send_input_box.left]
+        add      ecx, EDIT_BOX_TEXT_PAD_X
+        shl      ecx, 16
+        mov      eax, [send_input_box.top]
+        add      eax, EDIT_BOX_TEXT_PAD_Y
+        add      ecx, eax
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_SECONDARY, edx, esi
+
+  @@:
+; separators, on top of content
+        call     draw_separators
 
 ; dialog on top of everything
         call     dialog_draw
