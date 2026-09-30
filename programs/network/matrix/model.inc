@@ -9,8 +9,6 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 
-; TODO: keeping track of string lengths may be unnecessary
-
 struct Message
         sender_ptr      dd ?
         sender_len      dd ?

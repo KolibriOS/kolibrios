@@ -219,11 +219,12 @@ key_pressed:
         cmp      dword [current_window], 1
         je       .main_key
 
-; Tab cycles focus between username and password; Enter submits
+; Tab cycles focus between login input fields
         cmp      ah, 9
         je       .login_tab
+
         cmp      ah, 13
-        je       .login_enter
+        je       .login_enter                   ; Enter key submits
 
         push     dword user_input_box
         call     [edit_box_key]
@@ -528,7 +529,7 @@ import  boxlib, edit_box_draw,          'edit_box_draw',        \
 
 align 4
 json_imports:
-library jsonlib, '/HD0/1/NETWORK/json.obj'
+library jsonlib, 'json.obj'
 import  jsonlib, json_init,          'json_init',               \
                  json_parse,         'json_parse',              \
                  json_parse_ex,      'json_parse_ex',           \
@@ -537,7 +538,7 @@ import  jsonlib, json_init,          'json_init',               \
 
 align 4
 http_imports:
-library httplib, '/HD0/1/NETWORK/http.obj'
+library httplib, 'http.obj'
 import  httplib, HTTP_get,           'get',                     \
                   HTTP_post,         'post',                    \
                   HTTP_put,          'put',                     \
@@ -557,355 +558,355 @@ include_debug_strings
 
 ; --- UI components & states ---
 align 4
-send_input_box            edit_box 0, 0, INPUTBOX_TOP, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_BG, COLOR_INPUT_BG, 0x10000000, 400, input_text, mouse_dd, 0, 0, 0
-user_input_box            edit_box LOGIN_FIELD_WIDTH, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000002, 255, user_input_text, user_mouse_dd, 0, 0, 0
-pass_input_box            edit_box LOGIN_FIELD_WIDTH, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000000, 255, pass_input_text, pass_mouse_dd, ed_pass, 0, 0
-dialog_join_box           edit_box 0, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000000, DIALOG_JOIN_BOX_MAXLEN, dialog_join_input, dialog_join_mouse_dd, 0, 0, 0
-chat_scrollbar            scrollbar SCROLLBAR_WIDTH, 0, 0, TOP_Y, SCROLLBAR_WIDTH, 0, 0, 0, COLOR_SCROLLBAR_BG, COLOR_SCROLLBAR_FRONT, COLOR_SCROLLBAR_LINE, 1
-sidebar_scrollbar         scrollbar SIDEBAR_SCROLLBAR_W, 0, 0, TOP_Y, SIDEBAR_SCROLLBAR_W, 0, 0, 0, COLOR_SCROLLBAR_BG, COLOR_SCROLLBAR_FRONT, COLOR_SCROLLBAR_LINE, SIDEBAR_SCROLLBAR_AR_OFFSET
+send_input_box                  edit_box 0, 0, INPUTBOX_TOP, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_BG, COLOR_INPUT_BG, 0x10000000, 400, input_text, mouse_dd, 0, 0, 0
+user_input_box                  edit_box LOGIN_FIELD_WIDTH, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000002, 255, user_input_text, user_mouse_dd, 0, 0, 0
+pass_input_box                  edit_box LOGIN_FIELD_WIDTH, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000000, 255, pass_input_text, pass_mouse_dd, ed_pass, 0, 0
+dialog_join_box                 edit_box 0, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000000, DIALOG_JOIN_BOX_MAXLEN, dialog_join_input, dialog_join_mouse_dd, 0, 0, 0
+chat_scrollbar                  scrollbar SCROLLBAR_WIDTH, 0, 0, TOP_Y, SCROLLBAR_WIDTH, 0, 0, 0, COLOR_SCROLLBAR_BG, COLOR_SCROLLBAR_FRONT, COLOR_SCROLLBAR_LINE, 1
+sidebar_scrollbar               scrollbar SIDEBAR_SCROLLBAR_W, 0, 0, TOP_Y, SIDEBAR_SCROLLBAR_W, 0, 0, 0, COLOR_SCROLLBAR_BG, COLOR_SCROLLBAR_FRONT, COLOR_SCROLLBAR_LINE, SIDEBAR_SCROLLBAR_AR_OFFSET
 
-sys_colors                system_colors
-sender_palette            dd 0x001565C0, 0x00C62828, 0x002E7D32, 0x006A1B9A
-                          dd 0x00E65100, 0x0000695C, 0x00AD1457, 0x004527A0
+sys_colors                      system_colors
+sender_palette                  dd 0x001565C0, 0x00C62828, 0x002E7D32, 0x006A1B9A
+                                dd 0x00E65100, 0x0000695C, 0x00AD1457, 0x004527A0
 
-mouse_dd                  dd 0
-mouse_prev_scroll         dd 0
-mouse_prev_scroll_sidebar dd 0
-mouse_x                   dd 0
-user_mouse_dd             dd 0
-pass_mouse_dd             dd 0
-login_button_top          dd 0
-sidebar_list_top          dd 0
-sidebar_list_bottom       dd 0
-chat_scroll_offset        dd 0
-chat_text_x               dd 0
-send_btn_x                dd 0
-send_btn_lbl_x            dd 0
-send_btn_lbl_y            dd 0
-chat_input_left           dd 0
-chat_input_width          dd 0
-chat_wrap_chars           dd 0
-chat_header_wrap_chars    dd 0
-chat_visible_h            dd 0
-chat_total_h              dd 0
-chat_slice_h              dd 0
-wrap_line_len             dd 0
-wrap_line_next            dd 0
-dwt_ptr                   dd 0
-dwt_len                   dd 0
-dwt_x                     dd 0
-dwt_last_line_len         dd 0
-dwt_body_base             dd 0
-dwt_line_start_off        dd 0
-dwt_line_end_off          dd 0
-dwt_x_chars               dd 0
-dwt_run_start             dd 0
-dwt_run_end               dd 0
-dwt_run_style             dd 0
-dwt_run_length            dd 0
-dwt_clip_bottom           dd 0
+mouse_dd                        dd 0
+mouse_prev_scroll               dd 0
+mouse_prev_scroll_sidebar       dd 0
+mouse_x                         dd 0
+user_mouse_dd                   dd 0
+pass_mouse_dd                   dd 0
+login_button_top                dd 0
+sidebar_list_top                dd 0
+sidebar_list_bottom             dd 0
+chat_scroll_offset              dd 0
+chat_text_x                     dd 0
+send_btn_x                      dd 0
+send_btn_lbl_x                  dd 0
+send_btn_lbl_y                  dd 0
+chat_input_left                 dd 0
+chat_input_width                dd 0
+chat_wrap_chars                 dd 0
+chat_header_wrap_chars          dd 0
+chat_visible_h                  dd 0
+chat_total_h                    dd 0
+chat_slice_h                    dd 0
+wrap_line_len                   dd 0
+wrap_line_next                  dd 0
+dwt_ptr                         dd 0
+dwt_len                         dd 0
+dwt_x                           dd 0
+dwt_last_line_len               dd 0
+dwt_body_base                   dd 0
+dwt_line_start_off              dd 0
+dwt_line_end_off                dd 0
+dwt_x_chars                     dd 0
+dwt_run_start                   dd 0
+dwt_run_end                     dd 0
+dwt_run_style                   dd 0
+dwt_run_length                  dd 0
+dwt_clip_bottom                 dd 0
 
-msg_loop_cur              dd 0
-msg_loop_y                dd 0
-msg_loop_remaining        dd 0
-msg_loop_h                dd 0
-map_room_obj              dd 0
-map_mxid_ptr              dd 0
-map_mxid_len              dd 0
-map_name_ptr              dd 0
-map_name_len              dd 0
-map_rooms_all             dd 0
+msg_loop_cur                    dd 0
+msg_loop_y                      dd 0
+msg_loop_remaining              dd 0
+msg_loop_h                      dd 0
+map_room_obj                    dd 0
+map_mxid_ptr                    dd 0
+map_mxid_len                    dd 0
+map_name_ptr                    dd 0
+map_name_len                    dd 0
+map_rooms_all                   dd 0
 
-msg_origin_ts             dd 0
+msg_origin_ts                   dd 0
 
-ds_sender_ptr             dd 0
-ds_sender_len             dd 0
-ds_drawn_len              dd 0
+ds_sender_ptr                   dd 0
+ds_sender_len                   dd 0
+ds_drawn_len                    dd 0
 
-aev_room                  dd 0
-aev_event                 dd 0
-aev_scratch               dd 0
-aev_mode                  dd 0
+aev_room                        dd 0
+aev_event                       dd 0
+aev_scratch                     dd 0
+aev_mode                        dd 0
 
 ; --- Dialog states ---
-dialog_kind               dd 0
-dialog_left               dd 0
-dialog_top                dd 0
-dialog_w                  dd 0
-dialog_h                  dd 0
-dialog_cancel_x           dd 0
-dialog_cancel_y           dd 0
-dialog_primary_x          dd 0
-dialog_primary_y          dd 0
+dialog_kind                     dd 0
+dialog_left                     dd 0
+dialog_top                      dd 0
+dialog_w                        dd 0
+dialog_h                        dd 0
+dialog_cancel_x                 dd 0
+dialog_cancel_y                 dd 0
+dialog_primary_x                dd 0
+dialog_primary_y                dd 0
 
-join_error_ptr            dd 0
-join_error_len            dd 0
-dialog_join_mouse_dd      dd 0
+join_error_ptr                  dd 0
+join_error_len                  dd 0
+dialog_join_mouse_dd            dd 0
 
 ; --- Rich text state ---
-style_run_count           dd 0
-style_runs                rb sizeof.style_run * MAX_STYLE_RUNS
-md_current_style          dd 0
-md_run_start              dd 0
-md_out_style              dd 0
-md_plain_len              dd 0
-md_html_len               dd 0
-md_url_start              dd 0
-md_body_base              dd 0
-md_url_end                dd 0
+style_run_count                 dd 0
+style_runs                      rb sizeof.style_run * MAX_STYLE_RUNS
+md_current_style                dd 0
+md_run_start                    dd 0
+md_out_style                    dd 0
+md_plain_len                    dd 0
+md_html_len                     dd 0
+md_url_start                    dd 0
+md_body_base                    dd 0
+md_url_end                      dd 0
 
-bold_ecx                  dd 0
-bold_edx                  dd 0
-bold_esi                  dd 0
+bold_ecx                        dd 0
+bold_edx                        dd 0
+bold_esi                        dd 0
 
-dte_bold                  dd 0
-theme_border_color        dd ?
+dte_bold                        dd 0
+theme_border_color              dd ?
 
-status_len                dd 0
-status_bg                 dd 0
+status_len                      dd 0
+status_bg                       dd 0
 
-mm_last_line_len          dd 0
+mm_last_line_len                dd 0
 
-bundled_edit_ts           dd 0
-bundled_replace_obj       dd 0
+bundled_edit_ts                 dd 0
+bundled_replace_obj             dd 0
 
-; --- Strings ---
-szZ str_title,            'Matrix Client'
-szZ str_send,             'Send'
-szZ str_you,              'You'
-szZ str_login,            'Login'
-szZ str_login_heading,    'Matrix Login'
-szZ str_username_label,   'Username'
-szZ str_password_label,   'Password'
-szZ str_sync,             'Sync'
-szZ str_leave,            'Leave'
-szZ hex_chars,            '0123456789ABCDEF'
-szZ str_send_placeholder, 'Type a message...'
-szZ str_message_deleted,  '[message deleted]'
-szZ str_message_edited,   ' (edited)'
-szZ str_ellipsis,         '...'
-szZ str_plus,             '+'
-szZ str_rooms_label,      'Rooms'
-szZ str_dg_leave_title,   'Leave room'
-szZ str_dg_leave_body1,   'Are you sure you want to leave'
-szZ str_dg_cancel,        'Cancel'
-szZ str_dg_leave_confirm, 'Leave'
-szZ str_dg_join_title,    'Join room'
-szZ str_dg_join_prompt,   'Enter a room ID or alias'
-szZ str_dg_join_confirm,  'Join'
-szZ str_dg_join_empty_err,'Please enter a room ID or alias'
-szZ str_dg_join_net_err,  'Could not reach the server'
-szZ str_dg_join_parse_err,'Unexpected server response'
-szZ str_dg_join_not_found,'Room not found'
-szZ str_dg_join_forbidden,'Cannot join this room'
-szZ str_dg_join_gen_err,  'Could not join room'
+; --- Strings ---       
+szZ str_title,                  'Matrix Client'
+szZ str_send,                   'Send'
+szZ str_you,                    'You'
+szZ str_login,                  'Login'
+szZ str_login_heading,          'Matrix Login'
+szZ str_username_label,         'Username'
+szZ str_password_label,         'Password'
+szZ str_sync,                   'Sync'
+szZ str_leave,                  'Leave'
+szZ hex_chars,                  '0123456789ABCDEF'
+szZ str_send_placeholder,       'Type a message...'
+szZ str_message_deleted,        '[message deleted]'
+szZ str_message_edited,         ' (edited)'
+szZ str_ellipsis,               '...'
+szZ str_plus,                   '+'
+szZ str_rooms_label,            'Rooms'
+szZ str_dg_leave_title,         'Leave room'
+szZ str_dg_leave_body1,         'Are you sure you want to leave'
+szZ str_dg_cancel,              'Cancel'
+szZ str_dg_leave_confirm,       'Leave'
+szZ str_dg_join_title,          'Join room'
+szZ str_dg_join_prompt,         'Enter a room ID or alias'
+szZ str_dg_join_confirm,        'Join'
+szZ str_dg_join_empty_err,      'Please enter a room ID or alias'
+szZ str_dg_join_net_err,        'Could not reach the server'
+szZ str_dg_join_parse_err,      'Unexpected server response'
+szZ str_dg_join_not_found,      'Room not found'
+szZ str_dg_join_forbidden,      'Cannot join this room'
+szZ str_dg_join_gen_err,        'Could not join room'
 
 ; --- HTML tags & entities ---
-szZ str_tag_b_open,       '<b>'
-szZ str_tag_b_close,      '</b>'
-szZ str_tag_code_open,    '<code>'
-szZ str_tag_code_close,   '</code>'
-szZ str_tag_del_open,     '<del>'
-szZ str_tag_del_close,    '</del>'
-szZ str_tag_a_open,       '<a href="'
-szZ str_tag_a_close,      '">'
-szZ str_tag_a_end,        '</a>'
-szZ str_entity_amp,       '&amp;'
-szZ str_entity_lt,        '&lt;'
-szZ str_entity_gt,        '&gt;'
-szZ str_entity_quot,      '&quot;'
+szZ str_tag_b_open,             '<b>'
+szZ str_tag_b_close,            '</b>'
+szZ str_tag_code_open,          '<code>'
+szZ str_tag_code_close,         '</code>'
+szZ str_tag_del_open,           '<del>'
+szZ str_tag_del_close,          '</del>'
+szZ str_tag_a_open,             '<a href="'
+szZ str_tag_a_close,            '">'
+szZ str_tag_a_end,              '</a>'
+szZ str_entity_amp,             '&amp;'
+szZ str_entity_lt,              '&lt;'
+szZ str_entity_gt,              '&gt;'
+szZ str_entity_quot,            '&quot;'
 
 ; --- App states ---
-current_window            dd 0
-active_room               dd 0
-active_room_ptr           dd 0
-room_count                dd 0
-removed_room_index        dd 0
-initial_sync_done         dd 0
-state_lock                dd 0
-sync_dirty                dd 0
-sync_dirty_sidebar        dd 0
-sync_stop                 dd 0
-sync_worker_alive         dd 0
-sync_worker_tid           dd 0
-wait_ticks                dd 0
+current_window                  dd 0
+active_room                     dd 0
+active_room_ptr                 dd 0
+room_count                      dd 0
+removed_room_index              dd 0
+initial_sync_done               dd 0
+state_lock                      dd 0
+sync_dirty                      dd 0
+sync_dirty_sidebar              dd 0
+sync_stop                       dd 0
+sync_worker_alive               dd 0
+sync_worker_tid                 dd 0
+wait_ticks                      dd 0
 
-timezone_offset_min       dd TIMEZONE_OFFSET_MIN
-tz_detected               dd 0
-tz_server_sec             dd 0
-tz_last_tried_sec         dd 0
-tz_local_days_sec         dd 0
+timezone_offset_min             dd TIMEZONE_OFFSET_MIN
+tz_detected                     dd 0
+tz_server_sec                   dd 0
+tz_last_tried_sec               dd 0
+tz_local_days_sec               dd 0
 
-pag_worker_alive          dd 0
-pag_worker_tid            dd 0
-  
-pag_queue_id              rb ROOM_ID_MAX_LEN * PAG_QUEUE_CAP
-pag_queue_head            dd 0
-pag_queue_tail            dd 0
-pag_queue_lock            dd 0
-pag_current_room_id       rb ROOM_ID_MAX_LEN
-pag_current_prev_batch    rb 512
-pag_last_at_top           dd 0
-pag_work_room_ptr         dd 0
-pag_work_chunk_array      dd 0
-pag_work_chunk_count      dd 0
-pag_work_chunk_idx        dd 0
-pag_work_msg_count_before dd 0
-pag_chain_count           dd 0
-auto_pag_count            dd 0
-pag_old_scroll            dd 0
-sync_pre_msg_count        dd 0
+pag_worker_alive                dd 0
+pag_worker_tid                  dd 0
 
-pag_edit_pass             dd 0
-rc_clear_header           dd 0
+pag_queue_id                    rb ROOM_ID_MAX_LEN * PAG_QUEUE_CAP
+pag_queue_head                  dd 0
+pag_queue_tail                  dd 0
+pag_queue_lock                  dd 0
+pag_current_room_id             rb ROOM_ID_MAX_LEN
+pag_current_prev_batch          rb 512
+pag_last_at_top                 dd 0
+pag_work_room_ptr               dd 0
+pag_work_chunk_array            dd 0
+pag_work_chunk_count            dd 0
+pag_work_chunk_idx              dd 0
+pag_work_msg_count_before       dd 0
+pag_chain_count                 dd 0
+auto_pag_count                  dd 0
+pag_old_scroll                  dd 0
+sync_pre_msg_count              dd 0
 
-join_mouse_dd             dd 0
-join_input_status_ptr     dd 0
-join_input_status_len     dd 0
+pag_edit_pass                   dd 0
+rc_clear_header                 dd 0
+
+join_mouse_dd                   dd 0
+join_input_status_ptr           dd 0
+join_input_status_len           dd 0
 
 ; --- JSON keys ---
-align 4
-szZ key_id,               'id'
-szZ key_name,             'name'
-szZ key_msgs,             'messages'
-szZ key_sender,           'sender'
-szZ key_body,             'body'
-szZ key_rooms,            'rooms'
-szZ key_join,             'join'
-szZ key_leave,            'leave'
-szZ key_type,             'type'
-szZ key_content,          'content'
-szZ key_redacts,          'redacts'
-szZ key_relates_to,       'm.relates_to'
-szZ key_rel_type,         'rel_type'
-szZ key_new_content,      'm.new_content'
-szZ key_state,            'state'
-szZ key_timeline,         'timeline'
-szZ key_events,           'events'
-szZ key_origin_server_ts, 'origin_server_ts'
-szZ str_m_room_name,      'm.room.name'
-szZ str_m_room_topic,     'm.room.topic'
-szZ str_m_room_message,   'm.room.message'
-szZ str_m_room_redaction, 'm.room.redaction'
-szZ str_m_replace,        'm.replace'
-szZ key_state_key,        'state_key'
-szZ key_displayname,      'displayname'
-szZ str_m_room_member,    'm.room.member'
-szZ key_unsigned,         'unsigned'
-szZ key_m_relations,      'm.relations'
+align 4 
+szZ key_id,                     'id'
+szZ key_name,                   'name'
+szZ key_msgs,                   'messages'
+szZ key_sender,                 'sender'
+szZ key_body,                   'body'
+szZ key_rooms,                  'rooms'
+szZ key_join,                   'join'
+szZ key_leave,                  'leave'
+szZ key_type,                   'type'
+szZ key_content,                'content'
+szZ key_redacts,                'redacts'
+szZ key_relates_to,             'm.relates_to'
+szZ key_rel_type,               'rel_type'
+szZ key_new_content,            'm.new_content'
+szZ key_state,                  'state'
+szZ key_timeline,               'timeline'
+szZ key_events,                 'events'
+szZ key_origin_server_ts,       'origin_server_ts'
+szZ str_m_room_name,            'm.room.name'
+szZ str_m_room_topic,           'm.room.topic'
+szZ str_m_room_message,         'm.room.message'
+szZ str_m_room_redaction,       'm.room.redaction'
+szZ str_m_replace,              'm.replace'
+szZ key_state_key,              'state_key'
+szZ key_displayname,            'displayname'
+szZ str_m_room_member,          'm.room.member'
+szZ key_unsigned,               'unsigned'
+szZ key_m_relations,            'm.relations'
 
 ; --- HTTP states ---
-szZ homeserver_url,       'https://matrix.org'
+szZ homeserver_url,             'https://matrix.org'
 
 ; --- Auth states ---
-szZ str_auth_prefix,      'Authorization: Bearer '
-szZ content_type_json,    'application/json'
-szZ str_logging_in,       'Logging in...'
-szZ str_login_missing,    'Please enter a username and password.'
-szZ str_login_failed,     'Login failed - check your username and password.'
-szZ str_login_net_error,  'Could not reach the homeserver. Please try again.'
+szZ str_auth_prefix,            'Authorization: Bearer '
+szZ content_type_json,          'application/json'
+szZ str_logging_in,             'Logging in...'
+szZ str_login_missing,          'Please enter a username and password.'
+szZ str_login_failed,           'Login failed - check your username and password.'
+szZ str_login_net_error,        'Could not reach the homeserver. Please try again.'
 
-szZ str_loading_hist,     'Loading older messages...'
-szZ str_room_start,       'Start of room'
+szZ str_loading_hist,           'Loading older messages...'
+szZ str_room_start,             'Start of room'
 
 ; --- JSON stuff ---
-; login payload
+; login payload 
 ; p1 + username + p2 + password + p3 should do for now
-szZ json_login_p1,        '{"type":"m.login.password","identifier":{"type":"m.id.user","user":"'
-szZ json_login_p2,        '"},"password":"'
-szZ json_login_p3,        '"}'
+szZ json_login_p1,              '{"type":"m.login.password","identifier":{"type":"m.id.user","user":"'
+szZ json_login_p2,              '"},"password":"'
+szZ json_login_p3,              '"}'
 
 ; json keys
-szZ key_next_batch,       'next_batch'
-szZ key_access_token,     'access_token'
-szZ key_user_id,          'user_id'
-szZ key_filter_id,        'filter_id'
-szZ key_error,            'error'
-szZ key_event_id,         'event_id'
-szZ key_prev_batch,       'prev_batch'
-szZ key_chunk,            'chunk'
-szZ key_end,              'end'
-szZ key_topic,            'topic'
-szZ key_errcode,          'errcode'
-szZ str_M_NOT_FOUND,      'M_NOT_FOUND'
-szZ str_M_FORBIDDEN,      'M_FORBIDDEN'
+szZ key_next_batch,             'next_batch'
+szZ key_access_token,           'access_token'
+szZ key_user_id,                'user_id'
+szZ key_filter_id,              'filter_id'
+szZ key_error,                  'error'
+szZ key_event_id,               'event_id'
+szZ key_prev_batch,             'prev_batch'
+szZ key_chunk,                  'chunk'
+szZ key_end,                    'end'
+szZ key_topic,                  'topic'
+szZ key_errcode,                'errcode'
+szZ str_M_NOT_FOUND,            'M_NOT_FOUND'
+szZ str_M_FORBIDDEN,            'M_FORBIDDEN'
 
 ; --- API endpoints ---
-szZ str_login_path,       '/_matrix/client/v3/login'
-szZ str_logout_path,      '/_matrix/client/v3/logout'
-szZ str_filter_path_p1,   '/_matrix/client/v3/user/'
-szZ str_filter_path_p2,   '/filter'
-szZ str_sync_path_p1,     '/_matrix/client/v3/sync?filter='
-szZ str_sync_path_p2,     '&timeout=30000'
-szZ str_sync_path_p3,     '&since='
-szZ str_send_path_p1,     '/_matrix/client/v3/rooms/'
-szZ str_send_path_p2,     '/send/m.room.message/'
-szZ str_messages_path_p2, '/messages?from='
-szZ str_messages_path_p3, '&dir=b&limit=30'
-szZ str_join_path,        '/_matrix/client/v3/join/'
-szZ str_leave_path_p2,    '/leave'
-szZ str_forget_path_p2,   '/forget'
+szZ str_login_path,             '/_matrix/client/v3/login'
+szZ str_logout_path,            '/_matrix/client/v3/logout'
+szZ str_filter_path_p1,         '/_matrix/client/v3/user/'
+szZ str_filter_path_p2,         '/filter'
+szZ str_sync_path_p1,           '/_matrix/client/v3/sync?filter='
+szZ str_sync_path_p2,           '&timeout=30000'
+szZ str_sync_path_p3,           '&since='
+szZ str_send_path_p1,           '/_matrix/client/v3/rooms/'
+szZ str_send_path_p2,           '/send/m.room.message/'
+szZ str_messages_path_p2,       '/messages?from='
+szZ str_messages_path_p3,       '&dir=b&limit=30'
+szZ str_join_path,              '/_matrix/client/v3/join/'
+szZ str_leave_path_p2,          '/leave'
+szZ str_forget_path_p2,         '/forget'
 
-szZ filter_body,          '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"include_leave":true,"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.avatar","m.room.member"]},"timeline":{"limit":20}}}'
+szZ filter_body,                '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"include_leave":true,"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.avatar","m.room.member"]},"timeline":{"limit":20}}}'
 
 ; p1 + escaped message body + p2
-szZ json_send_p1,         '{"msgtype":"m.text","body":"'
-szZ json_send_p2,         '","format":"org.matrix.custom.html","formatted_body":"'
-szZ json_send_p3,         '"}'
+szZ json_send_p1,               '{"msgtype":"m.text","body":"'
+szZ json_send_p2,               '","format":"org.matrix.custom.html","formatted_body":"'
+szZ json_send_p3,               '"}'
 
-next_batch_len            dd 0
-access_token_len          dd 0
-login_in_progress         dd 0
-login_error_flag          dd 0
-login_status_ptr          dd 0
-login_status_len          dd 0
-login_body_len            dd 0
-user_id_len               dd 0
-filter_id_len             dd 0
-send_body_len             dd 0
-send_txn_counter          dd 0
+next_batch_len                  dd 0
+access_token_len                dd 0
+login_in_progress               dd 0
+login_error_flag                dd 0
+login_status_ptr                dd 0
+login_status_len                dd 0
+login_body_len                  dd 0
+user_id_len                     dd 0
+filter_id_len                   dd 0
+send_body_len                   dd 0
+send_txn_counter                dd 0
 
 ;------------------------------
 ; Uninitialized Data Section
 ;------------------------------
 
-UDATA
+UDATA   
 
-socket_to_close           dd ?
+socket_to_close                 dd ?
 
-sync_context              rb sizeof.network_context
-send_context              rb sizeof.network_context
-sync_worker_stack         rb SYNC_WORKER_STACK_SIZE
+sync_context                    rb sizeof.network_context
+send_context                    rb sizeof.network_context
+sync_worker_stack               rb SYNC_WORKER_STACK_SIZE
 
-pag_context               rb sizeof.network_context
-pag_worker_stack          rb PAG_WORKER_STACK_SIZE
+pag_context                     rb sizeof.network_context
+pag_worker_stack                rb PAG_WORKER_STACK_SIZE
 
-; buffers
-user_input_text           rb 256
-pass_input_text           rb 256
-input_text                rb 401
-join_input_text           rb 256
-chat_buffer               rb 400
-access_token_buf          rb 512
-user_id_buf               rb 256
-filter_id_buf             rb 64
-next_batch_buf            rb 512
+; buffers       
+user_input_text                 rb 256
+pass_input_text                 rb 256
+input_text                      rb 401
+join_input_text                 rb 256
+chat_buffer                     rb 400
+access_token_buf                rb 512
+user_id_buf                     rb 256
+filter_id_buf                   rb 64
+next_batch_buf                  rb 512
 
-login_error_text          rb 256
+login_error_text                rb 256
 
-dialog_join_input         rb DIALOG_JOIN_BOX_MAXLEN + 1
+dialog_join_input               rb DIALOG_JOIN_BOX_MAXLEN + 1
 
-md_plain_buf              rb 512
-md_html_buf               rb 4096
+md_plain_buf                    rb 512
+md_html_buf                     rb 4096
 
-ts_buf                    rb 8                          ; "HH:MM" + null terminator
+ts_buf                          rb 8                          ; "HH:MM" + null terminator
 
-; system info
-xsize                     dd ?
-ysize                     dd ?
-thread_info               process_information
+; system info   
+xsize                           dd ?
+ysize                           dd ?
+thread_info                     process_information
 
-room_array                rb sizeof.Room * ROOM_ARRAY_CAPACITY
-member_table              rb sizeof.Member * MEMBER_CAPACITY
+room_array                      rb sizeof.Room * ROOM_ARRAY_CAPACITY
+member_table                    rb sizeof.Member * MEMBER_CAPACITY
 
-KOS_APP_END
+KOS_APP_END     
