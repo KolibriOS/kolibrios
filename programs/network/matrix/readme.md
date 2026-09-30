@@ -1,0 +1,59 @@
+
+# Notes
+
+Version - 0.1b
+
+The current version of Matrix Client application (v0.1b) is using the Matrix Client-Server API v3. See [spec](https://spec.matrix.org/latest/client-server-api/) for more information. 
+
+---
+
+## Features
+
+**Account**
+- Login with username/password; errors shown below the Login button.
+- Filter uploaded on login so `/sync` only sends renderable events.
+- Logout (invalidates access token) on exit.
+
+**Rooms**
+- Displays all joined rooms.
+- Join a room; accepts room IDs and aliases.
+- Leave a room.
+
+**Messages**
+- Read history; browse old messages via pagination.
+- Auto-pagination for Sparse rooms.
+- Display Sender names, if available ( fallback to MXID ).
+- Sender colour is deterministic per MXID.
+- Metadata: Timestamps, " (edited)" markers, "[message deleted]" for redactions.
+
+**Keyboard Shortcuts**
+- Enter key to perform primary action.
+- Tab key to focus inputs. (currently works for login inputs)
+- Esc key to close a dialog.
+
+**Formatting**
+- Inbound: plain `body` scanned for markdown -  bold, code, strikethrough, bare URLs. Word wrap respects styles.
+- Outbound: messages converted to both `body` and `formatted_body`
+  (HTML) so other clients get formatting.
+
+**Threads**
+- Sync worker and pagination worker; UI never blocks on network.
+- Both workers shut down cleanly on exit.
+
+---
+
+## Future Improvements
+
+**Text**
+- Cyrillic and other non-ASCII don't render. KolibriOS displays Cyrillic as CP866; Matrix transmits UTF-8. Needs a conversion layer.
+- Inbound `formatted_body` HTML parser is needed to show other clients's rich formatting.
+
+**Messages**
+- Unread indicators
+- UI for editing or deleting your own messages.
+- Show replies, or attachments ( Currently, non-text `msgtype` is dropped ).
+- E2EE support (Currently, this app supports unencrypted rooms only ).
+
+**Scrolling & timing**
+- As of now, timestamps show UTC until the first fresh event arrives and offset is inferred from a live message, since there's no way to read the system's UTC offset directly.
+- Pixel-based scrolling would be nice for smooth scrolling.
