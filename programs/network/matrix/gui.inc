@@ -1470,14 +1470,15 @@ draw_login_window:
         add      ecx, eax
         mov      esi, [login_status_len]
 
-; pick color
-        mov      eax, COLOR_TXT_SECONDARY
+; pick color and draw the message
         cmp      dword [login_error_flag], 0
-        je       @f
-        mov      eax, COLOR_TXT_ERROR
+        jne      .err_msg
 
-  @@:
-        mcall    SF_DRAW_TEXT, ecx, eax, edx, esi
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_SECONDARY, edx, esi
+        jmp      .no_status
+
+.err_msg:
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_ERROR, edx, esi
 
 .no_status:
         call     draw_outer_frame
