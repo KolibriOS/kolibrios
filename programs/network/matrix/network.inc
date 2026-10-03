@@ -870,6 +870,100 @@ process_pagination:
 
 
 ;;============================================================================;;
+; discover_homeserver ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Resolves a Matrix server name to a homeserver base URL.                    ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = domain ASCIIZ                                                   ;;
+;>      ecx = domain length                                                   ;;
+;< OUT: [homeserver_url] = resolved base URL                                  ;;
+;;============================================================================;;
+discover_homeserver:
+        push     ebx ecx edx esi edi ebp
+
+        mov      [disc_domain_ptr], esi
+        mov      [disc_domain_len], ecx
+
+; pre-fill homeserver_url with the fallback "https://<domain>"
+        mov      edi, homeserver_url
+        mov      esi, str_https_prefix
+        call     copy_asciiz                            ; edi now at the NUL slot
+        mov      esi, [disc_domain_ptr]
+        mov      ecx, [disc_domain_len]
+        cld
+        rep      movsb
+        mov      byte [edi], 0
+
+; try to fetch the well-known path
+        mov      ebp, sync_context
+        mov      eax, str_wellknown_path
+        xor      ecx, ecx                               ; no Authorization header
+        call     api_get
+        test     eax, eax
+        jnz      .done                                  ; fallback
+
+; NUL-terminate the response
+        cmp      ebx, JSON_BUF_MAX_SIZE - 1
+        jb       @f
+        mov      ebx, JSON_BUF_MAX_SIZE - 1
+
+  @@:
+        mov      edx, sync_context
+        mov      byte [edx + network_context.ctx_response + ebx], 0
+
+; reset the arena
+        mov      eax, sync_context
+        call     json_arena_reset
+
+; parse
+        lea      esi, [sync_context + network_context.ctx_response]
+        cinvoke  json_parse_ex, sync_context + network_context.ctx_json_settings, esi, ebx, 0
+        test     eax, eax
+        jz       .done
+        push     eax
+
+; m.homeserver
+        mov      ebx, eax
+        mov      eax, key_m_homeserver
+        call     get_json_key_value
+        test     edx, edx
+        jz       .parse_fail
+
+; .base_url
+        mov      ebx, edx
+        mov      eax, key_base_url
+        call     get_json_key_value
+        test     edx, edx
+        jz       .parse_fail
+
+; copy base_url into homeserver_url
+        mov      esi, [edx + json_value.u_ptr]
+        mov      ecx, [edx + json_value.u_length]
+        cmp      ecx, 255
+        jbe      @f
+        mov      ecx, 255
+
+  @@:
+        mov      edi, homeserver_url
+        cld
+        rep      movsb
+        mov      byte [edi], 0
+
+        pop      eax
+        cinvoke  json_value_free_ex, sync_context + network_context.ctx_json_settings, eax
+        jmp      .done
+
+.parse_fail:
+        pop      eax
+        cinvoke  json_value_free_ex, sync_context + network_context.ctx_json_settings, eax
+
+.done:
+        pop      ebp edi esi edx ecx ebx
+        ret
+
+
+
+;;============================================================================;;
 ; matrix_login ;//////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Initiates a login request to the configured homeserver using the provided  ;;
@@ -878,7 +972,22 @@ process_pagination:
 ;< OUT: eax = 0 on success, -1 on failure                                     ;;
 ;;============================================================================;;
 matrix_login:
+        mov      esi, user_input_text
+        mov      ecx, [user_input_box.size]
+        call     parse_mxid
+        test     eax, eax
+        jnz      @f
+        mov      esi, [disc_domain_ptr]
+        mov      ecx, [disc_domain_len]
+        call     discover_homeserver
+        DEBUGF   1, "homeserver url: %s\n", homeserver_url
+
+  @@:
         mov      dword [login_error_flag], 0            ; reset error flag
+
+        mov      esi, str_default_homeserver
+        mov      edi, homeserver_url
+        call     copy_asciiz
 
         cmp      dword [user_input_box.size], 0
         je       .missing_fields
