@@ -1426,6 +1426,21 @@ draw_login_window:
         push     dword user_input_box
         call     [edit_box_draw]
 
+; username placeholder text
+        cmp      dword [user_input_box.size], 0
+        jne      @f
+
+        mov      edx, str_user_placeholder
+        mov      esi, str_user_placeholder.size
+        mov      ecx, [user_input_box.left]
+        add      ecx, EDIT_BOX_TEXT_PAD_X
+        shl      ecx, 16
+        mov      eax, [user_input_box.top]
+        add      eax, EDIT_BOX_TEXT_PAD_Y
+        add      ecx, eax
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_SECONDARY, edx, esi
+
+  @@:
         push     dword pass_input_box
         call     [edit_box_draw]
 
@@ -2177,6 +2192,8 @@ login_clicked:
 .show_error:
         mov      dword [pass_input_box.size], 0
         mov      dword [pass_input_box.pos], 0
+        and      dword [pass_input_box.flags], not 2
+        or       dword [user_input_box.flags], 2
         mov      dword [login_in_progress], 0
 
         call     draw_login_window
