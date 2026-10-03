@@ -559,7 +559,7 @@ include_debug_strings
 ; --- UI components & states ---
 align 4
 send_input_box                  edit_box 0, 0, INPUTBOX_TOP, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_BG, COLOR_INPUT_BG, 0x10000000, 400, input_text, mouse_dd, 0, 0, 0
-user_input_box                  edit_box LOGIN_FIELD_WIDTH, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000002, 255, user_input_text, user_mouse_dd, 0, 0, 0
+user_input_box                  edit_box LOGIN_FIELD_WIDTH, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000000, 255, user_input_text, user_mouse_dd, 2, 0, 0
 pass_input_box                  edit_box LOGIN_FIELD_WIDTH, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000000, 255, pass_input_text, pass_mouse_dd, ed_pass, 0, 0
 dialog_join_box                 edit_box 0, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000000, DIALOG_JOIN_BOX_MAXLEN, dialog_join_input, dialog_join_mouse_dd, 0, 0, 0
 chat_scrollbar                  scrollbar SCROLLBAR_WIDTH, 0, 0, TOP_Y, SCROLLBAR_WIDTH, 0, 0, 0, COLOR_SCROLLBAR_BG, COLOR_SCROLLBAR_FRONT, COLOR_SCROLLBAR_LINE, 1
@@ -804,6 +804,8 @@ szZ key_m_relations,            'm.relations'
 szZ str_auth_prefix,            'Authorization: Bearer '
 szZ content_type_json,          'application/json'
 szZ str_default_homeserver,     'https://matrix.org'
+szZ str_login_bad_mxid,         'Username must be in the form @user:server'
+szZ str_user_placeholder,       '@username:server.com'
 szZ str_logging_in,             'Logging in...'
 szZ str_login_missing,          'Please enter a username and password.'
 szZ str_login_failed,           'Login failed - check your username and password.'

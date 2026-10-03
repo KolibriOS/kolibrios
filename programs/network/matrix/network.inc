@@ -323,6 +323,7 @@ api_post:
         je       .status_ok
 
         DEBUGF   1, " . api_post failed, http status = %d\n", eax
+        jmp      .cleanup
 
 .status_ok:
         DEBUGF   1, " . api_post succeeded, http status = %d\n", eax
@@ -958,6 +959,17 @@ discover_homeserver:
         cinvoke  json_value_free_ex, sync_context + network_context.ctx_json_settings, eax
 
 .done:
+        mov      ebx, sync_context
+        mov      eax, [ebx + network_context.ctx_http_id]
+        test     eax, eax
+        jz       .no_conn
+
+        invoke   HTTP_disconnect, eax
+        mov      eax, [ebx + network_context.ctx_http_id]
+        invoke   HTTP_free, eax
+        mov      dword [ebx + network_context.ctx_http_id], 0
+
+.no_conn:
         pop      ebp edi esi edx ecx ebx
         ret
 
@@ -972,27 +984,34 @@ discover_homeserver:
 ;< OUT: eax = 0 on success, -1 on failure                                     ;;
 ;;============================================================================;;
 matrix_login:
-        mov      esi, user_input_text
-        mov      ecx, [user_input_box.size]
-        call     parse_mxid
-        test     eax, eax
-        jnz      @f
-        mov      esi, [disc_domain_ptr]
-        mov      ecx, [disc_domain_len]
-        call     discover_homeserver
-        DEBUGF   1, "homeserver url: %s\n", homeserver_url
-
-  @@:
         mov      dword [login_error_flag], 0            ; reset error flag
-
-        mov      esi, str_default_homeserver
-        mov      edi, homeserver_url
-        call     copy_asciiz
 
         cmp      dword [user_input_box.size], 0
         je       .missing_fields
         cmp      dword [pass_input_box.size], 0
-        jne      .build_body
+        je      .missing_fields
+
+; parse and validate the MXID, then resolve the homeserver
+        mov      esi, user_input_text
+        mov      ecx, [user_input_box.size]
+        call     parse_mxid
+        test     eax, eax
+        jz       .discover
+
+        mov      eax, str_login_bad_mxid
+        mov      [login_status_ptr], eax
+        mov      eax, str_login_bad_mxid.size
+        mov      [login_status_len], eax
+        mov      dword [login_error_flag], 1
+        mov      eax, -1
+        ret
+
+.discover:
+        mov      esi, [disc_domain_ptr]
+        mov      ecx, [disc_domain_len]
+        call     discover_homeserver
+        DEBUGF   1, " . resolved homeserver: %s\n", homeserver_url
+        jmp      .build_body
 
 .missing_fields:
         mov      eax, str_login_missing
