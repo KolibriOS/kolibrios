@@ -628,6 +628,9 @@ aev_event                       dd 0
 aev_scratch                     dd 0
 aev_mode                        dd 0
 
+disc_domain_ptr                 dd ?
+disc_domain_len                 dd ?
+
 ; --- Dialog states ---
 dialog_kind                     dd 0
 dialog_left                     dd 0
@@ -700,6 +703,8 @@ szZ str_dg_join_parse_err,      'Unexpected server response'
 szZ str_dg_join_not_found,      'Room not found'
 szZ str_dg_join_forbidden,      'Cannot join this room'
 szZ str_dg_join_gen_err,        'Could not join room'
+
+szZ str_https_prefix,           'https://'
 
 ; --- HTML tags & entities ---
 szZ str_tag_b_open,             '<b>'
@@ -795,12 +800,10 @@ szZ str_m_room_member,          'm.room.member'
 szZ key_unsigned,               'unsigned'
 szZ key_m_relations,            'm.relations'
 
-; --- HTTP states ---
-szZ homeserver_url,             'https://matrix.org'
-
 ; --- Auth states ---
 szZ str_auth_prefix,            'Authorization: Bearer '
 szZ content_type_json,          'application/json'
+szZ str_default_homeserver,     'https://matrix.org'
 szZ str_logging_in,             'Logging in...'
 szZ str_login_missing,          'Please enter a username and password.'
 szZ str_login_failed,           'Login failed - check your username and password.'
@@ -817,6 +820,8 @@ szZ json_login_p2,              '"},"password":"'
 szZ json_login_p3,              '"}'
 
 ; json keys
+szZ key_m_homeserver,           'm.homeserver'
+szZ key_base_url,               'base_url'
 szZ key_next_batch,             'next_batch'
 szZ key_access_token,           'access_token'
 szZ key_user_id,                'user_id'
@@ -832,6 +837,7 @@ szZ str_M_NOT_FOUND,            'M_NOT_FOUND'
 szZ str_M_FORBIDDEN,            'M_FORBIDDEN'
 
 ; --- API endpoints ---
+szZ str_wellknown_path,         '/.well-known/matrix/client'
 szZ str_login_path,             '/_matrix/client/v3/login'
 szZ str_logout_path,            '/_matrix/client/v3/logout'
 szZ str_filter_path_p1,         '/_matrix/client/v3/user/'
@@ -881,7 +887,8 @@ sync_worker_stack               rb SYNC_WORKER_STACK_SIZE
 pag_context                     rb sizeof.network_context
 pag_worker_stack                rb PAG_WORKER_STACK_SIZE
 
-; buffers       
+; buffers
+homeserver_url                  rb 256
 user_input_text                 rb 256
 pass_input_text                 rb 256
 input_text                      rb 401

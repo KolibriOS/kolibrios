@@ -507,3 +507,61 @@ tz_detect:
 
 .done:
         ret
+
+
+;;============================================================================;;
+; parse_mxid ;////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Parses a Matrix ID (MXID) of the form "@localpart:domain" to extract the   ;;
+;? domain part.                                                               ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = MXID pointer                                                    ;;
+;>      ecx = MXID length                                                     ;;
+;< OUT: eax = 0 on success, -1 on invalid input                               ;;
+;<      [disc_domain_ptr] = pointer to the domain part                        ;;
+;<      [disc_domain_len] = domain byte length (including any port)           ;;
+;;============================================================================;;
+parse_mxid:
+        test     ecx, ecx
+        jz       .fail
+
+; must start with '@'
+        cmp      byte [esi], '@'
+        jne      .fail
+
+; scan for the first ':'
+        mov      edi, esi
+        inc      edi                        ; skip '@'
+        mov      ebx, ecx
+        dec      ebx                        ; bytes remaining after '@'
+
+.find_colon:
+        test     ebx, ebx
+        jz       .fail
+        cmp      byte [edi], ':'
+        je       .colon_found
+        inc      edi
+        dec      ebx
+        jmp      .find_colon
+
+.colon_found:
+; localpart must be non-empty
+        lea      eax, [esi + 1]
+        cmp      eax, edi
+        jae      .fail
+
+; extract domain part
+        inc      edi
+        dec      ebx                        ; bytes after ':'
+        test     ebx, ebx
+        jz       .fail                      ; empty domain
+
+        mov      [disc_domain_ptr], edi
+        mov      [disc_domain_len], ebx
+
+        xor      eax, eax
+        ret
+
+.fail:
+        mov      eax, -1
+        ret
