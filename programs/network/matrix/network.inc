@@ -319,14 +319,9 @@ api_post:
 
         mov      edx, [ebp + network_context.ctx_http_id]
         mov      eax, [edx + http_msg.status]
-        cmp      eax, 200
-        je       .status_ok
 
-        DEBUGF   1, " . api_post failed, http status = %d\n", eax
-        jmp      .cleanup
+        DEBUGF   1, " . api_post: http status = %d\n", eax
 
-.status_ok:
-        DEBUGF   1, " . api_post succeeded, http status = %d\n", eax
         mov      ecx, [edx + http_msg.content_length]
         cmp      ecx, JSON_BUF_MAX_SIZE
         jb       @f
@@ -443,15 +438,9 @@ api_put:
 
         mov      edx, [ebp + network_context.ctx_http_id]
         mov      eax, [edx + http_msg.status]
-        cmp      eax, 200
-        je       .status_ok
 
-        DEBUGF   1, " . api_put failed, http status = %d\n", eax
+        DEBUGF   1, " . api_put: http status = %d\n", eax
 
-        jmp     .cleanup
-
-.status_ok:
-        DEBUGF   1, " . api_put succeeded, http status = %d\n", eax
         mov      ecx, [edx + http_msg.content_length]
         cmp      ecx, JSON_BUF_MAX_SIZE
         jb       @f
