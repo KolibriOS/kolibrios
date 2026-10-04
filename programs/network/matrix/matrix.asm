@@ -890,7 +890,7 @@ pag_context                     rb sizeof.network_context
 pag_worker_stack                rb PAG_WORKER_STACK_SIZE
 
 ; buffers
-homeserver_url                  rb 256
+homeserver_url                  rb 512
 user_input_text                 rb 256
 pass_input_text                 rb 256
 input_text                      rb 401
@@ -905,8 +905,8 @@ login_error_text                rb 256
 
 dialog_join_input               rb DIALOG_JOIN_BOX_MAXLEN + 1
 
-md_plain_buf                    rb 512
-md_html_buf                     rb 4096
+md_plain_buf                    rb 1024
+md_html_buf                     rb 8192
 
 ts_buf                          rb 8                          ; "HH:MM" + null terminator
 
