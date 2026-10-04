@@ -529,7 +529,7 @@ import  boxlib, edit_box_draw,          'edit_box_draw',        \
 
 align 4
 json_imports:
-library jsonlib, 'json.obj'
+library jsonlib, '/kolibrios/lib/json.obj'
 import  jsonlib, json_init,          'json_init',               \
                  json_parse,         'json_parse',              \
                  json_parse_ex,      'json_parse_ex',           \

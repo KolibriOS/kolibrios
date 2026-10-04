@@ -42,9 +42,9 @@ ends
 struct network_context
         ctx_http_id             dd ?
         ctx_response            rb JSON_BUF_MAX_SIZE
-        ctx_url                 rb 512
+        ctx_url                 rb 2048
         ctx_auth                rb 1024
-        ctx_path                rb 512
+        ctx_path                rb 1024
         ctx_body                rb 8192
         ctx_event_id            rb EVENT_ID_MAX_LEN
         ctx_scratch             rb EVENT_ID_MAX_LEN
@@ -568,7 +568,7 @@ process_pagination:
 ; refuse to send if the URL filled the buffer
         mov      eax, edi
         sub      eax, pag_context + network_context.ctx_path
-        cmp      eax, 500
+        cmp      eax, 1000
         jb       @f
         DEBUGF   1, "pp: URL too long (%d), aborting\n", eax
         jmp      .abort_idle

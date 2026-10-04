@@ -127,8 +127,11 @@ release_pag_queue_lock:
 ;;============================================================================;;
 enqueue_pag_job:
         push    ebx ecx edx esi edi
+        push    eax                             ; save room id pointer
 
-        mov     esi, eax
+        call    acquire_pag_queue_lock
+
+        pop     esi                             ; esi = room id pointer
 
         mov     ecx, [pag_queue_tail]
         mov     edx, ecx
@@ -157,12 +160,17 @@ enqueue_pag_job:
         and     ecx, PAG_QUEUE_CAP - 1
         mov     [pag_queue_tail], ecx
 
+        call    release_pag_queue_lock
+
         pop     edi esi edx ecx ebx
         xor     eax, eax
         ret
 
 .full:
         DEBUGF  1, "pag: queue full, dropping job\n"
+
+        call    release_pag_queue_lock
+
         pop     edi esi edx ecx ebx
         mov     eax, -1
         ret
@@ -185,10 +193,12 @@ pag_worker_thread:
         cmp      dword [sync_stop], 0
         jnz      .done
 
-; check for a job
+; pop a job under the queue lock, release before the network call
+        call     acquire_pag_queue_lock
+
         mov      eax, [pag_queue_head]
         cmp      eax, [pag_queue_tail]
-        je       .idle
+        je       .idle_locked
 
 ; copy the room id out of the slot before advancing the head
         mov      ecx, eax
@@ -207,10 +217,15 @@ pag_worker_thread:
         and      eax, PAG_QUEUE_CAP - 1
         mov      [pag_queue_head], eax
 
+        call     release_pag_queue_lock
+
         mov      eax, pag_current_room_id
         call     process_pagination
         mcall    SF_SLEEP, 5
         jmp      .loop
+
+.idle_locked:
+        call     release_pag_queue_lock
 
 .idle:
         mcall    SF_SLEEP, 1
