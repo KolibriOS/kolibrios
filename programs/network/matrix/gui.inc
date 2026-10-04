@@ -2234,6 +2234,8 @@ send_clicked:
 ; add the message to the room's own history
         sub      esp, sizeof.Message
         mov      dword [esp + Message.origin_ts], 0                             ; refreshed on next sync
+        mov      dword [esp + Message.flags], 0
+        mov      dword [esp + Message.edit_ts], 0
         mov      dword [esp + Message.sender_ptr], user_id_buf
         mov      eax, [user_id_len]
         mov      [esp + Message.sender_len], eax
@@ -2245,6 +2247,8 @@ send_clicked:
         call     copy_asciiz
 
 ; if sync already added this event, skip the local echo
+        call     acquire_state_lock
+
         mov      ebx, [active_room_ptr]
         lea      eax, [esp + Message.event_id]
         test     byte [eax], byte 0xFF
@@ -2258,7 +2262,6 @@ send_clicked:
         call     append_message_to_room
 
 .skip_local_echo:
-        call     release_state_lock
         add      esp, sizeof.Message
         test     eax, eax
         jz       @f
@@ -2266,7 +2269,6 @@ send_clicked:
 
   @@:
 ; scroll so the newest message is at the bottom of the view
-        call     acquire_state_lock
         mov      ebx, [active_room_ptr]
         test     ebx, ebx
         jz       .scroll_done

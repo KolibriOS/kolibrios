@@ -43,7 +43,7 @@ struct network_context
         ctx_http_id             dd ?
         ctx_response            rb JSON_BUF_MAX_SIZE
         ctx_url                 rb 512
-        ctx_auth                rb 512
+        ctx_auth                rb 1024
         ctx_path                rb 512
         ctx_body                rb 8192
         ctx_event_id            rb EVENT_ID_MAX_LEN
