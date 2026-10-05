@@ -89,6 +89,10 @@ parse_markdown:
         jmp     .loop
 
 .url_end:
+        mov     edx, [md_run_start]
+        call    md_trim_url_end
+        mov     ebx, eax
+
         call    md_emit_run
         and     dword [md_current_style], not STYLE_URL
         mov     [md_run_start], ebx
@@ -177,6 +181,19 @@ parse_markdown:
         jmp     .loop
 
 .finalize:
+        test    dword [md_current_style], STYLE_URL
+        jz      .finalize_emit
+
+        mov     edx, [md_run_start]
+        call    md_trim_url_end
+        mov     ebx, eax
+
+        call    md_emit_run
+        and     dword [md_current_style], not STYLE_URL
+        mov     [md_run_start], ebx
+        jmp     .loop
+
+.finalize_emit:
         call    md_emit_run
         pop     ebp
         ret
@@ -339,10 +356,99 @@ md_emit_plain_byte:
 
 
 ;;============================================================================;;
+; md_trim_url_end ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Trims trailing sentence punctuation from a URL span, honouring bracket     ;;
+;? balance.                                                                   ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = body base                                                       ;;
+;>      edx = URL start offset                                                ;;
+;>      ebx = untrimmed URL end offset                                        ;;
+;< OUT: eax = trimmed end offset                                              ;;
+;;============================================================================;;
+md_trim_url_end:
+        push    ecx edi ebp
+
+        xor     edi, edi                        ; paren balance
+        xor     ebp, ebp                        ; bracket balance
+        mov     ecx, edx
+
+.count_loop:
+        cmp     ecx, ebx
+        jae     .count_done
+
+        movzx   eax, byte [esi + ecx]
+        cmp     al, '('
+        je      .c_open_paren
+        cmp     al, ')'
+        je      .c_close_paren
+        cmp     al, '['
+        je      .c_open_bracket
+        cmp     al, ']'
+        je      .c_close_bracket
+        jmp     .c_next
+
+.c_open_paren:
+        inc     edi
+        jmp     .c_next
+.c_close_paren:
+        dec     edi
+        jmp     .c_next
+.c_open_bracket:
+        inc     ebp
+        jmp     .c_next
+.c_close_bracket:
+        dec     ebp
+
+.c_next:
+        inc     ecx
+        jmp     .count_loop
+
+.count_done:
+.trim_loop:
+        cmp     ebx, edx
+        jbe     .trim_done
+
+        movzx   eax, byte [esi + ebx - 1]
+
+irp char, '.', ',', '!', ';', '?' {
+        cmp     al, char
+        je      .trim
+}
+
+        cmp     al, ')'
+        je      .try_paren
+        cmp     al, ']'
+        je      .try_bracket
+        jmp     .trim_done
+
+.try_paren:
+        test    edi, edi
+        jns     .trim_done
+        inc     edi
+        jmp     .trim
+
+.try_bracket:
+        test    ebp, ebp
+        jns     .trim_done
+        inc     ebp
+
+.trim:
+        dec     ebx
+        jmp     .trim_loop
+
+.trim_done:
+        mov     eax, ebx
+        pop     ebp edi ecx
+        ret
+
+
+;;============================================================================;;
 ; md_emit_url_anchor ;////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Appends a clickable URL to both output buffers. Trailing punctuation       ;;
-;? that commonly follows a link (")", ".", ",", "]") is left outside the link.;;
+;? that commonly follows a link (")", ".", ",", "]", "!", "?") is left        ;;
+;? outside the link.                                                          ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = current scan position (URL end boundary)                        ;;
 ;< OUT: ebx = position after trimming                                         ;;
@@ -352,31 +458,11 @@ md_emit_plain_byte:
 md_emit_url_anchor:
         push    eax ecx edx esi
 
-; trim trailing punctuation from the URL end
-        mov     edx, ebx
-
-.trim_loop:
-        cmp     edx, [md_url_start]
-        jbe     .trim_done
-
+; trim trailing punctuation
         mov     esi, [md_body_base]
-        movzx   eax, byte [esi + edx - 1]
-        cmp     al, ')'
-        je      .trim
-        cmp     al, ']'
-        je      .trim
-        cmp     al, '.'
-        je      .trim
-        cmp     al, ','
-        je      .trim
-        jmp     .trim_done
-
-.trim:
-        dec     edx
-        jmp     .trim_loop
-
-.trim_done:
-        mov     [md_url_end], edx
+        mov     edx, [md_url_start]
+        call    md_trim_url_end
+        mov     [md_url_end], eax
 
         mov     esi, str_tag_a_open             ; <a href="
         call    md_emit_html_str
