@@ -836,6 +836,7 @@ if tup.getconfig('NO_FASM') ~= 'full' and tup.getconfig('NO_GCC') ~= 'full' then
   tup.append_table(extra_files, {
     {"kolibrios/certs/cacert.pem", SRC_PROGS .. "/develop/libraries/kos_mbedtls/cacert.pem"},
     {"kolibrios/lib/mbedtls.obj", VAR_PROGS .. "/develop/libraries/kos_mbedtls/library/mbedtls.obj"},
+    {"kolibrios/lib/json.obj", VAR_PROGS .. "/develop/libraries/json/json.obj"},
   })
 end
 if tup.getconfig('NO_NASM') ~= 'full' then
