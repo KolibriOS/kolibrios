@@ -43,6 +43,8 @@ MAX_PAG_CHAIN                           equ 5
 MEMBER_STR_MAX                          equ 96
 MEMBER_CAPACITY                         equ 200
 
+MD_HTML_BUF_SIZE                        equ 8192
+
 
 ; for debugging purposes
 macro b ID {
@@ -674,7 +676,7 @@ bundled_edit_ts                 dd 0
 bundled_replace_obj             dd 0
 
 ; --- Strings ---       
-szZ str_title,                  'Matrix Client'
+szZ str_title,                  'Matrix Client', ' - ', 'v', version
 szZ str_send,                   'Send'
 szZ str_you,                    'You'
 szZ str_login,                  'Login'
@@ -906,7 +908,7 @@ login_error_text                rb 256
 dialog_join_input               rb DIALOG_JOIN_BOX_MAXLEN + 1
 
 md_plain_buf                    rb 1024
-md_html_buf                     rb 8192
+md_html_buf                     rb MD_HTML_BUF_SIZE
 
 ts_buf                          rb 8                          ; "HH:MM" + null terminator
 

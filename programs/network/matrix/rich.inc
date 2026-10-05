@@ -251,6 +251,9 @@ md_match_url_prefix:
 md_emit_html_str:
         push    esi
 
+        cmp     edi, md_html_buf + MD_HTML_BUF_SIZE - 16
+        jae     .done
+
 .copy:
         lodsb
         test    al, al
@@ -274,6 +277,9 @@ md_emit_html_str:
 ;< OUT: edi advanced                                                          ;;
 ;;============================================================================;;
 md_emit_html_byte:
+        cmp     edi, md_html_buf + MD_HTML_BUF_SIZE - 16
+        jae     .full
+
         cmp     al, '&'
         je      .amp
         cmp     al, '<'
@@ -283,6 +289,9 @@ md_emit_html_byte:
         cmp     al, '"'
         je      .quot
         stosb
+        ret
+
+.full:
         ret
 
 .amp:
