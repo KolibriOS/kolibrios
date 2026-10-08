@@ -939,6 +939,19 @@ discover_homeserver:
         rep      movsb
         mov      byte [edi], 0
 
+.strip_slash:
+        cmp      edi, homeserver_url
+        jbe      .strip_done
+        cmp      byte [edi - 1], '/'
+        jne      .strip_done
+        dec      edi
+        jmp      .strip_slash
+
+.strip_done:
+        mov      byte [edi], 0
+
+        DEBUGF   1, "homeserver_url: %s\n", homeserver_url
+
         pop      eax
         cinvoke  json_value_free_ex, sync_context + network_context.ctx_json_settings, eax
         jmp      .done
