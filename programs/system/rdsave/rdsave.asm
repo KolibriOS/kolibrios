@@ -1,707 +1,1057 @@
 ; SPDX-License-Identifier: NOASSERTION
 ;
+; RDsave - save the RAM-disk to a real medium
+;
+; Authors: Mario79, Heavyiron, Lrz, Burer
+;
+; RDSAVE          the window: save to floppy A or B, to a system image
+;                 found on the disks or to another file; the target is
+;                 kept for the next boots only with "Remember this path"
+; RDSAVE -then N  the question of End: after the save, or without it, the
+;                 shutdown SSSF_SHUTDOWN_* N
+; RDSAVE -pick    the Change of End: OK keeps the target picked, with
+;                 Remember, on at the start; without it forgets the kept
+;                 path, End saves to its default; no save. Then End again
+;
+; Texts are in the language of the build, -dlang, all in cp866: it has
+; no Spanish accents
 
-; Text encoded with Code Page 866 - Cyrillic
+; ====================================================================
 
+include "../../macros.inc"
+include "../../KOSfuncs.inc"
+include "../../encoding.inc"
 
-;   RDsave §´Ô Kolibri (0.6.5.0 ® ·‚†‡Ë•)
-;   Save RAM-disk to hard or floppy drive
-;---------------------------------------------------------------------
-;   Mario79 2005
-;   Heavyiron 12.02.2007
-;   <Lrz>     11.05.2009 - §´Ô ‡†°Æ‚Î ≠„¶≠† ·®·‚•¨≠†Ô °®°´®Æ‚•™† box_lib.obj
-;   Mario79   08.09.2010 - select path with OpenDialog,keys 1,2,3,4 for select options
-;   Heavyiron 01.12.2013 - new logic
-;---------------------------------------------------------------------
-appname equ 'RDsave '
-version equ '1.44'
-debug	equ no
+format meos KX
+entry START
+stack 4096
 
-use32	     ; ¢™´ÓÁ®‚Ï 32-°®‚≠Î© ‡•¶®¨ †··•¨°´•‡†
-org 0x0      ; †§‡•·†Ê®Ô · ≠„´Ô
+include "../../proc32.inc"
 
-db 'MENUET01'	 ; 8-°†©‚≠Î© ®§•≠‚®‰®™†‚Æ‡ MenuetOS
-dd 0x01 	 ; ¢•‡·®Ô ß†£Æ´Æ¢™† (¢·•£§† 1)
-dd START	 ; †§‡•· Ø•‡¢Æ© ™Æ¨†≠§Î
-dd IM_END	 ; ‡†ß¨•‡ Ø‡Æ£‡†¨¨Î
-dd I_END	 ; ™Æ´®Á•·‚¢Æ Ø†¨Ô‚®
-dd stacktop	 ; †§‡•· ¢•‡Ë®≠Î ·‚•™†
-dd PARAMS	 ; †§‡•· °„‰•‡† §´Ô Ø†‡†¨•‚‡Æ¢
-dd cur_dir_path
+; ====================================================================
 
-
-include 'lang.inc' ; Language support for locales: ru_RU (CP866), et_EE, it_IT, en_US.
-include '../../macros.inc'
-if debug eq yes
-include '../../debug.inc'
-end if
-include '../../proc32.inc'
-include '../../dll.inc'
-include '../../KOSfuncs.inc'
-include '../../load_lib.mac'
-include '../../develop/libraries/box_lib/box_lib.mac'
-include 'str.inc'
-
-	@use_library
-;---------------------------------------------------------------------
-;---  çÄóÄãé èêéÉêÄååõ  ----------------------------------------------
-;---------------------------------------------------------------------
-align 4
 START:
-;---------------------------------------------------------------------
-	mcall  68,11
+        ; keys as scancodes, the same in every keyboard layout
+        mcall   SF_KEYBOARD, SSF_SET_INPUT_MODE, KEYBOARD_SCANCODES
 
-load_libraries l_libs_start,end_l_libs
-	inc	eax
-	test	eax,eax
-	jz	close
+        call    read_params
+        call    rd_read_target
+        call    make_rows
 
-	stdcall dll.Init,[init_lib]
+        mov     esi, default_name
+        mov     edi, filename_area
+        call    rd_append
+        invoke  OpenDialog_Init, OpenDialog_data
 
-	invoke	ini_get_int,ini_file,ini_section,aautoclose,0
-	mov	[autoclose],eax
-	invoke	ini_get_str,ini_file,ini_section,apath,fname_buf,4096,path
-	stdcall _lstrcpy,ini_path,fname_buf
-	stdcall _lstrcpy,filename_area,start_temp_file_name
+; ====================================================================
 
-	mov   eax,PARAMS
-	cmp   byte[eax], 0
-	je    no_params
-	cmp   byte[eax], 'h'
-	je    @f
-	cmp   byte[eax], 'H'
-	jne   .no_h
-@@:
-	mov   [hidden],1
-	jmp   no_params
-.no_h:
-	mov   [param],1
-	stdcall _lstrcpy,fname_buf,eax
-	mov   ah,2
-	jmp   noclose
+redraw:
+        call    draw_window
 
-;---------------------------------------------------------------------
-no_params:
-	stdcall _lstrcpy,check_dir,ini_path
-	call	check_path
-	test	eax,eax
-	jz	path_ok
-	cmp	eax,6
-	je	path_ok
-;---------------------------------------------------------------------
-if debug eq yes
-dps 'read_folder_error'
-newline
-end if
-;---------------------------------------------------------------------
-default_path:
-	stdcall _lstrcpy,fname_buf,communication_area_default_path
-	mov	[hidden],0
-
-;OpenDialog     initialisation
-	push	dword OpenDialog_data
-	call	[OpenDialog_Init]
-
-; prepare for PathShow
-	push	dword PathShow_data_1
-	call	[PathShow_prepare]
-
-	mcall	40,0x00000027
-
-	call	draw_window
-	mov	ah,3
-	jmp	noclose
-;---------------------------------------------------------------------
-path_ok:
-;OpenDialog     initialisation
-	push	dword OpenDialog_data
-	call	[OpenDialog_Init]
-
-; prepare for PathShow
-	push	dword PathShow_data_1
-	call	[PathShow_prepare]
-
-	mcall	40,0x00000027
-
-	cmp	[hidden],1
-	jne	red
-	mov	ah,2
-	jmp	noclose
-red:
-	call	draw_window
-;---------------------------------------------------------------------
 still:
-	mcall 10
+        mcall   SF_WAIT_EVENT
 
-	dec	eax	 ; Ø•‡•‡®·Æ¢†‚Ï Æ™≠Æ?
-	jz	red	 ; •·´® §† - ≠† ¨•‚™„ red
-	dec	eax
-	jz	key
-	dec	eax
-	jz	button
-	jmp	still
-;---------------------------------------------------------------------
-button:
-	mcall	17	; ØÆ´„Á®‚Ï ®§•≠‚®‰®™†‚Æ‡ ≠†¶†‚Æ© ™≠ÆØ™®
-	cmp	ah,1		 ; ™≠ÆØ™† · id=1("ß†™‡Î‚Ï")?
-	jne	noclose
-close:
-	mcall	-1	    ; ‰„≠™Ê®Ô -1: ß†¢•‡Ë®‚Ï Ø‡Æ£‡†¨¨„
+        cmp     eax, EV_REDRAW
+        je      redraw
+        cmp     eax, EV_KEY
+        je      key
+        cmp     eax, EV_BUTTON
+        je      button
 
-;---------------------------------------------------------------------
+        jmp     still
+
+; ====================================================================
+
 key:
-	mcall	2
-	cmp	ah,0x1b
-	je	close
-	cmp	ah,0x0D
-	jne	@f
-	mov	ah,2
-	jmp	noclose
-@@:
-	cmp	ah,9h
-	jne	still
-;---------------------------------------------------------------------
-noclose:
-	mov	ecx,fname_buf
-	push  16
-	mov   ebx,1
-	cmp   byte[ecx+1],'f'
-	je    @f
-	cmp   byte[ecx+1],'F'
-	jne   not_fdd
-@@:
-	cmp   byte[ecx+4],'1'
-	jne   @f
-	cmp   ah,2
-	je    doit
-@@:
-	inc   ebx
-	cmp   ah,2
-	je    doit
-not_fdd:
-	push  18
-	mov   ebx,6	; 18.6 = save to specified folder
-	cmp   ah,2
-	je    doit
+        mcall   SF_GET_KEY
 
-; invoke OpenDialog
-	push	dword OpenDialog_data
-	call	[OpenDialog_Start]
-	cmp	[OpenDialog_data.status],1
-	jne	still
+        cmp     ah, SCAN_ESC
+        je      quit
+        cmp     ah, SCAN_ENTER
+        je      save
+        cmp     ah, SCAN_TAB
+        je      browse
 
-; prepare for PathShow
-	push	dword PathShow_data_1
-	call	[PathShow_prepare]
-	call	draw_window
-	mov	ah,2
-	jmp	noclose
+        jmp     still
 
-doit:
-	cmp	[param],0
-	jne	 @f
-	call	save_ini
-@@:
-	cmp	byte[ecx+1],'r'
-	je	@f
-	cmp	byte[ecx+1],'R'
-	je	@f
-        cmp     byte[ecx],'/'
-	je	not_rd
-@@:
-	mov	edx,rdError
-	call	print_err
-	jmp	still
-not_rd:
-	cmp	 [hidden],0
-	jne	 @f
-	pusha
-	stdcall  _lstrcpy,msg,label2
-	mov	 eax,[sc.work_text]
-	or	 eax,0xc0000088
-	mov	 [color],eax
-	call	print_msg
-	popa
-@@:
-	pop	eax
-	mcall
-	call	check_for_error
-	jmp	still
+; ====================================================================
 
-;---------------------------------------------------------------------
-check_for_error:		      ;é°‡†°Æ‚Á®™ ÆË®°Æ™
-	test	eax,eax
-	jz	print_ok
-	cmp	ebx,6
-	je	@f
-	mov	edx,error11
-	jmp	print_err
-@@:
-	cmp	eax, 11
-	ja	.unknown
-	mov	edx, [errors+eax*4]
-	stdcall _lstrcpy,msg,error
-	stdcall _lstrcat,msg,edx
-	mov	edx,msg
-	jmp	print_err
-.unknown:
-	mov	edx, aUnknownError
+button:
+        mcall   SF_GET_BUTTON
+        shr     eax, 8
 
-print_err:
-	stdcall _lstrlen,ini_path
-	pusha
-	invoke	ini_set_str,ini_file,ini_section,apath,ini_path,eax
-	popa
-	stdcall _lstrcpy,msg,edx
-	cmp	[hidden],1
-	je	@f
-	cmp	[param],1
-	je	@f
-	mov	 ecx,[sc.work_text]
-	or	 ecx,0xc0880000
-	mov	 [color],ecx
-	call	print_msg
-	ret
-@@:
-	stdcall _lstrcpy, ntf_msg, ntf_start
-	stdcall _lstrcat, ntf_msg, edx
-	stdcall _lstrcat, ntf_msg, ntf_end_e
-	mov	dword [is_notify + 8], ntf_msg
-	mcall	70, is_notify
-	mov	[param],0
-	mov	[hidden],0
-	stdcall _lstrcpy,fname_buf,ini_path
-	jmp	no_params
+        cmp     eax, BTN_CLOSE
+        je      quit
+        cmp     eax, BTN_CANCEL
+        je      quit
+        cmp     eax, BTN_SAVE
+        je      save
+        cmp     eax, BTN_DONT_SAVE
+        je      shut_down
+        cmp     eax, BTN_CHOOSE
+        je      browse
+        cmp     eax, BTN_REMEMBER
+        je      toggle_remember
+        cmp     eax, BTN_ROW
+        jae     select_row
 
-print_ok:
-	cmp	 [hidden],1
-	je	 @f
-	cmp	 [param],1
-	je	 @f
-	stdcall  _lstrcpy,msg,ok
-	mov	 ecx,[sc.work_text]
-	or	 ecx,0xc0008800
-	mov	 [color],ecx
-	call	 print_msg
-	mcall	 5,100
-	cmp	 [autoclose],1
-	je	 close
-	ret
-@@:
-	stdcall  _lstrcpy,msg,ok
-	stdcall  _lstrcat,msg,fname_buf
-	stdcall _lstrcpy, ntf_msg, ntf_start
-	stdcall _lstrcat, ntf_msg, msg
-	stdcall _lstrcat, ntf_msg, ntf_end_o
-	mov	 edx,ntf_msg
-	mov	 dword [is_notify + 8], edx
-	mcall	 70, is_notify
-	mcall	 5,100
-	jmp	 close
-;---------------------------------------------------------------------
-print_msg:
-	mcall	13,<5,380>,<96,10>,[sc.work]
-	stdcall _lstrlen,msg
-	lea	eax,[eax+eax*2]
-	add	eax,eax
-	mov	ebx,390
-	sub	ebx,eax
-	shl	ebx,15
-	add	ebx,96
-	mcall	4, ,[color],msg, ,[sc.work]
-	ret
-;---------------------------------------------------------------------
-draw_PathShow:
-	pusha
-	mcall	13,<15,280>,<32,16>,0xffffff
-	push	dword PathShow_data_1
-	call	[PathShow_draw]
-	popa
-	ret
-;---------------------------------------------------------------------
-save_ini:
-	pusha
-	stdcall _lstrlen,fname_buf
-	invoke	ini_set_str,ini_file,ini_section,apath,fname_buf,eax
-	invoke	ini_set_int,ini_file,ini_section,aautoclose,[autoclose]
-	popa
-	ret
-;---------------------------------------------------------------------
-check_path:
-stdcall _lstrlen,check_dir
-	add	eax,check_dir
-@@:
-	dec	eax
-	cmp	byte [eax],'/'
-	jne	@b
-	mov	byte [eax+1],0
+        jmp     still
 
-	mcall	70,read_folder
-	ret
-;---------------------------------------------------------------------
-;---  Draw window  ---------------------------------------------------
-;---------------------------------------------------------------------
-draw_window:
-	mcall  48,3,sc,sizeof.system_colors
-	mcall	12,1
+; the end of RDsave; after the Change of End, End again, its checkbox on
+quit:
+        cmp     [pick], 0
+        je      .end
+        mcall   SF_FILE, end_run
 
-	mcall  48,4
-	mov ecx,200*65536+111
-	add ecx,eax
-
-	mov edx,[sc.work]
-	or  edx,0x34000000
-	mcall	0,<200,400>,, , ,title
-
-;buttons
-	mcall	8,<198,70>,<68,20>,1,[sc.work_button]
-	inc	edx
-	mcall	 ,<125,70>,
-	inc	edx
-	mcall	 ,<300,75>,<30,20>
-
-;labels
-	mov	ecx,[sc.work_button_text]
-	or	ecx,0x80000000
-	mcall	4,<134,75>, ,save
-	mcall	 ,<215,75>, ,cancel
-	mcall	 ,<315,36>, ,select
-
-	m2m	dword [frame_data.font_backgr_color],[sc.work]
-	m2m dword [frame_data.font_color],[sc.work_text]
-	m2m dword [frame_data.ext_fr_col],[sc.work_graph]
-	m2m dword [frame_data.int_fr_col],[sc.work_light]
-
-	push	dword frame_data
-	call	[Frame_draw]
-
-	call	draw_PathShow
-	call	print_msg
-
-	mcall	12,2
-	ret
-
-;---------------------------------------------------------------------
-;---  Data  ----------------------------------------------------------
-;---------------------------------------------------------------------
-if lang eq ru_RU
-save		db 'ëÆÂ‡†≠®‚Ï',0
-cancel		db 'é‚¨•≠†',0
-select		db 'àß¨•≠®‚Ï',0
-label1		db ' é°‡†ß °„§•‚ ·ÆÂ‡†≠•≠ ¢: ',0
-label2		db 'ëÆÂ‡†≠•≠®• Æ°‡†ß†...',0
-ok		db 'RAM-§®·™ ·ÆÂ‡†≠•≠ „·Ø•Ë≠Æ ',0
-error1		db '≠• ÆØ‡•§•´•≠† °†ß† ®/®´® ‡†ß§•´ ¶Ò·‚™Æ£Æ §®·™†',0
-error2		db '‰„≠™Ê®Ô ≠• ØÆ§§•‡¶®¢†•‚·Ô §´Ô §†≠≠Æ© ‰†©´Æ¢Æ© ·®·‚•¨Î',0
-error3		db '≠•®ß¢•·‚≠†Ô ‰†©´Æ¢†Ô ·®·‚•¨†',0
-error4		db '·‚‡†≠≠Æ... éË®°™† 4',0
-error5		db '≠•·„È•·‚¢„ÓÈ®© Ø„‚Ï',0
-error6		db '‰†©´ ß†™Æ≠Á®´·Ô',0
-error7		db '„™†ß†‚•´Ï ¢≠• Ø†¨Ô‚® Ø‡®´Æ¶•≠®Ô',0
-error8		db '§®·™ ß†ØÆ´≠•≠',0
-error9		db '‰†©´Æ¢†Ô ·‚‡„™‚„‡† ‡†ß‡„Ë•≠†',0
-error10 	db '§Æ·‚„Ø ß†Ø‡•ÈÒ≠',0
-error11 	db 'éË®°™† „·‚‡Æ©·‚¢†',0
-aUnknownError	db 'ç•®ß¢•·‚≠†Ô ÆË®°™†',0
-rdError 	db 'ç•´ÏßÔ ·ÆÂ‡†≠Ô‚Ï Æ°‡†ß ¢ ·†¨Æ£Æ ·•°Ô',0
-error		db 'éË®°™†: ',0
-;---------------------------------------------------------------------
-else if lang eq et_EE
-save		db 'Salvesta',0
-cancel		db 'Cancel',0
-select		db ' Valige',0
-label1		db ' RAM-drive will be saved as: ',0
-label2		db 'Saving in progress...',0
-ok		db 'RAM-ketas salvestatud edukalt ',0
-error1		db 'hard disk base and/or partition not defined',0
-error2		db 'the file system does not support this function',0
-error3		db 'tundmatu failis¸steem',0
-error4		db 'strange... Error 4',0
-error5		db 'vigane teekond',0
-error6		db 'end of file',0
-error7		db 'pointer is outside of application memory',0
-error8		db 'ketas t‰is',0
-error9		db 'FAT tabel vigane',0
-error10 	db 'juurdep‰‰s keelatud',0
-error11 	db 'Seadme viga',0
-aUnknownError	db 'Tundmatu viga',0
-rdError 	db "You can't save image on itself",0
-error		db 'Viga: ',0
-;---------------------------------------------------------------------
-else if lang eq it_IT
-save		db '  Salva',0
-cancel		db 'Cancel',0
-select		db 'Seleziona',0
-label1		db ' RAM-drive will be saved as: ',0
-label2		db 'Saving in progress...',0
-ok		db 'Il RAM-drivet e stato salvato ',0
-error1		db 'hard disk base and/or partition not defined',0
-error2		db 'the file system does not support this function',0
-error3		db 'filesystem sconosciuto',0
-error4		db 'strange... Error 4',0
-error5		db 'percorso non valido',0
-error6		db 'end of file',0
-error7		db 'pointer is outside of application memory',0
-error8		db 'disco pieno',0
-error9		db 'tabella FAT corrotta',0
-error10 	db 'accesso negato',0
-error11 	db 'Errore di device',0
-aUnknownError	db 'Errore sconosciuto',0
-rdError 	db "You can't save image on itself",0
-error		db 'Errore: ',0
-;---------------------------------------------------------------------
-else ; Default to en_US
-save		db '  Save',0
-cancel		db 'Cancel',0
-select		db ' Select',0
-label1		db ' RAM-drive will be saved as: ',0
-label2		db 'Saving in progress...',0
-ok		db 'RAM-drive was saved successfully ',0
-error1		db 'hard disk base and/or partition not defined',0
-error2		db 'the file system does not support this function',0
-error3		db 'unknown file system',0
-error4		db 'strange... Error 4',0
-error5		db 'incorrect path',0
-error6		db 'end of file',0
-error7		db 'pointer is outside of application memory',0
-error8		db 'disk is full',0
-error9		db 'file structure is destroyed',0
-error10 	db 'access denied',0
-error11 	db 'Device error',0
-aUnknownError	db 'Unknown error',0
-rdError 	db "You can't save image on itself",0
-error		db 'Error: ',0
-end if
-;---------------------------------------------------------------------
-ntf_start	db '"RDSave\n', 0
-ntf_end_o	db '" -tO', 0
-ntf_end_e	db '" -tE', 0
-;---------------------------------------------------------------------
-errors:
-	dd	ok
-	dd	error1
-	dd	error2
-	dd	error3
-	dd	error4
-	dd	error5
-	dd	error6
-	dd	error7
-	dd	error8
-	dd	error9
-	dd	error10
-	dd	error11
-;---------------------------------------------------------------------
-
-title	db appname,version,0
-
-;Lib_DATA
-;Ç·•£§† ·Æ°´Ó§†‚Ï ØÆ·´•§Æ¢†‚•´Ï≠Æ·‚Ï ¢ ®¨•≠®.
-system_dir_Boxlib	db '/sys/lib/box_lib.obj',0
-system_dir_ProcLib	db '/sys/lib/proc_lib.obj',0
-system_dir_libini	db '/sys/lib/libini.obj',0
-;---------------------------------------------------------------------
-l_libs_start:
-
-library01  l_libs system_dir_Boxlib+9, library_path, system_dir_Boxlib, \
- Box_lib_import
-
-library02  l_libs system_dir_ProcLib+9, library_path, system_dir_ProcLib, \
- ProcLib_import
-
-library03  l_libs system_dir_libini+9, library_path, system_dir_libini, \
- libini_import
-
-end_l_libs:
-;---------------------------------------------------------------------
-OpenDialog_data:
-.type			dd 1	; Save
-.procinfo		dd procinfo	;+4
-.com_area_name		dd communication_area_name	;+8
-.com_area		dd 0	;+12
-.opendir_path		dd temp_dir_path	;+16
-.dir_default_path	dd communication_area_default_path	;+20
-.start_path		dd open_dialog_path	;+24
-.draw_window		dd draw_window	;+28
-.status 		dd 0	;+32
-.openfile_pach		dd fname_buf	;+36
-.filename_area		dd filename_area	;+40
-.filter_area		dd Filter
-.x:
-.x_size 		dw 420 ;+48 ; Window X size
-.x_start		dw 200 ;+50 ; Window X position
-.y:
-.y_size 		dw 320 ;+52 ; Window y size
-.y_start		dw 120 ;+54 ; Window Y position
-
-communication_area_name:
-	db 'FFFFFFFF_open_dialog',0
-open_dialog_path:
-if __nightbuild eq yes
-    db '/sys/MANAGERS/opendial',0
-else
-    db '/sys/File Managers/opendial',0
-end if
-communication_area_default_path:
-	db '/',0
-
-Filter:
-dd	Filter.end - Filter
-.1:
-db	'IMG',0
-db	'IMA',0
 .end:
-db	0
+        mcall   SF_TERMINATE_PROCESS
 
-start_temp_file_name:	db 'kolibri.img',0
+; ====================================================================
 
-;---------------------------------------------------------------------
+; eax = BTN_ROW + the row: its target; the other file with none picked
+; yet: the dialog
+select_row:
+        sub     eax, BTN_ROW
+        cmp     eax, [other_row]
+        jne     .choose
+        cmp     byte [other_path], 0
+        je      browse
+
+.choose:
+        mov     [choice], eax
+        call    apply_choice
+        jmp     redraw
+
+browse:
+        call    pick_file
+        jmp     redraw
+
+toggle_remember:
+        xor     [remember], 1
+        jmp     redraw
+
+save:
+        ; no target picked yet, all marks empty: nothing to save
+        cmp     [target], TARGET_NONE
+        je      still
+        cmp     [target], TARGET_FILE
+        jne     .keep
+
+        ; no file on the RAM-disk: the kernel would write the RAM-disk into
+        ; itself, over the data it writes
+        call    on_ramdisk
+        test    eax, eax
+        jz      .keep
+        mov     eax, ERR_ON_RAMDISK
+        jmp     .failed
+
+        ; the path for the next boots only if the user asked; before the
+        ; save, so the saved image keeps it; -pick only that
+.keep:
+        call    keep_path
+        cmp     [pick], 0
+        jne     quit
+
+        ; "Saving" in the title while the save runs
+        mov     ecx, T_SAVING
+        call    get_text
+        mcall   SF_SET_CAPTION, CAPTION_SET, edx
+
+        call    rd_save
+        test    eax, eax
+        jnz     .failed
+
+        cmp     [then], 0
+        jne     shut_down
+
+        mov     ecx, T_SAVED
+        mov     edx, notify_ok
+        call    notify
+        jmp     quit
+
+        ; the message of the error, the title back
+.failed:
+        mov     ecx, T_ON_RAMDISK
+        cmp     eax, ERR_ON_RAMDISK
+        je      .message
+        mov     ecx, T_UNKNOWN
+        cmp     eax, ERR_DEVICE
+        ja      .message
+
+        ; a file system error; one without a text of its own is unknown
+        lea     ecx, [eax + T_ERRORS - 1]
+        call    get_text
+        cmp     byte [edx], 0
+        jne     .message
+        mov     ecx, T_UNKNOWN
+
+.message:
+        mov     edx, notify_error
+        call    notify
+        mcall   SF_SET_CAPTION, CAPTION_SET, [title]
+        jmp     still
+
+; the shutdown End asked for, with or without the save
+shut_down:
+        mcall   SF_SYSTEM, SSF_SHUTDOWN, [then]
+        jmp     quit
+
+; ====================================================================
+
+; "-pick" in the command line: [pick] = 1; "-then N": [then] = N and
+; [title] its question; else both stay 0 and [title] the name of the
+; program
+read_params:
+        GetCommandLine esi
+        mov     edi, pick_key
+        mov     ecx, pick_key.len
+        repe cmpsb
+        jne     .then
+        mov     [pick], 1
+        ret
+
+.then:
+        GetCommandLine esi
+        mov     edi, then_key
+        mov     ecx, then_key.len
+        repe cmpsb
+        jne     .done
+
+        movzx   eax, byte [esi]
+        sub     eax, '0'
+        mov     edi, then_actions
+
+.next:
+        cmp     eax, [edi + THEN.action]
+        je      .found
+
+        add     edi, sizeof.THEN
+        cmp     edi, then_actions_end
+        jb      .next
+
+        ret
+
+.found:
+        mov     [then], eax
+        mov     ecx, [edi + THEN.title]
+        call    get_text
+        mov     [title], edx
+
+.done:
+        ret
+
+; the rows of the group from what rd_read_target found: the floppies,
+; the images, the other file; the layout below them, the row of the
+; target as [choice], the kept path as [remember]; the dialog opens at a
+; target file, else at /
+make_rows:
+        mov     eax, [rd_floppies]
+        add     eax, [rd_image_count]
+        mov     [other_row], eax
+
+        ; the other file under the rows of a mark, the group round them;
+        ; eax = the rows of a mark * ROW_STEP, then the height of the
+        ; group, then each top below it
+        imul    eax, ROW_STEP
+        lea     ecx, [eax + FIRST_ROW_Y]
+        mov     [other_y], ecx
+        add     eax, GROUP_TOP + ROW_H + GAP + GROUP_FRAME_LINES ; its height
+        lea     ecx, [eax + GROUP.Y shl 16]
+        mov     [group_y_h], ecx
+        add     eax, GROUP.Y + GAP
+        mov     [remember_y], eax
+        add     eax, CHECK_SIZE + GAP
+        mov     [btn_y], eax
+        add     eax, ROW_H + GAP
+        mov     [client_h], eax
+
+        ; Remember on for the kept path, and for the Change of End: it is
+        ; there to keep one
+        mov     eax, [rd_kept]
+        or      eax, [pick]
+        mov     [remember], eax
+
+        ; the row of the target: a floppy, an image, else the other file
+        mov     [choice], NO_CHOICE
+        cmp     [target], TARGET_NONE
+        je      .done
+        cmp     [target], TARGET_FILE
+        je      .file
+
+        mov     eax, [rd_drive]
+        sub     eax, [rd_first_floppy]
+        mov     [choice], eax
+        ret
+
+.file:
+        mov     esi, fname_buf
+        mov     edi, dialog_path
+        call    rd_append
+        xor     ebx, ebx
+
+.image:
+        cmp     ebx, [rd_image_count]
+        jae     .not_found
+        imul    esi, ebx, PATH_MAX
+        add     esi, rd_images
+        mov     edi, fname_buf
+        call    same_text
+        test    eax, eax
+        jnz     .found
+        inc     ebx
+        jmp     .image
+
+.found:
+        add     ebx, [rd_floppies]      ; the images after the floppies
+        mov     [choice], ebx
+        ret
+
+.not_found:
+        mov     esi, fname_buf
+        mov     edi, other_path
+        call    rd_append
+        mov     eax, [other_row]
+        mov     [choice], eax
+
+.done:
+        ret
+
+; [target], fname_buf <- [choice]: a floppy, an image or the other file
+apply_choice:
+        mov     eax, [choice]
+        cmp     eax, [rd_floppies]
+        jae     .file
+        add     eax, [rd_first_floppy]
+        jmp     rd_floppy_target
+
+.file:
+        mov     [target], TARGET_FILE
+        mov     esi, other_path
+        cmp     eax, [other_row]
+        je      .path
+        sub     eax, [rd_floppies]      ; the images after the floppies
+        imul    esi, eax, PATH_MAX
+        add     esi, rd_images
+
+.path:
+        mov     edi, fname_buf
+        call    rd_append
+        ret
+
+; esi, edi -> zero terminated texts: eax = 1 if they are the same in any
+; case, as the file systems of FAT take paths, else 0
+same_text:
+        mov     al, [esi]
+        call    to_lower
+        mov     dl, al
+        mov     al, [edi]
+        call    to_lower
+        cmp     al, dl
+        jne     .differ
+        inc     esi
+        inc     edi
+        test    al, al
+        jnz     same_text
+
+        mov     eax, 1
+        ret
+
+.differ:
+        xor     eax, eax
+        ret
+
+; the dialog; a picked file is the other file and the target
+pick_file:
+        invoke  OpenDialog_Start, OpenDialog_data
+
+        cmp     [OpenDialog_data.status], OPENDIALOG_OK
+        jne     .done
+
+        mov     esi, dialog_path
+        mov     edi, other_path
+        call    rd_append
+        mov     eax, [other_row]
+        mov     [choice], eax
+        call    apply_choice
+
+.done:
+        ret
+
+; with Remember the target into app.ini as the path for the next boots;
+; without it a kept path out of it
+keep_path:
+        cmp     [remember], 0
+        je      forget_path
+
+        mov     edx, fname_buf
+        mov     ecx, PATH_MAX
+        call    rd_text_end             ; esi = its length
+        invoke  ini_set_str, ini_file, ini_sec, key_file, fname_buf, esi
+        ret
+
+; a kept path out of app.ini, also one not there now
+forget_path:
+        invoke  ini_set_str, ini_file, ini_sec, key_file, ini_no_path, 0
+        ret
+
+; eax = 1 if fname_buf may be on the RAM-disk, else 0: a path without
+; '/' first goes from the current folder, /sys/ (fs_lfn.inc
+; get_full_file_name); one of ramdisk_prefixes first, in any case. /sys/ is
+; the RAM-disk unless the loader gave another system folder: refused
+; anyway
+on_ramdisk:
+        mov     eax, 1
+        cmp     byte [fname_buf], '/'
+        jne     .done
+
+        mov     esi, fname_buf
+        mov     edi, ramdisk_prefixes
+        call    starts_with
+
+.done:
+        ret
+
+; zero terminated, lower case, the list ending with an empty one
+ramdisk_prefixes db "/rd/", 0, "/sys/", 0, 0
+
+; ecx = the number of a cp866 text, edx -> the end of the parameters with
+; the icon: @notify with the text under the name of the program
+notify:
+        mov     ebx, edx                ; the end
+        call    get_text                ; edx -> the text
+
+        mov     esi, notify_start
+        mov     edi, notify_buf
+        call    rd_append
+        mov     esi, edx
+        call    rd_append
+        mov     esi, ebx
+        call    rd_append
+        mcall   SF_FILE, notify_run
+        ret
+
+; ====================================================================
+
+draw_window:
+        mcall   SF_REDRAW, SSF_BEGIN_DRAW
+        mcall   SF_STYLE_SETTINGS, SSF_GET_COLORS, sc, sizeof.system_colors
+
+        ; the text colour with the font flags
+        mov     eax, [sc.work_text]
+        or      eax, FONT
+        mov     [text_color], eax
+
+        ; the window in the centre of the screen, as SETUP; the kernel
+        ; takes its place only the first time
+        mcall   SF_STYLE_SETTINGS, SSF_GET_SKIN_HEIGHT
+        mov     esi, [client_h]
+        lea     esi, [esi + eax + WINDOW_BORDERS_H]
+        mcall   SF_GET_SCREEN_SIZE
+
+        movzx   ecx, ax
+        sub     ecx, esi
+        shr     ecx, 1
+        shl     ecx, 16
+        add     ecx, esi
+
+        shr     eax, 16
+        sub     eax, WINDOW_W
+        shr     eax, 1
+        shl     eax, 16
+        lea     ebx, [eax + WINDOW_W]
+
+        mov     edx, [sc.work]
+        or      edx, WINDOW_STYLE
+        mov     edi, [title]
+        mcall   SF_CREATE_WINDOW, , , , 0
+
+        ; the targets in a group: a line of work_graph and one of
+        ; work_light inside it; over the top ones its title on work,
+        ; GROUP_TITLE_PAD wider at both sides
+        mov     ebx, (GROUP.X shl 16) + GROUP.W
+        mov     ecx, [group_y_h]
+        mov     edx, [sc.work_graph]
+        call    frame
+        add     ebx, (1 shl 16) - 2
+        add     ecx, (1 shl 16) - 2
+        mov     edx, [sc.work_light]
+        call    frame
+
+        mov     ecx, T_GROUP
+        call    get_text
+        mov     edi, edx
+        call    text_chars
+        imul    ebx, eax, FONT_CHAR_W
+        add     ebx, ((GROUP_TITLE_X - GROUP_TITLE_PAD) shl 16) + 2*GROUP_TITLE_PAD
+        mcall   SF_DRAW_RECT, , <GROUP_TITLE_Y, FONT_CHAR_H>, [sc.work]
+        mcall   SF_DRAW_TEXT, <GROUP_TITLE_X, GROUP_TITLE_Y>, [text_color], edi
+
+        call    draw_rows
+
+        ; Choose at the right edge of the other file, a plain button as
+        ; Save, its caption centred: x + (w - its width)/2
+        mov     ebx, (CHOOSE_X shl 16) + CHOOSE_W
+        mov     ecx, [other_y]
+        shl     ecx, 16
+        add     ecx, ROW_H
+        mov     edx, BTN_CHOOSE
+        mov     esi, [sc.work_button]
+        call    define_button
+        mov     eax, T_CHOOSE
+        call    draw_caption
+
+        ; Remember under the group
+        mov     ecx, T_REMEMBER
+        call    get_text
+        mov     ebx, LABEL_X shl 16
+        add     ebx, [remember_y]
+        add     ebx, MARK_TEXT_DY
+        mcall   SF_DRAW_TEXT, , [text_color]
+
+        call    draw_marks
+        call    draw_buttons
+
+        mcall   SF_REDRAW, SSF_END_DRAW
+        ret
+
+; the labels of the rows, their capitals centred on the marks: the
+; floppies, each image, the other file or its name; ebp = the row
+draw_rows:
+        xor     ebp, ebp
+
+.floppy:
+        cmp     ebp, [rd_floppies]
+        jae     .images
+        mov     ecx, [rd_first_floppy]
+        add     ecx, ebp
+        add     ecx, T_FLOPPY_A - FLOPPY_A
+        call    get_text
+        imul    ebx, ebp, ROW_STEP
+        add     ebx, (LABEL_X shl 16) + FIRST_ROW_Y + MARK_TEXT_DY
+        mcall   SF_DRAW_TEXT, , [text_color]
+        inc     ebp
+        jmp     .floppy
+
+        ; edi -> the image
+.images:
+        mov     edi, rd_images
+
+.image:
+        cmp     ebp, [other_row]
+        je      .other
+
+        imul    ebx, ebp, ROW_STEP
+        add     ebx, (LABEL_X shl 16) + FIRST_ROW_Y + MARK_TEXT_DY
+        mov     edx, edi
+        mov     ecx, IMAGE_PATH_CHARS
+        call    draw_path
+
+        add     edi, PATH_MAX
+        inc     ebp
+        jmp     .image
+
+        ; the other file: its name, its end if it is longer than the place
+        ; before Choose, else T_OTHER
+.other:
+        mov     ebx, LABEL_X shl 16
+        add     ebx, [other_y]
+        add     ebx, TEXT_DY
+        cmp     byte [other_path], 0
+        jne     .path
+
+        mov     ecx, T_OTHER
+        call    get_text
+        mcall   SF_DRAW_TEXT, , [text_color]
+        ret
+
+.path:
+        mov     edx, other_path
+        mov     ecx, PATH_CHARS
+        jmp     draw_path
+
+; ebx = x shl 16 + y, edx -> a cp866 path, ecx = the most characters to
+; show: its end drawn, ecx characters at most
+draw_path:
+        call    rd_text_end
+        mov     ecx, [sc.work_text]
+        or      ecx, FONT_CHARS
+        mcall   SF_DRAW_TEXT
+        ret
+
+; Save and Cancel; asked by End, also the shutdown without a save; for
+; its Change, OK and Cancel. Plain kernel buttons, their corners round as
+; the kernel draws them: the square frame of button_box is for the small
+; controls in the group
+draw_buttons:
+        mov     edi, buttons
+        cmp     [then], 0
+        je      .pick
+        mov     edi, then_buttons
+
+.pick:
+        cmp     [pick], 0
+        je      .button
+        mov     edi, pick_buttons
+
+.button:
+        mov     ebx, [edi + BUTTON.x]
+        shl     ebx, 16
+        add     ebx, [edi + BUTTON.w]
+        mov     ecx, [btn_y]
+        shl     ecx, 16
+        add     ecx, ROW_H
+        mov     edx, [edi + BUTTON.id]
+        mov     esi, [sc.work_button]
+        call    define_button
+        mov     eax, [edi + BUTTON.caption]
+        call    draw_caption
+
+        add     edi, sizeof.BUTTON
+        cmp     [edi + BUTTON.x], BUTTONS_END
+        jne     .button
+
+        ret
+
+; ebx = x shl 16 + width, ecx = y shl 16 + height of a button ROW_H high,
+; eax = the number of its caption: the caption centred on it; keeps edi
+draw_caption:
+        shr     ecx, 16
+        lea     ebp, [ecx + TEXT_DY]    ; the y of the text
+        mov     ecx, eax
+        call    get_text
+        call    text_chars              ; eax = its characters
+        imul    eax, FONT_CHAR_W
+        movzx   ecx, bx                 ; the width of the button
+        sub     ecx, eax
+        shr     ecx, 1                  ; the room left of the text
+        shr     ebx, 16
+        add     ebx, ecx
+        shl     ebx, 16
+        add     ebx, ebp
+        mov     ecx, [sc.work_button_text]
+        or      ecx, FONT
+        mcall   SF_DRAW_TEXT
+        ret
+
+; the marks, checkboxes: one for each row, the row of [choice] set, the
+; other file with Choose at the right edge, its mark centred on Choose;
+; then Remember, set if on
+draw_marks:
+        xor     ebp, ebp
+
+.row:
+        imul    ecx, ebp, ROW_STEP
+        add     ecx, FIRST_ROW_Y
+        mov     edi, ITEM_END - LABEL_X
+        cmp     ebp, [other_row]
+        jne     .choice
+        add     ecx, (ROW_H - CHECK_SIZE)/2
+        mov     edi, CHOOSE_X - GAP - LABEL_X
+
+.choice:
+        xor     eax, eax
+        cmp     ebp, [choice]
+        jne     .mark
+        inc     eax
+
+.mark:
+        lea     edx, [ebp + BTN_ROW]
+        call    draw_mark
+        inc     ebp
+        cmp     ebp, [other_row]
+        jbe     .row
+
+        mov     ecx, [remember_y]
+        mov     edx, BTN_REMEMBER
+        mov     eax, [remember]
+        mov     edi, ITEM_END - LABEL_X
+        jmp     draw_mark
+
+; ecx = the top of a mark, edx = its id, eax = 1 if it is set, edi = the
+; width of its label: the checkbox at MARK_X; the label after it presses
+; as the box, a hidden button as high; keeps ebp
+draw_mark:
+        shl     ecx, 16
+        add     ecx, CHECK_SIZE
+        mov     ebx, (MARK_X shl 16) + CHECK_SIZE
+        push    ecx edx
+        call    draw_checkbox
+        pop     edx ecx
+        lea     ebx, [edi + LABEL_X shl 16]
+        or      edx, BT_HIDE + BT_NOFRAME
+        jmp     define_button
+
+; ====================================================================
+
+; edx -> a zero terminated cp866 text: eax = the number of its
+; characters, a byte each; keeps edx
+text_chars:
+        mov     eax, edx
+
+.byte:
+        cmp     byte [eax], 0
+        je      .done
+        inc     eax
+        jmp     .byte
+
+.done:
+        sub     eax, edx
+        ret
+
+; edx -> the text number ecx of the window language; keeps ecx
+get_text:
+        push    ecx
+        mov     edx, texts
+        jecxz   .done
+
+.skip:
+        inc     edx
+        cmp     byte [edx - 1], 0
+        jne     .skip
+        loop    .skip
+
+.done:
+        pop     ecx
+        ret
+
+; ====================================================================
+
+; layout of the client area: GAP between all that is seen, to the window
+; border too: the capitals of the title, the lines of the group, the
+; marks, Choose, the buttons; controls ROW_H high, texts in cells of
+; FONT_CHAR_W; a RECT is x, y, width, height. The rows of the group and
+; what is below them make_rows lays out at run time
+GAP             = 12
+ROW_H           = 24
+TEXT_DY         = (ROW_H - FONT_CAPS_H)/2 - FONT_CAPS_Y ; the capitals centred in a row
+
+; the group of the targets: its capitals GAP under the border, GAP from
+; them to the first mark, the rows of a mark ROW_STEP apart, GAP to the
+; other file with Choose, GAP from it to the lines; Remember and then the
+; buttons GAP under the group; its height set by make_rows
+GROUP_FRAME_LINES = 2                   ; of the frame, the inside past them
+GROUP_TITLE_DY  = FONT_CAPS_Y + (FONT_CAPS_H - GROUP_FRAME_LINES)/2 ; its capitals centred on the top lines
+GROUP_TITLE_ABOVE = GROUP_TITLE_DY - FONT_CAPS_Y
+GROUP_TITLE_BELOW = FONT_CAPS_Y + FONT_CAPS_H - GROUP_TITLE_DY
+GROUP_TITLE_PAD = 7                     ; with the empty column of a letter: 8
+GROUP_TOP       = GROUP_TITLE_BELOW + GAP ; from the top line to the first mark
+GROUP           RECT    GAP, GAP + GROUP_TITLE_ABOVE, CLIENT_W - 2*GAP, 0
+ITEM_X          = GROUP.X + GROUP_FRAME_LINES + GAP
+GROUP_TITLE_X   = ITEM_X - 1            ; its letters over the marks, less their empty column
+GROUP_TITLE_Y   = GROUP.Y - GROUP_TITLE_DY
+ITEM_END        = GROUP.X + GROUP.W - GROUP_FRAME_LINES - GAP
+FIRST_ROW_Y     = GROUP.Y + GROUP_TOP   ; the top of the first mark
+ROW_STEP        = CHECK_SIZE + GAP
+
+; a target: its mark a checkbox, a character after it its label, the
+; capitals centred on the mark; the other file with Choose at the right
+; edge
+MARK_X          = ITEM_X
+MARK_TEXT_DY    = (CHECK_SIZE - FONT_CAPS_H)/2 - FONT_CAPS_Y
+LABEL_X         = MARK_X + CHECK_SIZE + FONT_CHAR_W
+IMAGE_PATH_CHARS = (ITEM_END - LABEL_X)/FONT_CHAR_W
+CHOOSE_CHARS    = 10                    ; the longest caption of Choose, '–í—ã–±—Ä–∞—Ç—å...'
+CHOOSE_W        = GAP + CHOOSE_CHARS*FONT_CHAR_W + GAP
+CHOOSE_X        = ITEM_END - CHOOSE_W
+PATH_CHARS      = (CHOOSE_X - GAP - LABEL_X)/FONT_CHAR_W
+
+; the buttons over the whole width, two of them or three when End asks;
+; the window fits three of the longest caption
+BTN_CHARS       = 12                    ; the longest button caption, '–ù–µ —Å–æ—Ö—Ä–∞–Ω—è—Ç—å'
+BTN_MIN_W       = GAP + BTN_CHARS*FONT_CHAR_W + GAP
+BTN2_W          = (CLIENT_W - 3*GAP)/2
+BTN3_W          = (CLIENT_W - 4*GAP)/3
+
+; window
+CLIENT_W        = GAP + 3*BTN_MIN_W + 2*GAP + GAP
+assert IMAGE_PATH_CHARS >= 24 & PATH_CHARS >= 24
+assert 2*BTN2_W + 3*GAP = CLIENT_W & 3*BTN3_W + 4*GAP = CLIENT_W
+WINDOW_W        = CLIENT_W + 9          ; borders 5 + 5, the kernel adds a pixel
+WINDOW_BORDERS_H = 4                    ; the bottom border 5 less the pixel the
+                                        ; kernel adds; plus the skin height
+WINDOW_STYLE    = 0x34000000            ; skinned, fixed size, caption, client coordinates
+
+; text; the capitals of 8x16 are its rows 2..11
+FONT_CHAR_W     = 8
+FONT_CHAR_H     = 16
+FONT_CAPS_Y     = 2
+FONT_CAPS_H     = 10
+FONT            = 0x90000000            ; zero terminated, 8x16 cp866
+FONT_CHARS      = 0x10000000            ; 8x16 cp866, esi characters
+
+; buttons; the row R of the group is BTN_ROW + R, its mark and its label
+BTN_CLOSE       = 1
+BTN_SAVE        = 2
+BTN_DONT_SAVE   = 3
+BTN_CANCEL      = 4
+BTN_CHOOSE      = 5
+BTN_REMEMBER    = 6
+BTN_ROW         = 10
+
+NO_CHOICE       = -1                    ; [choice] with no target
+
+ERR_ON_RAMDISK  = -1                    ; a file on the RAM-disk itself, not saved
+
+; keys: scancodes of a press, the release ones are 0x80 more; the keypad
+; Enter comes as 0xE0 and then SCAN_ENTER
+KEYBOARD_SCANCODES = 1                  ; SF 66.1
+SCAN_ESC        = 0x01
+SCAN_TAB        = 0x0F
+SCAN_ENTER      = 0x1C
+
+NOTIFY_MAX      = 256
+
+CAPTION_SET     = 1                     ; SF 71.1
+
+; proc_lib OpenDialog
+OPENDIALOG_SAVE = 1
+OPENDIALOG_OK   = 1
+DIALOG_X        = 200
+DIALOG_Y        = 120
+DIALOG_W        = 420
+DIALOG_H        = 320
+NAME_MAX        = 256
+
+; ====================================================================
+
+include "save.inc"
+
+; ====================================================================
+
+data import
+library libini, "libini.obj", proclib, "proc_lib.obj"
+import  libini, \
+        ini_get_str, "ini_get_str", \
+        ini_set_str, "ini_set_str"
+import  proclib, \
+        OpenDialog_Init, "OpenDialog_init", \
+        OpenDialog_Start, "OpenDialog_start"
+end data
+
+program_name    db "RDsave", 0
+
+; a button of the bottom row: its x, width, id and the number of its
+; caption; a table ends with an x of BUTTONS_END
+struct BUTTON
+        x               dd ?
+        w               dd ?
+        id              dd ?
+        caption         dd ?
+ends
+BUTTONS_END     = 0
+
+buttons:
+        ;  x                         w       id             caption
+        dd GAP,                      BTN2_W, BTN_SAVE,      T_SAVE
+        dd GAP + BTN2_W + GAP,       BTN2_W, BTN_CANCEL,    T_CANCEL
+        dd BUTTONS_END
+
+then_buttons:
+        dd GAP,                      BTN3_W, BTN_SAVE,      T_SAVE
+        dd GAP + BTN3_W + GAP,       BTN3_W, BTN_DONT_SAVE, T_DONT_SAVE
+        dd GAP + 2*(BTN3_W + GAP),   BTN3_W, BTN_CANCEL,    T_CANCEL
+        dd BUTTONS_END
+
+pick_buttons:
+        dd GAP,                      BTN2_W, BTN_SAVE,      T_OK
+        dd GAP + BTN2_W + GAP,       BTN2_W, BTN_CANCEL,    T_CANCEL
+        dd BUTTONS_END
+
+; the shutdown of "-then N" and the title of its question
+struct THEN
+        action          dd ?            ; SSSF_SHUTDOWN_*
+        title           dd ?
+ends
+
+then_actions:
+        ;  action                  title
+        dd SSSF_SHUTDOWN_POWEROFF, T_BEFORE_OFF
+        dd SSSF_SHUTDOWN_REBOOT,   T_BEFORE_REBOOT
+        dd SSSF_SHUTDOWN_KERNEL,   T_BEFORE_KERNEL
+then_actions_end:
+
+default_name    db "kolibri.img", 0
+
+; @notify 'RDsave\ntext' -tO or -tE: the title, the ok or the error icon
+notify_start    db "'RDsave\n", 0
+notify_ok       db "' -tO", 0
+notify_error    db "' -tE", 0
+
+notify_run:
+        dd      SSF_START_APP
+        dd      0
+        dd      notify_buf
+        dd      0, 0
+        db      "/sys/@notify", 0
+
+end_run:
+        dd      SSF_START_APP
+        dd      0
+        dd      save_key
+        dd      0, 0
+        db      "/sys/end", 0
+
+OpenDialog_data:
+        .type           dd OPENDIALOG_SAVE
+        .procinfo       dd procinfo
+        .com_area_name  dd opendialog_area
+        .com_area       dd 0
+        .opendir_path   dd temp_dir_path
+        .default_dir    dd opendialog_dir
+        .start_path     dd opendialog_path
+        .draw_window    dd draw_window
+        .status         dd 0
+        .openfile_path  dd dialog_path
+        .filename_area  dd filename_area
+        .filter_area    dd filter
+        .x_size         dw DIALOG_W
+        .x_start        dw DIALOG_X
+        .y_size         dw DIALOG_H
+        .y_start        dw DIALOG_Y
+
+opendialog_area db "FFFFFFFF_open_dialog", 0
+opendialog_path db "/sys/File Managers/opendial", 0
+opendialog_dir  db "/", 0
+
+; the size of the filter with this dword, the extensions, 0
+filter:
+        dd .end - filter
+        db "IMG", 0
+        db "IMA", 0
+.end:
+        db 0
+
+; ====================================================================
+
+; the texts of a language: zero terminated cp866 strings in this order,
+; the window texts, then the @notify ones: 'saved', the file system
+; errors 1..11, an unknown error, a file on the RAM-disk. An error
+; without a text shows the unknown one: 1 and 4 the kernel does not
+; return (fs_lfn.inc ERROR_DISK_BASE, ERROR_PARTITION are not used), 6, 7
+; and 9 give the user nothing to act on
+T_GROUP         = 0
+T_FLOPPY_A      = 1
+T_FLOPPY_B      = 2
+T_OTHER         = 3
+T_CHOOSE        = 4
+T_REMEMBER      = 5
+T_SAVE          = 6
+T_DONT_SAVE     = 7
+T_CANCEL        = 8
+T_OK            = 9
+T_SAVING        = 10
+T_BEFORE_OFF    = 11
+T_BEFORE_REBOOT = 12
+T_BEFORE_KERNEL = 13
+T_SAVED         = 14
+T_ERRORS        = 15                    ; error N is T_ERRORS - 1 + N
+T_UNKNOWN       = T_ERRORS + ERR_DEVICE  ; after the last error, ERR_DEVICE
+T_ON_RAMDISK    = T_UNKNOWN + 1         ; ERR_ON_RAMDISK
+assert T_FLOPPY_B - T_FLOPPY_A = FLOPPY_B - FLOPPY_A ; the text of drive N by N
+
+; the texts of the language of the build, English by default
+if lang eq ru_RU
+
+texts           cp866   '–ö—É–¥–∞ —Å–æ—Ö—Ä–∞–Ω–∏—Ç—å –æ–±—Ä–∞–∑ —Å–∏—Å—Ç–µ–º—ã', 0
+                cp866   '–¥–∏—Å–∫–µ—Ç–∞ A', 0, '–¥–∏—Å–∫–µ—Ç–∞ B', 0
+                cp866   '–¥—Ä—É–≥–æ–π —Ñ–∞–π–ª', 0, '–í—ã–±—Ä–∞—Ç—å...', 0
+                cp866   '–ó–∞–ø–æ–º–Ω–∏—Ç—å —ç—Ç–æ—Ç –ø—É—Ç—å', 0
+                cp866   '–°–æ—Ö—Ä–∞–Ω–∏—Ç—å', 0, '–ù–µ —Å–æ—Ö—Ä–∞–Ω—è—Ç—å', 0, '–û—Ç–º–µ–Ω–∞', 0, '–û–ö', 0
+                cp866   '–°–æ—Ö—Ä–∞–Ω–µ–Ω–∏–µ...', 0
+                cp866   '–ü–µ—Ä–µ–¥ –≤—ã–∫–ª—é—á–µ–Ω–∏–µ–º', 0
+                cp866   '–ü–µ—Ä–µ–¥ –ø–µ—Ä–µ–∑–∞–≥—Ä—É–∑–∫–æ–π', 0
+                cp866   '–ü–µ—Ä–µ–¥ –ø–µ—Ä–µ–∑–∞–ø—É—Å–∫–æ–º —è–¥—Ä–∞', 0
+                cp866   '–û–±—Ä–∞–∑ —Å–∏—Å—Ç–µ–º—ã —Å–æ—Ö—Ä–∞–Ω—ë–Ω', 0
+                db      0                                       ; 1
+                cp866   '–§–∞–π–ª–æ–≤–∞—è —Å–∏—Å—Ç–µ–º–∞ –Ω–µ –ø–æ–¥–¥–µ—Ä–∂–∏–≤–∞–µ—Ç –∑–∞–ø–∏—Å—å', 0
+                cp866   '–ù–µ–∏–∑–≤–µ—Å—Ç–Ω–∞—è —Ñ–∞–π–ª–æ–≤–∞—è —Å–∏—Å—Ç–µ–º–∞', 0
+                db      0                                       ; 4
+                cp866   '–ù–µ–≤–µ—Ä–Ω—ã–π –ø—É—Ç—å', 0
+                db      0                                       ; 6
+                db      0                                       ; 7
+                cp866   '–î–∏—Å–∫ –ø–µ—Ä–µ–ø–æ–ª–Ω–µ–Ω', 0
+                db      0                                       ; 9
+                cp866   '–î–æ—Å—Ç—É–ø –∑–∞–ø—Ä–µ—â—ë–Ω', 0
+                cp866   '–û—à–∏–±–∫–∞ —É—Å—Ç—Ä–æ–π—Å—Ç–≤–∞', 0
+                cp866   '–ù–µ–∏–∑–≤–µ—Å—Ç–Ω–∞—è –æ—à–∏–±–∫–∞', 0
+                cp866   '–û–±—Ä–∞–∑ –Ω–µ–ª—å–∑—è —Å–æ—Ö—Ä–∞–Ω–∏—Ç—å –Ω–∞ —Å–∞–º RAM-–¥–∏—Å–∫', 0
+
+else if lang eq es_ES
+
+texts           cp866   'Donde guardar la imagen del sistema', 0
+                cp866   'disquete A', 0, 'disquete B', 0
+                cp866   'otro archivo', 0, 'Elegir...', 0
+                cp866   'Recordar esta ruta', 0
+                cp866   'Guardar', 0, 'No guardar', 0, 'Cancelar', 0, 'Aceptar', 0
+                cp866   'Guardando...', 0
+                cp866   'Antes de apagar', 0
+                cp866   'Antes de reiniciar', 0
+                cp866   'Antes de reiniciar el nucleo', 0
+                cp866   'La imagen del sistema se ha guardado', 0
+                db      0                                       ; 1
+                cp866   'El sistema de archivos no permite guardar', 0
+                cp866   'Sistema de archivos desconocido', 0
+                db      0                                       ; 4
+                cp866   'Ruta incorrecta', 0
+                db      0                                       ; 6
+                db      0                                       ; 7
+                cp866   'Disco lleno', 0
+                db      0                                       ; 9
+                cp866   'Acceso denegado', 0
+                cp866   'Error de dispositivo', 0
+                cp866   'Error desconocido', 0
+                cp866   'La imagen no se puede guardar en el propio disco RAM', 0
+
+else
+
+texts           db      'Where to save the system image', 0
+                db      'floppy A', 0, 'floppy B', 0
+                db      'other file', 0, 'Choose...', 0
+                db      'Remember this path', 0
+                db      'Save', 0, "Don't save", 0, 'Cancel', 0, 'OK', 0
+                db      'Saving...', 0
+                db      'Before power off', 0
+                db      'Before reboot', 0
+                db      'Before kernel restart', 0
+                db      'The system image is saved', 0
+                db      0                                       ; 1
+                db      'The file system does not support saving', 0
+                db      'Unknown file system', 0
+                db      0                                       ; 4
+                db      'Incorrect path', 0
+                db      0                                       ; 6
+                db      0                                       ; 7
+                db      'Disk is full', 0
+                db      0                                       ; 9
+                db      'Access denied', 0
+                db      'Device error', 0
+                db      'Unknown error', 0
+                db      'The image cannot be saved on the RAM-disk itself', 0
+
+end if
+
+; ====================================================================
+
 align 4
-ProcLib_import:
-OpenDialog_Init 	dd aOpenDialog_Init
-OpenDialog_Start	dd aOpenDialog_Start
-	dd	0,0
-aOpenDialog_Init	db 'OpenDialog_init',0
-aOpenDialog_Start	db 'OpenDialog_start',0
-;---------------------------------------------------------------------
-PathShow_data_1:
-.type			dd 0	;+0
-.start_y		dw 36	;+4
-.start_x		dw 20	;+6
-.font_size_x		dw 6	;+8     ; 6 - for font 0, 8 - for font 1
-.area_size_x		dw 270	;+10
-.font_number		dd 0	;+12    ; 0 - monospace, 1 - variable
-.background_flag	dd 0	;+16
-.font_color		dd 0	;+20
-.background_color	dd 0	;+24
-.text_pointer		dd fname_buf	;+28
-.work_area_pointer	dd text_work_area	;+32
-.temp_text_length	dd 0	;+36
-;---------------------------------------------------------------------
-align 4
-Box_lib_import:
-;edit_box_draw           dd aEdit_box_draw
-;edit_box_key            dd aEdit_box_key
-;edit_box_mouse          dd aEdit_box_mouse
-;version_ed              dd aVersion_ed
+then            dd 0                    ; SSSF_SHUTDOWN_* of "-then N", 0 without
+pick            dd 0                    ; 1 with "-pick"
+title           dd program_name         ; the window title
+choice          dd ?                    ; the row of the target, NO_CHOICE
+remember        dd ?                    ; 1 to keep the path in app.ini
+other_row       dd ?                    ; the row of the other file
+other_y         dd ?                    ; the top of the other file row
+remember_y      dd ?                    ; the top of the Remember mark
+btn_y           dd ?                    ; the top of the bottom buttons
+client_h        dd ?                    ; the height of the client area
+text_color      dd ?                    ; work_text with FONT
+group_y_h       dd ?                    ; y shl 16 + height of the group
 
-PathShow_prepare	dd sz_PathShow_prepare
-PathShow_draw		dd sz_PathShow_draw
-Frame_draw		dd sz_Frame_draw
-			dd 0,0
+sc              system_colors
 
-;aEdit_box_draw          db 'edit_box_draw',0
-;aEdit_box_key           db 'edit_box_key',0
-;aEdit_box_mouse         db 'edit_box_mouse',0
-;aVersion_ed             db 'version_ed',0
-
-sz_PathShow_prepare	db 'PathShow_prepare',0
-sz_PathShow_draw	db 'PathShow_draw',0
-
-sz_Frame_draw		db 'frame_draw',0
-;szVersion_frame        db 'version_frame',0
-;---------------------------------------------------------------------
-frame_data:
-.type			dd 0 ;+0
-.x:
-.x_size 		dw 374 ;+4
-.x_start		dw 8 ;+6
-.y:
-.y_size 		dw 45 ;+8
-.y_start		dw 17 ;+10
-.ext_fr_col		dd 0x888888 ;+12
-.int_fr_col		dd 0xffffff ;+16
-.draw_text_flag 	dd 1 ;+20
-.text_pointer		dd label1 ;+24
-.text_position		dd 0 ;+28
-.font_number		dd 0 ;+32
-.font_size_y		dd 9 ;+36
-.font_color		dd 0x0 ;+40
-.font_backgr_color	dd 0xdddddd ;+44
-;---------------------------------------------------------------------
-align 4
-libini_import:
-init_lib     dd a_init
-ini_get_str  dd aini_get_str
-ini_get_int  dd aini_get_int
-ini_set_str  dd aini_set_str
-ini_set_int  dd aini_set_int
-	     dd 0,0
-a_init	     db 'lib_init',0
-aini_get_str db 'ini_get_str',0
-aini_get_int db 'ini_get_int',0
-aini_set_str db 'ini_set_str',0
-aini_set_int db 'ini_set_int',0
-;---------------------------------------------------------------------
-
-ini_file db  '/sys/settings/app.ini',0
-ini_section db 'RDSave',0
-apath db 'path',0
-aautoclose db 'autoclose',0
-path	db '/hd2/1/kolibri.img',0
-;---------------------------------------------------------------------
-is_notify:
-    dd	  7, 0, ok, 0, 0
-    db	  "/sys/@notify", 0
-
-read_folder:
-.subfunction	dd 1
-.start		dd 0
-.flags		dd 0
-.size		dd 1
-.return 	dd folder_data
-		db 0
-.name:		dd check_dir
-
-param dd 0
-hidden dd 0
-;---------------------------------------------------------------------
-IM_END:
-;---------------------------------------------------------------------
-align 4
-PARAMS:
-       rb 256
-ini_path:
-	rb 4096
-check_dir:
-	rb 4096
-
-sc     system_colors
-
-autoclose rd 1
-
-color	rd 1
-
-msg:
-	rb 1024
-
-ntf_msg:
-	rb 1024
-
-folder_data:
-	rb 304*32+32 ; 9 Kb
-;---------------------------------------------------------------------
-cur_dir_path:
-	rb 4096
-;---------------------------------------------------------------------
-library_path:
-	rb 4096
-;---------------------------------------------------------------------
-temp_dir_path:
-	rb 4096
-;---------------------------------------------------------------------
-fname_buf:
-	rb 4096
-;---------------------------------------------------------------------
-procinfo:
-	rb 1024
-;---------------------------------------------------------------------
-filename_area:
-	rb 256
-;---------------------------------------------------------------------
-text_work_area:
-	rb 1024
-;---------------------------------------------------------------------
-align 32
-	rb 4096
-stacktop:
-I_END:
+notify_buf      rb NOTIFY_MAX
+other_path      rb PATH_MAX
+dialog_path     rb PATH_MAX
+temp_dir_path   rb PATH_MAX
+filename_area   rb NAME_MAX
+procinfo        process_information
+        save_data
