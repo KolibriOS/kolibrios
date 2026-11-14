@@ -193,8 +193,11 @@ api_get:
 .wait_for_response:
         invoke   HTTP_receive, [ebp + network_context.ctx_http_id]
         test     eax, eax
-        jnz      .wait_for_response
+        jz       .got_response
+        mcall    SF_SLEEP, 1                    ; yield before retry
+        jmp      .wait_for_response
 
+.got_response:
         mov      edx, [ebp + network_context.ctx_http_id]
         mov      eax, [edx + http_msg.status]
         cmp      eax, 200
@@ -315,7 +318,11 @@ api_post:
 .wait_for_response:
         invoke   HTTP_receive, [ebp + network_context.ctx_http_id]
         test     eax, eax
-        jnz      .wait_for_response
+        jz       .got_response
+        mcall    SF_SLEEP, 1                    ; yield before retry
+        jmp      .wait_for_response
+
+.got_response:
 
         mov      edx, [ebp + network_context.ctx_http_id]
         mov      eax, [edx + http_msg.status]
@@ -434,7 +441,11 @@ api_put:
 .wait_for_response:
         invoke   HTTP_receive, [ebp + network_context.ctx_http_id]
         test     eax, eax
-        jnz      .wait_for_response
+        jz       .got_response
+        mcall    SF_SLEEP, 1                    ; yield before retry
+        jmp      .wait_for_response
+
+.got_response:
 
         mov      edx, [ebp + network_context.ctx_http_id]
         mov      eax, [edx + http_msg.status]
