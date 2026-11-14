@@ -142,6 +142,25 @@ START:
         test     eax, eax
         jnz      exit
 
+; allocate response buffers per context
+        mov      ebx, sync_context
+        mov      ecx, RESPONSE_SIZE_SYNC
+        call     alloc_response_buffer
+        test     eax, eax
+        jnz      exit
+
+        mov      ebx, send_context
+        mov      ecx, RESPONSE_SIZE_SEND
+        call     alloc_response_buffer
+        test     eax, eax
+        jnz      exit
+
+        mov      ebx, pag_context
+        mov      ecx, RESPONSE_SIZE_PAG
+        call     alloc_response_buffer
+        test     eax, eax
+        jnz      exit
+
         cmp      dword [room_count], 0
         jz       redraw
 

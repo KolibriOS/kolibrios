@@ -15,6 +15,10 @@ virtual at 0
     http_msg http_msg
 end virtual
 
+RESPONSE_SIZE_SYNC                      equ 4 * 1024 * 1024
+RESPONSE_SIZE_SEND                      equ 16 * 1024
+RESPONSE_SIZE_PAG                       equ 512 * 1024
+
 
 ;;============================================================================;;
 ; json_arena ;////////////////////////////////////////////////////////////////;;
@@ -41,7 +45,8 @@ ends
 ;;============================================================================;;
 struct network_context
         ctx_http_id             dd ?
-        ctx_response            rb JSON_BUF_MAX_SIZE
+        ctx_response_ptr        dd ?
+        ctx_response_size       dd ?
         ctx_url                 rb 2048
         ctx_auth                rb 1024
         ctx_path                rb 1024
@@ -64,6 +69,34 @@ struct api_locals
         body_ptr        dd ?
         body_len        dd ?
 ends
+
+
+;;============================================================================;;
+; alloc_response_buffer ;/////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Allocates a response buffer for a context and stores the pointer and size. ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = network_context*                                                ;;
+;>      ecx = size in bytes                                                   ;;
+;< OUT: eax = 0 on success, -1 on failure                                     ;;
+;? Clobbers eax. Preserves all other registers.                               ;;
+;;============================================================================;;
+alloc_response_buffer:
+        push     ebx ecx
+        mcall    SF_SYS_MISC, SSF_MEM_ALLOC, ecx
+        pop      ecx ebx
+        test     eax, eax
+        jz       .fail
+
+        mov      [ebx + network_context.ctx_response_ptr], eax
+        mov      [ebx + network_context.ctx_response_size], ecx
+        xor      eax, eax
+        ret
+
+.fail:
+        mov      eax, -1
+        ret
+
 
 ;;============================================================================;;
 ; build_api_url ;/////////////////////////////////////////////////////////////;;
@@ -209,13 +242,15 @@ api_get:
 .status_ok:
         DEBUGF   1, " . api_get succeeded, http status = %d\n", eax
         mov      ecx, [edx + http_msg.content_length]
-        cmp      ecx, JSON_BUF_MAX_SIZE
+        mov      ebx, [ebp + network_context.ctx_response_size]
+        cmp      ecx, ebx
         jb       @f
-        mov      ecx, JSON_BUF_MAX_SIZE - 1
+        mov      ecx, ebx
+        dec      ecx
   @@:
         mov      [get_frame.resp_len], ecx
         mov      esi, [edx + http_msg.content_ptr]
-        lea      edi, [ebp + network_context.ctx_response]
+        mov      edi, [ebp + network_context.ctx_response_ptr]
         rep      movsb
 
         test     [edx + http_msg.flags], FLAG_CONNECTED
@@ -330,13 +365,15 @@ api_post:
         DEBUGF   1, " . api_post: http status = %d\n", eax
 
         mov      ecx, [edx + http_msg.content_length]
-        cmp      ecx, JSON_BUF_MAX_SIZE
+        mov      ebx, [ebp + network_context.ctx_response_size]
+        cmp      ecx, ebx
         jb       @f
-        mov      ecx, JSON_BUF_MAX_SIZE - 1
+        mov      ecx, ebx
+        dec      ecx
   @@:
         mov      [post_frame.resp_len], ecx
         mov      esi, [edx + http_msg.content_ptr]
-        lea      edi, [ebp + network_context.ctx_response]
+        mov      edi, [ebp + network_context.ctx_response_ptr]
         rep      movsb
 
         test     [edx + http_msg.flags], FLAG_CONNECTED
@@ -453,13 +490,15 @@ api_put:
         DEBUGF   1, " . api_put: http status = %d\n", eax
 
         mov      ecx, [edx + http_msg.content_length]
-        cmp      ecx, JSON_BUF_MAX_SIZE
+        mov      ebx, [ebp + network_context.ctx_response_size]
+        cmp      ecx, ebx
         jb       @f
-        mov      ecx, JSON_BUF_MAX_SIZE - 1
+        mov      ecx, ebx
+        dec      ecx
   @@:
         mov      [put_frame.resp_len], ecx
         mov      esi, [edx + http_msg.content_ptr]
-        lea      edi, [ebp + network_context.ctx_response]
+        mov      edi, [ebp + network_context.ctx_response_ptr]
         rep      movsb
 
         test     [edx + http_msg.flags], FLAG_CONNECTED
@@ -598,18 +637,19 @@ process_pagination:
         jnz      .abort_idle
 
 ; parse response
-        cmp      ebx, JSON_BUF_MAX_SIZE
+        mov      eax, dword [pag_context + network_context.ctx_response_size]
+        cmp      ebx, eax
         jb       @f
-        mov      ebx, JSON_BUF_MAX_SIZE - 1
-
+        mov      ebx, eax
+        dec      ebx
   @@:
-        mov      edx, pag_context
-        mov      byte [edx + network_context.ctx_response + ebx], 0     ; NUL-terminate
+        mov      edx, dword [pag_context + network_context.ctx_response_ptr]
+        mov      byte [edx + ebx], 0
 
         mov      eax, pag_context
         call     json_arena_reset
 
-        lea      esi, [pag_context + network_context.ctx_response]
+        mov      esi, dword [pag_context + network_context.ctx_response_ptr]
         cinvoke  json_parse_ex, pag_context + network_context.ctx_json_settings, esi, ebx, 0
         test     eax, eax
         jz       .abort_idle
@@ -904,20 +944,20 @@ discover_homeserver:
         jnz      .done                                  ; fallback
 
 ; NUL-terminate the response
-        cmp      ebx, JSON_BUF_MAX_SIZE - 1
+        mov      eax, dword [sync_context + network_context.ctx_response_size]
+        cmp      ebx, eax
         jb       @f
-        mov      ebx, JSON_BUF_MAX_SIZE - 1
-
+        mov      ebx, eax
+        dec      ebx
   @@:
-        mov      edx, sync_context
-        mov      byte [edx + network_context.ctx_response + ebx], 0
+        mov      edx, dword [sync_context + network_context.ctx_response_ptr]
+        mov      byte [edx + ebx], 0
 
 ; reset the arena
         mov      eax, sync_context
         call     json_arena_reset
 
-; parse
-        lea      esi, [sync_context + network_context.ctx_response]
+        mov      esi, dword [sync_context + network_context.ctx_response_ptr]
         cinvoke  json_parse_ex, sync_context + network_context.ctx_json_settings, esi, ebx, 0
         test     eax, eax
         jz       .done
@@ -1081,17 +1121,19 @@ matrix_login:
         ret
 
 .response_ok:
-        cmp      ebx, JSON_BUF_MAX_SIZE
+        mov      eax, dword [sync_context + network_context.ctx_response_size]
+        cmp      ebx, eax
         jb       @f
-        mov      ebx, JSON_BUF_MAX_SIZE - 1
+        mov      ebx, eax
+        dec      ebx
   @@:
-        mov      edx, sync_context
-        mov      byte [edx + network_context.ctx_response + ebx], 0
+        mov      edx, dword [sync_context + network_context.ctx_response_ptr]
+        mov      byte [edx + ebx], 0
 
         mov      eax, sync_context
         call     json_arena_reset
 
-        lea      esi, [sync_context + network_context.ctx_response]
+        mov      esi, dword [sync_context + network_context.ctx_response_ptr]
         cinvoke  json_parse_ex, sync_context + network_context.ctx_json_settings, esi, ebx, 0
         test     eax, eax
         jnz      .parse_ok
@@ -1264,17 +1306,19 @@ matrix_upload_filter:
         ret
 
 .response_ok:
-        cmp      ebx, JSON_BUF_MAX_SIZE
+        mov      eax, dword [sync_context + network_context.ctx_response_size]
+        cmp      ebx, eax
         jb       @f
-        mov      ebx, JSON_BUF_MAX_SIZE - 1
+        mov      ebx, eax
+        dec      ebx
   @@:
-        mov      edx, sync_context
-        mov      byte [edx + network_context.ctx_response + ebx], 0
+        mov      edx, dword [sync_context + network_context.ctx_response_ptr]
+        mov      byte [edx + ebx], 0
 
         mov      eax, sync_context
         call     json_arena_reset
 
-        lea      esi, [sync_context + network_context.ctx_response]
+        mov      esi, dword [sync_context + network_context.ctx_response_ptr]
         cinvoke  json_parse_ex, sync_context + network_context.ctx_json_settings, esi, ebx, 0
         test     eax, eax
         jnz      .parse_ok
@@ -1360,17 +1404,19 @@ matrix_sync:
 
 .fetch_ok:
         DEBUGF   1, " . got %d bytes of sync JSON\n", ebx
-        cmp      ebx, JSON_BUF_MAX_SIZE
+        mov      eax, dword [sync_context + network_context.ctx_response_size]
+        cmp      ebx, eax
         jb       @f
-        mov      ebx, JSON_BUF_MAX_SIZE - 1
+        mov      ebx, eax
+        dec      ebx
   @@:
-        mov      edx, sync_context
-        mov      byte [edx + network_context.ctx_response + ebx], 0
+        mov      edx, dword [sync_context + network_context.ctx_response_ptr]
+        mov      byte [edx + ebx], 0
 
         mov      eax, sync_context
         call     json_arena_reset
 
-        lea      esi, [sync_context + network_context.ctx_response]
+        mov      esi, dword [sync_context + network_context.ctx_response_ptr]
         cinvoke  json_parse_ex, sync_context + network_context.ctx_json_settings, esi, ebx, 0
         test     eax, eax
         jnz      .parse_ok
@@ -1510,17 +1556,19 @@ matrix_send_message:
         ret
 
 .ok:
-        cmp      ebx, JSON_BUF_MAX_SIZE - 1
+        mov      eax, dword [send_context + network_context.ctx_response_size]
+        cmp      ebx, eax
         jb       @f
-        mov      ebx, JSON_BUF_MAX_SIZE - 1
+        mov      ebx, eax
+        dec      ebx
   @@:
-        mov      edx, send_context
-        mov      byte [edx + network_context.ctx_response + ebx], 0
+        mov      edx, dword [send_context + network_context.ctx_response_ptr]
+        mov      byte [edx + ebx], 0
 
         mov      eax, send_context
         call     json_arena_reset
 
-        lea      esi, [send_context + network_context.ctx_response]
+        mov      esi, dword [send_context + network_context.ctx_response_ptr]
         cinvoke  json_parse_ex, send_context + network_context.ctx_json_settings, esi, ebx, 0
         test     eax, eax
         jz       .parse_error
@@ -1598,18 +1646,19 @@ matrix_join_room:
         jnz      .net_fail
 
 ; parse the response body for an "error" field
-        cmp      ebx, JSON_BUF_MAX_SIZE - 1
+        mov      eax, dword [send_context + network_context.ctx_response_size]
+        cmp      ebx, eax
         jb       @f
-        mov      ebx, JSON_BUF_MAX_SIZE - 1
-
+        mov      ebx, eax
+        dec      ebx
   @@:
-        mov      edx, send_context
-        mov      byte [edx + network_context.ctx_response + ebx], 0
+        mov      edx, dword [send_context + network_context.ctx_response_ptr]
+        mov      byte [edx + ebx], 0
 
         mov      eax, send_context
         call     json_arena_reset
 
-        lea      esi, [send_context + network_context.ctx_response]
+        mov      esi, dword [send_context + network_context.ctx_response_ptr]
         cinvoke  json_parse_ex, send_context + network_context.ctx_json_settings, esi, ebx, 0
         test     eax, eax
         jz       .parse_fail
