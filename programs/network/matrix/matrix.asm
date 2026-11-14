@@ -19,8 +19,9 @@ version                                 equ '0.1b'
 
 ; CONSTANTS
 
-JSON_BUF_MAX_SIZE                       equ 4 * 1024 * 1024
-JSON_ARENA_SIZE                         equ 4 * 1024 * 1024
+JSON_ARENA_SIZE_SYNC                    equ 4 * 1024 * 1024
+JSON_ARENA_SIZE_SEND                    equ 64 * 1024
+JSON_ARENA_SIZE_PAG                     equ 512 * 1024
 SYNC_WORKER_STACK_SIZE                  equ 16384 * 4
 PAG_WORKER_STACK_SIZE                   equ 16384 * 4
 PAG_QUEUE_CAP                           equ 4
@@ -124,16 +125,19 @@ START:
         call     theme_init
 
         mov      eax, sync_context
+        mov      ecx, JSON_ARENA_SIZE_SYNC
         call     json_arena_init
         test     eax, eax
         jnz      exit
 
         mov      eax, send_context
+        mov      ecx, JSON_ARENA_SIZE_SEND
         call     json_arena_init
         test     eax, eax
         jnz      exit
 
         mov      eax, pag_context
+        mov      ecx, JSON_ARENA_SIZE_PAG
         call     json_arena_init
         test     eax, eax
         jnz      exit

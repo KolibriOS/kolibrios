@@ -83,26 +83,28 @@ json_mem_free:
 ;? Idempotent (safe to call multiple times).                                  ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = network_context*                                                ;;
+;>      ecx = arena size in bytes                                             ;;
 ;< OUT: eax = 0 on success, -1 on failure                                     ;;
 ;? Clobbers eax, edx. Preserves all other registers.                          ;;
 ;;============================================================================;;
 
 json_arena_init:
-        push     ebp
+        push     ebp esi
         mov      ebp, eax
+        mov      esi, ecx                       ; requested size
 
 ; check if already initialized
         cmp      dword [ebp + network_context.ctx_arena + json_arena.ar_base], 0
         jne      .already
 
 ; allocate the block
-        mcall    SF_SYS_MISC, SSF_MEM_ALLOC, JSON_ARENA_SIZE
+        mcall    SF_SYS_MISC, SSF_MEM_ALLOC, esi
         test     eax, eax
         jz       .fail
 
         mov      [ebp + network_context.ctx_arena + json_arena.ar_base], eax
         mov      [ebp + network_context.ctx_arena + json_arena.ar_cur], eax
-        add      eax, JSON_ARENA_SIZE
+        add      eax, esi
         mov      [ebp + network_context.ctx_arena + json_arena.ar_end], eax
 
 ; wire settings
@@ -116,12 +118,12 @@ json_arena_init:
 
 .already:
         xor      eax, eax
-        pop      ebp
+        pop      esi ebp
         ret
 
 .fail:
         mov      eax, -1
-        pop      ebp
+        pop      esi ebp
         ret
 
 
