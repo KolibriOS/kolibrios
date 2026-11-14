@@ -19,8 +19,8 @@ version                                 equ '0.1b'
 
 ; CONSTANTS
 
-JSON_BUF_MAX_SIZE                       equ 1 * 1024 * 1024
-JSON_ARENA_SIZE                         equ 1 * 1024 * 1024
+JSON_BUF_MAX_SIZE                       equ 4 * 1024 * 1024
+JSON_ARENA_SIZE                         equ 4 * 1024 * 1024
 SYNC_WORKER_STACK_SIZE                  equ 16384 * 4
 PAG_WORKER_STACK_SIZE                   equ 16384 * 4
 PAG_QUEUE_CAP                           equ 4
@@ -47,10 +47,10 @@ MD_HTML_BUF_SIZE                        equ 8192
 
 
 ; for debugging purposes
-macro b ID {
-    int3
-    mov eax, ID
-}
+; macro b ID {
+;     int3
+;     mov eax, ID
+; }
 
 
 include "../../macros.inc"      
@@ -60,7 +60,9 @@ include "../../develop/libraries/box_lib/box_lib.mac"
 include "../../struct.inc"
 include "../../network.inc"
 
-KOS_APP_START
+format meos 01
+entry START
+stack 65535
 
 include "../../dll.inc"
 include "../../debug-fdo.inc"
@@ -76,7 +78,7 @@ include "mapper.inc"
 include "utils.inc"
 include "network.inc"
 
-CODE
+START:
 
         DEBUGF   1, "--- Matrix Client v%s ---\n", version
 
@@ -554,8 +556,6 @@ import  httplib, HTTP_get,           'get',                     \
 ; Data Section
 ;------------------------------
 
-DATA
-
 include_debug_strings
 
 ; --- UI components & states ---
@@ -880,8 +880,6 @@ send_txn_counter                dd 0
 ; Uninitialized Data Section
 ;------------------------------
 
-UDATA   
-
 socket_to_close                 dd ?
 
 sync_context                    rb sizeof.network_context
@@ -919,5 +917,4 @@ thread_info                     process_information
 
 room_array                      rb sizeof.Room * ROOM_ARRAY_CAPACITY
 member_table                    rb sizeof.Member * MEMBER_CAPACITY
-
-KOS_APP_END     
+   
