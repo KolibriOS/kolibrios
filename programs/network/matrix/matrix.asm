@@ -63,7 +63,7 @@ include "../../network.inc"
 
 format meos 01
 entry START
-stack 65535
+stack 16384
 
 include "../../dll.inc"
 include "../../debug-fdo.inc"
