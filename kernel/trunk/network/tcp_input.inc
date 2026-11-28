@@ -886,9 +886,15 @@ endl
         test    [edx + TCP_header.Flags], TH_SYN
         jz      .not_syn_full
 
+; Do not call tcp_drop here. It locks the socket's mutex, which we hold, and
+; it frees the socket, which its owner may still use. Close the connection
+; and wake the owner instead; the socket is freed when the owner closes it.
+        mov     [ebx + SOCKET.errorcode], ECONNRESET
+        mov     [ebx + TCP_SOCKET.t_state], TCPS_CLOSED
+        inc     [TCPS_drops]
         mov     eax, ebx
-        mov     ebx, ECONNRESET
-        call    tcp_drop
+        call    tcp_cancel_timers
+        call    socket_is_disconnected
         jmp     .drop_with_reset
   .not_syn_full:
 
@@ -1422,14 +1428,16 @@ endl
         test    [edx + TCP_header.Flags], TH_ACK
         jz      .drop
 
-        push    ebx
-        lea     ecx, [ebx + SOCKET.mutex]
-        call    mutex_unlock
-        pop     eax
-
-        mov     ebx, ECONNREFUSED
-        call    tcp_drop
-        jmp     .drop_no_socket
+; The connection is refused. Do not free the socket here: the thread in
+; tcp_connect still waits on it. Close the connection and wake that thread;
+; the socket is freed when its owner closes it.
+        mov     [ebx + SOCKET.errorcode], ECONNREFUSED
+        mov     [ebx + TCP_SOCKET.t_state], TCPS_CLOSED
+        inc     [TCPS_conndrops]
+        mov     eax, ebx
+        call    tcp_cancel_timers
+        call    socket_is_disconnected
+        jmp     .drop
        @@:
 
 ;-----------------------------------------------------------------------------------
