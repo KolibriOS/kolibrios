@@ -142,9 +142,9 @@ icmp_input:
         DEBUGF  DEBUG_NETWORK_VERBOSE, "ICMP_input\n"
 
 ; Dump all multicasts and broadcasts
-        mov     eax, [IPv4_address + edi]
-        cmp     eax, [edx + IPv4_header.DestinationAddress]
-        jne     .dump
+        mov     eax, [edx + IPv4_header.DestinationAddress]
+        call    ipv4_is_own_address
+        jnc     .dump
 
 ; Check the checksum
         push    esi ecx edx

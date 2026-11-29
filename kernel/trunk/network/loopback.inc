@@ -164,6 +164,7 @@ loop_output:
         mov     [eax + NET_BUFF.device], ebx
         pop     ecx
         mov     [eax + NET_BUFF.length], ecx
+        mov     [eax + NET_BUFF.offset], NET_BUFF.data
         lea     edi, [eax + NET_BUFF.data]
 
         DEBUGF  DEBUG_NETWORK_VERBOSE, "LOOP_output: ptr=%x size=%u\n", eax, ecx
