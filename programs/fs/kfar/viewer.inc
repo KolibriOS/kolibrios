@@ -24,6 +24,27 @@ viewer_data:
         .size = $
 end virtual
 
+; Opens the file of the editor screen at esi in the viewer.
+view_edited_file:
+        mov     ecx, viewer_data.size
+        mov     edx, viewer_vtable
+        call    new_screen
+        test    eax, eax
+        jnz     @f
+        ret
+@@:
+        mov     eax, [esi+editor_data.hPlugin]
+        mov     [ebp+viewer_data.hPlugin], eax
+        mov     eax, [esi+editor_data.hFile]
+        mov     [ebp+viewer_data.hFile], eax
+        lea     edi, [ebp+viewer_data.filename]
+        push    edi
+; filename and hostname follow each other in both structures
+        add     esi, editor_data.filename
+        mov     ecx, (viewer_data.buf - viewer_data.filename) / 4
+        rep     movsd
+        jmp     view_file.namecopied
+
 view_file:
         push    eax ecx
         mov     ecx, viewer_data.size
@@ -136,7 +157,6 @@ view_file:
         mov     ebx, attrinfo
         test    eax, eax
         jz      .attr_retry
-        pop     eax
         jmp     delete_active_screen
 @@:
         mov     eax, dword [attrinfo.attr+32]
@@ -1513,6 +1533,10 @@ viewer_OnKey:
 .done_redraw_keybar:
         call    viewer_set_keybar
         jmp     .done_redraw
+.f6:
+; the editor of the same file takes the place of the viewer
+        mov     edx, edit_viewed_file
+        jmp     replace_active_screen
 .f4:
         xor     [ebp+viewer_data.flags], 1
         pushf
