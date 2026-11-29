@@ -268,6 +268,13 @@ ipv4_input:
         cmp     eax, [IPv4_address + edi]
         je      .ip_ok
 
+; one of our own addresses, sent to ourselves through the loopback device
+        test    edi, edi
+        jnz     @f
+        call    ipv4_is_own_address
+        jc      .ip_ok
+  @@:
+
 ; network layer broadcast
         cmp     eax, [IPv4_broadcast + edi]
         je      .ip_ok
@@ -965,6 +972,40 @@ endp
 
 ;-----------------------------------------------------------------;
 ;                                                                 ;
+; ipv4_is_own_address                                             ;
+;                                                                 ;
+; IN:   eax = IP                                                  ;
+;                                                                 ;
+; OUT:  CF set if eax is the address of one of our devices        ;
+;                                                                 ;
+;-----------------------------------------------------------------;
+align 4
+ipv4_is_own_address:
+
+        test    eax, eax                ; 0 means "no address"
+        jz      .no
+        push    edi
+        xor     edi, edi
+  .loop:
+        cmp     eax, [IPv4_address + edi]
+        je      .yes
+        add     edi, 4
+        cmp     edi, 4*NET_DEVICES_MAX
+        jb      .loop
+        pop     edi
+  .no:
+        clc
+        ret
+
+  .yes:
+        pop     edi
+        stc
+        ret
+
+
+
+;-----------------------------------------------------------------;
+;                                                                 ;
 ; ipv4_route                                                      ;
 ;                                                                 ;
 ; IN:   eax = Destination IP                                      ;
@@ -974,6 +1015,7 @@ endp
 ; OUT:  eax = Destination IP (may be gateway), 0 on error         ;
 ;       edx = Source IP                                           ;
 ;       edi = device number*4                                     ;
+;       (own address: edi = 0, the loopback device, edx = eax)    ;
 ;                                                                 ;
 ; DESTROYED:                                                      ;
 ;       ebx, ecx                                                  ;
@@ -981,6 +1023,11 @@ endp
 ;-----------------------------------------------------------------;
 align 4
 ipv4_route:
+
+; One of our own addresses goes through the loopback device, whatever
+; outgoing device was given
+        call    ipv4_is_own_address
+        jc      .own_address
 
         test    ebx, ebx
         jnz     .got_device
@@ -1066,6 +1113,11 @@ ipv4_route:
   @@:
 
         ret
+
+  .own_address:
+        xor     edi, edi                ; the loopback device
+        mov     edx, eax                ; source = destination, as ipv4_output.loopback sends it
+        jmp     .got_it
 
   .got_device:
 ; Validate device ptr and convert to device number
