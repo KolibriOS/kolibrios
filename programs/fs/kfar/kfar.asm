@@ -1400,14 +1400,15 @@ next_screen:
         jmp     change_screen
 
 delete_active_screen:
-        mov     edi, [screens]
         mov     eax, [active_screen]
-        shl     eax, 3
-        add     edi, eax
+; in: eax = index of the screen to delete, <= [active_screen] (the active index moves down by one)
+delete_screen:
+        mov     edi, [screens]
+        lea     edi, [edi+eax*8]
         push    dword [edi+4]
         lea     esi, [edi+8]
         mov     ecx, [num_screens]
-        sub     ecx, [active_screen]
+        sub     ecx, eax
         dec     ecx
         add     ecx, ecx
         rep     movsd
@@ -7653,7 +7654,8 @@ mouse_viewer:
         dd viewer_OnKey.f2
         dd viewer_OnKey.exit ;f3
         dd viewer_OnKey.f4
-        rd 2
+        rd 1
+        dd viewer_OnKey.f6
         dd viewer_OnKey.f7
         dd viewer_OnKey.f8
         rd 1
@@ -7819,6 +7821,8 @@ viewer_ctrlkeys:
         dd      viewer_OnKey.exit
         dw      0x3E, 0
         dd      viewer_OnKey.f4
+        dw      0x40, 0
+        dd      viewer_OnKey.f6
         dw      0x41, 0
         dd      viewer_OnKey.f7
         dw      0x41, 1

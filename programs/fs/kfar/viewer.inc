@@ -1513,6 +1513,18 @@ viewer_OnKey:
 .done_redraw_keybar:
         call    viewer_set_keybar
         jmp     .done_redraw
+.f6:
+; the editor of the same file takes the place of the viewer
+        push    ebp [active_screen] [num_screens]
+        mov     esi, ebp
+        call    edit_viewed_file
+        pop     eax ecx ebp             ; eax = old num_screens, ecx = viewer index
+        cmp     eax, [num_screens]
+        jz      .ret                    ; no screen added: the editor did not open
+        push    ecx
+        call    viewer_OnExit
+        pop     eax
+        jmp     delete_screen
 .f4:
         xor     [ebp+viewer_data.flags], 1
         pushf
