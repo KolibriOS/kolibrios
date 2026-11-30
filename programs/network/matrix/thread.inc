@@ -26,7 +26,8 @@ release_state_lock:
 ;;============================================================================;;
 ; sync_worker_thread ;////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Runs the Matrix sync loop outside the UI thread.                           ;;
+;? Runs the Matrix sync loop outside the UI thread. On failure, publishes the ;;
+;? error in sync_error and retries with exponential backoff.                  ;;
 ;;============================================================================;;
 sync_worker_thread:
         DEBUGF   1, " . sync worker started\n"
@@ -45,12 +46,30 @@ sync_worker_thread:
         test     eax, eax
         jz       .ok
 
-; pause before retrying
-        DEBUGF   1, " . sync failed, retrying...\n"
-        mcall    SF_SLEEP, 50
+        inc      dword [sync_fail_count]
+        DEBUGF   1, " . sync failed (error %d), retry delay = %d\n", eax, [sync_retry_delay]
+
+; a single network failure is common (long-poll vs http.obj timeout), so only
+; report it if it repeats
+        cmp      eax, SYNC_ERR_NETWORK
+        jne      .publish_error
+        cmp      dword [sync_fail_count], SYNC_NET_ERR_SHOW_AFTER
+        jb       .backoff
+
+.publish_error:
+        cmp      [sync_error], eax
+        je       .backoff
+        mov      [sync_error], eax
+        mov      dword [sync_dirty], 1
+
+.backoff:
+        call     sync_backoff_wait
         jmp      .loop
 
 .ok:
+        mov      dword [sync_error], SYNC_ERR_NONE
+        mov      dword [sync_fail_count], 0
+        mov      dword [sync_retry_delay], SYNC_RETRY_MIN
         mov      dword [sync_dirty], 1
         jmp      .loop
 
@@ -59,6 +78,40 @@ sync_worker_thread:
         mov      dword [sync_worker_alive], 0
         mov      dword [sync_worker_tid], 0
         mcall    SF_TERMINATE_PROCESS
+
+
+;;============================================================================;;
+; sync_backoff_wait ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Sleeps for sync_retry_delay, then doubles it up to SYNC_RETRY_MAX. Sleeps  ;;
+;? in short slices so that a shutdown (sync_stop) is not held up.             ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: none                                                                  ;;
+;? Clobbers eax, ebx, ecx.                                                    ;;
+;;============================================================================;;
+sync_backoff_wait:
+        mov      ecx, [sync_retry_delay]
+
+.slice:
+        cmp      dword [sync_stop], 0
+        jnz      .grow
+        push     ecx
+        mcall    SF_SLEEP, SYNC_RETRY_SLICE
+        pop      ecx
+        sub      ecx, SYNC_RETRY_SLICE
+        ja       .slice
+
+.grow:
+        mov      eax, [sync_retry_delay]
+        shl      eax, 1
+        cmp      eax, SYNC_RETRY_MAX
+        jbe      @f
+        mov      eax, SYNC_RETRY_MAX
+
+  @@:
+        mov      [sync_retry_delay], eax
+        ret
 
 
 ;;============================================================================;;
@@ -72,6 +125,9 @@ start_sync_worker:
 
         mov      dword [sync_stop], 0
         mov      dword [sync_worker_alive], 1
+        mov      dword [sync_error], SYNC_ERR_NONE
+        mov      dword [sync_fail_count], 0
+        mov      dword [sync_retry_delay], SYNC_RETRY_MIN
 
         DEBUGF   1, " . creating sync worker\n"
 

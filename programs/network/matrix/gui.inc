@@ -523,6 +523,15 @@ draw_separators:
 draw_room_status_strip:
         push    ebx ecx edx esi edi
 
+; a sync error takes priority, and is shown even without an active room
+        mov     eax, [sync_error]
+        cmp     eax, SYNC_ERR_NETWORK
+        je      .sync_network
+        cmp     eax, SYNC_ERR_TOO_LARGE
+        je      .sync_too_large
+        cmp     eax, SYNC_ERR_BAD_JSON
+        je      .sync_bad_json
+
         mov     ebx, [active_room_ptr]
         test    ebx, ebx
         jz      .done
@@ -548,12 +557,33 @@ draw_room_status_strip:
         mov     edi, str_room_start
         mov     dword [status_len], str_room_start.size
         mov     dword [status_bg], COLOR_STATUS_BG
+        mov     dword [status_fg], COLOR_TXT_ACCENT
         jmp     .draw
 
 .loading:
         mov     edi, str_loading_hist
         mov     dword [status_len], str_loading_hist.size
         mov     dword [status_bg], COLOR_LOADING_BG
+        mov     dword [status_fg], COLOR_TXT_ACCENT
+        jmp     .draw
+
+.sync_network:
+        mov     edi, str_sync_err_network
+        mov     dword [status_len], str_sync_err_network.size
+        jmp     .sync_error
+
+.sync_too_large:
+        mov     edi, str_sync_err_too_large
+        mov     dword [status_len], str_sync_err_too_large.size
+        jmp     .sync_error
+
+.sync_bad_json:
+        mov     edi, str_sync_err_bad_json
+        mov     dword [status_len], str_sync_err_bad_json.size
+
+.sync_error:
+        mov     dword [status_bg], COLOR_SYNC_ERROR_BG
+        mov     dword [status_fg], COLOR_TXT_ERROR
 
 .draw:
 ; strip background
@@ -592,7 +622,7 @@ draw_room_status_strip:
         mov     ecx, eax
 
         mov     edx, edi
-        mcall   SF_DRAW_TEXT, ecx, COLOR_TXT_ACCENT, edx, esi
+        mcall   SF_DRAW_TEXT, ecx, [status_fg], edx, esi
 
 .done:
         pop     edi esi edx ecx ebx

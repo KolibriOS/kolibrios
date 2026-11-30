@@ -46,6 +46,7 @@ COLOR_BG_CHAT                           equ 0x00FFFFFF
 COLOR_LINE                              equ 0x00B0B0B0
 COLOR_LOADING_BG                        equ 0x00E0EEFF
 COLOR_STATUS_BG                         equ 0x00F0F0F0
+COLOR_SYNC_ERROR_BG                     equ 0x00FBE3E3
 
 ;; --- buttons ---
 COLOR_BTN_FACE                          equ 0x00E4E9EE

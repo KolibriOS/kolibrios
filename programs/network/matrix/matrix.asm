@@ -27,6 +27,18 @@ PAG_WORKER_STACK_SIZE                   equ 16384 * 4
 PAG_QUEUE_CAP                           equ 4
 SYNC_UI_TIMEOUT                         equ 20
 
+; sync retry backoff, in 1/100 s
+SYNC_RETRY_MIN                          equ 100
+SYNC_RETRY_MAX                          equ 3000
+SYNC_RETRY_SLICE                        equ 10
+SYNC_NET_ERR_SHOW_AFTER                 equ 2       ; consecutive failures
+
+; sync error codes, shown in the room status strip
+SYNC_ERR_NONE                           equ 0
+SYNC_ERR_NETWORK                        equ 1
+SYNC_ERR_TOO_LARGE                      equ 2
+SYNC_ERR_BAD_JSON                       equ 3
+
 ROOM_ID_MAX_LEN                         equ 128
 ROOM_NAME_MAX_LEN                       equ 128
 ROOM_TOPIC_MAX_LEN                      equ 256
@@ -692,6 +704,7 @@ theme_border_color              dd ?
 
 status_len                      dd 0
 status_bg                       dd 0
+status_fg                       dd 0
 
 mm_last_line_len                dd 0
 
@@ -759,6 +772,9 @@ sync_dirty_sidebar              dd 0
 sync_stop                       dd 0
 sync_worker_alive               dd 0
 sync_worker_tid                 dd 0
+sync_error                      dd SYNC_ERR_NONE
+sync_fail_count                 dd 0
+sync_retry_delay                dd SYNC_RETRY_MIN
 wait_ticks                      dd 0
 
 timezone_offset_min             dd TIMEZONE_OFFSET_MIN
@@ -838,6 +854,9 @@ szZ str_login_net_error,        'Could not reach the homeserver. Please try agai
 
 szZ str_loading_hist,           'Loading older messages...'
 szZ str_room_start,             'Start of room'
+szZ str_sync_err_network,       'Cannot reach the server. Retrying...'
+szZ str_sync_err_too_large,     'Sync data is too large for this client. Retrying...'
+szZ str_sync_err_bad_json,      'Server sent an invalid response. Retrying...'
 
 ; --- JSON stuff ---
 ; login payload 
@@ -880,7 +899,7 @@ szZ str_join_path,              '/_matrix/client/v3/join/'
 szZ str_leave_path_p2,          '/leave'
 szZ str_forget_path_p2,         '/forget'
 
-szZ filter_body,                '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"include_leave":true,"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.member"]},"timeline":{"limit":20}}}'
+szZ filter_body,                '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"include_leave":false,"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.member"]},"timeline":{"limit":20}}}'
 
 ; p1 + escaped message body + p2
 szZ json_send_p1,               '{"msgtype":"m.text","body":"'

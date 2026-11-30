@@ -19,6 +19,11 @@ RESPONSE_SIZE_SYNC                      equ 4 * 1024 * 1024
 RESPONSE_SIZE_SEND                      equ 16 * 1024
 RESPONSE_SIZE_PAG                       equ 512 * 1024
 
+; api_get/api_post/api_put result codes
+API_OK                                  equ 0
+API_ERR                                 equ -1
+API_ERR_TOO_LARGE                       equ -2      ; response does not fit the buffer
+
 
 ;;============================================================================;;
 ; json_arena ;////////////////////////////////////////////////////////////////;;
@@ -34,6 +39,7 @@ struct json_arena
         ar_cur          dd ?            ; next free byte
         ar_base         dd ?            ; start of block
         ar_end          dd ?            ; one past the last usable byte
+        ar_full         dd ?            ; 1 if an allocation failed since the last reset
 ends
 
 
@@ -181,7 +187,9 @@ build_auth_header:
 ;> IN : eax = pointer to ASCIIZ request path                                  ;;
 ;>      ebp = network_context*                                                ;;
 ;>      ecx = pointer to ASCIIZ add_header string, or 0 for none              ;;
-;< OUT: eax = 0 on success, -1 on failure                                     ;;
+;< OUT: eax = API_OK on success                                               ;;
+;<            API_ERR_TOO_LARGE if the response does not fit the buffer       ;;
+;<            API_ERR on any other failure                                    ;;
 ;<      ebx = byte length of response now in context response_buf             ;;
 ;;============================================================================;;
 api_get:
@@ -231,7 +239,15 @@ api_get:
         jmp      .wait_for_response
 
 .got_response:
+; http.obj also reports "done" when the transfer was aborted midway
         mov      edx, [ebp + network_context.ctx_http_id]
+        test     [edx + http_msg.flags], FLAG_GOT_ALL_DATA
+        jnz      .check_status
+
+        DEBUGF   1, " . api_get: transfer incomplete, flags = 0x%x\n", [edx + http_msg.flags]
+        jmp      .cleanup
+
+.check_status:
         mov      eax, [edx + http_msg.status]
         cmp      eax, 200
         je       .status_ok
@@ -242,12 +258,9 @@ api_get:
 .status_ok:
         DEBUGF   1, " . api_get succeeded, http status = %d\n", eax
         mov      ecx, [edx + http_msg.content_length]
-        mov      ebx, [ebp + network_context.ctx_response_size]
-        cmp      ecx, ebx
-        jb       @f
-        mov      ecx, ebx
-        dec      ecx
-  @@:
+        cmp      ecx, [ebp + network_context.ctx_response_size]
+        jae      .too_large
+
         mov      [get_frame.resp_len], ecx
         mov      esi, [edx + http_msg.content_ptr]
         mov      edi, [ebp + network_context.ctx_response_ptr]
@@ -261,17 +274,27 @@ api_get:
         mov      dword [ebp + network_context.ctx_http_id], 0
 
 .success:
-        xor      eax, eax
+        mov      eax, API_OK
         jmp      .epilogue
 
+.too_large:
+        DEBUGF   1, " . api_get: response too large (%u bytes)\n", ecx
+        push     API_ERR_TOO_LARGE
+        jmp      .close
+
 .cleanup:
+        push     API_ERR
+
+.close:
+; [esp] = result code
         invoke   HTTP_disconnect, [ebp + network_context.ctx_http_id]
         invoke   HTTP_free, [ebp + network_context.ctx_http_id]
         mov      dword [ebp + network_context.ctx_http_id], 0
-        jmp      .fail
+        pop      eax
+        jmp      .epilogue
 
 .fail:
-        mov      eax, -1
+        mov      eax, API_ERR
 
 .epilogue:
         mov      ecx, [get_frame.resp_len]
@@ -1365,7 +1388,11 @@ matrix_upload_filter:
 ;;----------------------------------------------------------------------------;;
 ;? Fetches room updates and events from the server.                           ;;
 ;;----------------------------------------------------------------------------;;
-;< OUT: eax = 0 on success, -1 on failure                                     ;;
+;< OUT: eax = SYNC_ERR_NONE on success                                        ;;
+;<            SYNC_ERR_NETWORK if the request failed                          ;;
+;<            SYNC_ERR_TOO_LARGE if the response or its parse tree does not   ;;
+;<            fit in memory                                                   ;;
+;<            SYNC_ERR_BAD_JSON if the response is not valid JSON             ;;
 ;;============================================================================;;
 matrix_sync:
         lea      edi, [sync_context + network_context.ctx_path]
@@ -1397,9 +1424,15 @@ matrix_sync:
         call     api_get
         test     eax, eax
         jz       .fetch_ok
-        mov      eax, -1
 
         DEBUGF   1, " . failed to get sync data\n"
+        cmp      eax, API_ERR_TOO_LARGE
+        je       .too_large
+        mov      eax, SYNC_ERR_NETWORK
+        ret
+
+.too_large:
+        mov      eax, SYNC_ERR_TOO_LARGE
         ret
 
 .fetch_ok:
@@ -1420,8 +1453,18 @@ matrix_sync:
         cinvoke  json_parse_ex, sync_context + network_context.ctx_json_settings, esi, ebx, 0
         test     eax, eax
         jnz      .parse_ok
+
+; the arena running out means the response was too large, not malformed
+        cmp      dword [sync_context + network_context.ctx_arena + json_arena.ar_full], 0
+        jne      .arena_full
+
         DEBUGF   1, " . failed to parse sync JSON\n"
-        mov      eax, -1
+        mov      eax, SYNC_ERR_BAD_JSON
+        ret
+
+.arena_full:
+        DEBUGF   1, " . sync JSON does not fit the arena\n"
+        mov      eax, SYNC_ERR_TOO_LARGE
         ret
 
 .parse_ok:

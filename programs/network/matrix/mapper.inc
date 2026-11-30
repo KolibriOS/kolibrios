@@ -17,7 +17,7 @@
 ;> IN : [ebp+8]  = size in bytes                                              ;;
 ;>      [ebp+12] =  0 = leave uninitialised, nonzero = zero-fill              ;;
 ;>      [ebp+16] = json_arena*                                                ;;
-;< OUT: eax = pointer to size bytes, or 0 if the arena is full                ;;
+;< OUT: eax = pointer to size bytes, or 0 if the arena is full (ar_full = 1)  ;;
 ;? Clobbers eax, ebx, ecx, edx, edi.                                          ;;
 ;;============================================================================;;
 align 4
@@ -57,6 +57,7 @@ json_mem_alloc:
         ret
 
 .fail:
+        mov      dword [edx + json_arena.ar_full], 1
         xor      eax, eax
         pop      edi edx ecx ebx
         pop      ebp
@@ -140,6 +141,7 @@ json_arena_init:
 json_arena_reset:
         mov      edx, [eax + network_context.ctx_arena + json_arena.ar_base]
         mov      [eax + network_context.ctx_arena + json_arena.ar_cur], edx
+        mov      dword [eax + network_context.ctx_arena + json_arena.ar_full], 0
         ret
 
 
