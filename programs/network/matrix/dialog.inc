@@ -373,9 +373,11 @@ dialog_draw:
 ;?   Esc   -> cancel                                                          ;;
 ;?   Enter -> confirm                                                         ;;
 ;;----------------------------------------------------------------------------;;
+;? Event handler, entered with jmp; it never returns.                         ;;
+;;----------------------------------------------------------------------------;;
 ;> IN : ah = key code                                                         ;;
-;< OUT: returns if the key was not consumed; otherwise jumps to redraw or     ;;
-;<      to the dialog's confirm action.                                       ;;
+;< OUT: jumps to mainloop if the key was not consumed, otherwise to redraw    ;;
+;<      or to the dialog's confirm action.                                    ;;
 ;;============================================================================;;
 dialog_handle_key:
 ; forward to the edit box first (if join)
@@ -390,7 +392,7 @@ dialog_handle_key:
         je       .cancel
         cmp      ah, 13                          ; Enter
         je       .confirm
-        ret
+        jmp      mainloop
 
 .cancel:
         call     dialog_close
@@ -402,7 +404,7 @@ dialog_handle_key:
         je       .confirm_leave
         cmp      eax, DLG_JOIN
         je       .confirm_join
-        ret
+        jmp      mainloop
 
 .confirm_leave:
         call     dialog_close
@@ -424,16 +426,18 @@ dialog_handle_key:
 ;;----------------------------------------------------------------------------;;
 ;? Processes a button click while a dialog is up.                             ;;
 ;;----------------------------------------------------------------------------;;
+;? Event handler, entered with jmp; it never returns.                         ;;
+;;----------------------------------------------------------------------------;;
 ;> IN : ah = button ID                                                        ;;
-;< OUT: returns if the button was not consumed; otherwise jumps to redraw or  ;;
-;<      to the dialog's confirm action.                                       ;;
+;< OUT: jumps to mainloop if the button was not consumed, otherwise to redraw ;;
+;<      or to the dialog's confirm action.                                    ;;
 ;;============================================================================;;
 dialog_handle_button:
         cmp      ah, BTN_DIALOG_CANCEL_ID
         je       .cancel
         cmp      ah, BTN_DIALOG_PRIMARY_ID
         je       .confirm
-        ret
+        jmp      mainloop
 
 .cancel:
         call     dialog_close
@@ -445,7 +449,7 @@ dialog_handle_button:
         je       .confirm_leave
         cmp      eax, DLG_JOIN
         je       .confirm_join
-        ret
+        jmp      mainloop
 
 .confirm_leave:
         call     dialog_close

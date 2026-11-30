@@ -2076,9 +2076,6 @@ join_do_it:
 .fail:
         jmp      redraw
 
-.done:
-        jmp      mainloop
-
 join_clicked:
         mov      eax, DLG_JOIN
         call     dialog_open
@@ -2164,8 +2161,7 @@ leave_do_it:
         call     release_state_lock
 
 .done:
-        call     redraw
-        jmp      mainloop
+        jmp      redraw
 
 
 leave_clicked:
@@ -2342,10 +2338,7 @@ send_clicked:
         or       dword [send_input_box.flags], 2                ; refocus after send
         push     dword send_input_box
         call     [edit_box_draw]
-        
-        call     redraw
-        
-        jmp      mainloop
+        jmp      redraw
 
 
 ;;============================================================================;;

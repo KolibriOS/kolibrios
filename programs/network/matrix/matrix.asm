@@ -253,7 +253,7 @@ key_pressed:
         mcall    SF_GET_KEY                     ; clear key buffer
 
         cmp      dword [dialog_kind], DLG_NONE
-        jne      .dialog_key_dispatch
+        jne      dialog_handle_key
 
         cmp      dword [current_window], 1
         je       .main_key
@@ -290,10 +290,6 @@ key_pressed:
 
 .login_enter:
         call     login_clicked
-        jmp      mainloop
-
-.dialog_key_dispatch:
-        call     dialog_handle_key
         jmp      mainloop
 
 .main_key:
@@ -462,7 +458,7 @@ button:
         je       exit
 
         cmp      dword [dialog_kind], DLG_NONE
-        jne      dialog_button_dispatch
+        jne      dialog_handle_button
 
         cmp      ah, BTN_JOIN_ID
         je       join_clicked
@@ -480,10 +476,6 @@ button:
 
   @@:
         jmp      room_clicked                   ; for now all other buttons are room buttons
-
-dialog_button_dispatch:
-        call     dialog_handle_button
-        jmp      mainloop
 
 dialog_mouse_dispatch:
         call     dialog_handle_mouse
