@@ -671,7 +671,7 @@ process_pagination:
 ; get "end", if missing, the room is exhausted
         mov      ebx, [pframe.json_root]
         mov      eax, key_end
-        call     get_json_key_value
+        call     get_json_string
         mov      [pframe.end_token], edx
 
 ; apply the events under the lock
@@ -973,7 +973,7 @@ discover_homeserver:
 ; .base_url
         mov      ebx, edx
         mov      eax, key_base_url
-        call     get_json_key_value
+        call     get_json_string
         test     edx, edx
         jz       .parse_fail
 
@@ -1150,7 +1150,7 @@ matrix_login:
         push     eax                            ; free the root later
         mov      ebx, eax
         mov      eax, key_access_token
-        call     get_json_key_value
+        call     get_json_string
         test     edx, edx
         jz       .no_token
 
@@ -1170,7 +1170,7 @@ matrix_login:
 
 ; get the user ID
         mov      eax, key_user_id
-        call     get_json_key_value
+        call     get_json_string
         test     edx, edx
         jz       .no_user_id
 
@@ -1197,7 +1197,7 @@ matrix_login:
 
 .no_token:
         mov      eax, key_error
-        call     get_json_key_value
+        call     get_json_string
         test     edx, edx
         jz       .generic_error
 
@@ -1330,7 +1330,7 @@ matrix_upload_filter:
         push     eax                            ; free the root later
         mov      ebx, eax
         mov      eax, key_filter_id
-        call     get_json_key_value
+        call     get_json_string
         test     edx, edx
         jz       .no_id
 
@@ -1429,7 +1429,7 @@ matrix_sync:
 
         mov      ebx, eax
         mov      eax, key_next_batch
-        call     get_json_key_value
+        call     get_json_string
         test     edx, edx
         jz       .no_next_batch
 
@@ -1576,7 +1576,7 @@ matrix_send_message:
 
         mov      ebx, eax
         mov      eax, key_event_id
-        call     get_json_key_value
+        call     get_json_string
         test     edx, edx
         jz       .response_error
 

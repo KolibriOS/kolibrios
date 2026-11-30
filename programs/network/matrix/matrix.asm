@@ -870,7 +870,7 @@ szZ str_logout_path,            '/_matrix/client/v3/logout'
 szZ str_filter_path_p1,         '/_matrix/client/v3/user/'
 szZ str_filter_path_p2,         '/filter'
 szZ str_sync_path_p1,           '/_matrix/client/v3/sync?filter='
-szZ str_sync_path_p2,           '&timeout=30000'
+szZ str_sync_path_p2,           '&timeout=4500'
 szZ str_sync_path_p3,           '&since='
 szZ str_send_path_p1,           '/_matrix/client/v3/rooms/'
 szZ str_send_path_p2,           '/send/m.room.message/'
@@ -880,7 +880,7 @@ szZ str_join_path,              '/_matrix/client/v3/join/'
 szZ str_leave_path_p2,          '/leave'
 szZ str_forget_path_p2,         '/forget'
 
-szZ filter_body,                '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"include_leave":true,"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.avatar","m.room.member"]},"timeline":{"limit":20}}}'
+szZ filter_body,                '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"include_leave":true,"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.member"]},"timeline":{"limit":20}}}'
 
 ; p1 + escaped message body + p2
 szZ json_send_p1,               '{"msgtype":"m.text","body":"'

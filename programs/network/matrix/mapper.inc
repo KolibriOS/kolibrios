@@ -337,7 +337,7 @@ map_member_events:
 ; get state_key (the MXID)
         mov     ebx, [esi]
         mov     eax, key_state_key
-        call    get_json_key_value
+        call    get_json_string
         test    edx, edx
         jz      .next
 
@@ -355,7 +355,7 @@ map_member_events:
 
         mov     ebx, edx
         mov     eax, key_displayname
-        call    get_json_key_value
+        call    get_json_string
         test    edx, edx
         jz      .next
 
@@ -385,6 +385,8 @@ map_member_events:
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = json_value* (must be type json_object), eax = key name pointer  ;;
 ;< OUT: edx = json_value* for that key's value, or 0 if not found             ;;
+;? The value's type is not checked. To read a scalar, use get_json_string or  ;;
+;? get_json_integer instead.                                                  ;;
 ;;============================================================================;;
 get_json_key_value:
         push     ecx esi edi eax ebx
@@ -431,6 +433,46 @@ get_json_key_value:
 
 
 ;;============================================================================;;
+; get_json_string ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Gets the value for a given key, only if it is a json_string.               ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = json_value* (json_object)                                       ;;
+;>      eax = key name pointer                                                ;;
+;< OUT: edx = json_value* (json_string), or 0 if missing or another type      ;;
+;;============================================================================;;
+get_json_string:
+        call     get_json_key_value
+        test     edx, edx
+        jz       .done
+        cmp      dword [edx + json_value.type], json_string
+        je       .done
+        xor      edx, edx
+.done:
+        ret
+
+
+;;============================================================================;;
+; get_json_integer ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Gets the value for a given key, only if it is a json_integer.              ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = json_value* (json_object)                                       ;;
+;>      eax = key name pointer                                                ;;
+;< OUT: edx = json_value* (json_integer), or 0 if missing or another type     ;;
+;;============================================================================;;
+get_json_integer:
+        call     get_json_key_value
+        test     edx, edx
+        jz       .done
+        cmp      dword [edx + json_value.type], json_integer
+        je       .done
+        xor      edx, edx
+.done:
+        ret
+
+
+;;============================================================================;;
 ; get_bundled_edit_body ;/////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Reads the server-bundled edit.                                             ;;
@@ -467,7 +509,7 @@ get_bundled_edit_body:
 ; extract origin_server_ts
         mov     ebx, edx
         mov     eax, key_origin_server_ts
-        call    get_json_key_value
+        call    get_json_integer
         test    edx, edx
         jz      .none
         mov     eax, [edx + json_value.u_length]
@@ -496,7 +538,7 @@ get_bundled_edit_body:
 
         mov     ebx, edx
         mov     eax, key_body
-        call    get_json_key_value
+        call    get_json_string
         test    edx, edx
         jz      .none
 
@@ -1209,7 +1251,7 @@ apply_matrix_event:
         jz      .done
         mov     ebx, edx
         mov     eax, key_event_id
-        call    get_json_key_value                      ; target event_id
+        call    get_json_string                         ; target event_id
         test    edx, edx
         jz      .done
 
@@ -1232,7 +1274,7 @@ apply_matrix_event:
 ; extract the edit's origin_server_ts
         mov     ebx, [aev_event]
         mov     eax, key_origin_server_ts
-        call    get_json_key_value
+        call    get_json_integer
         test    edx, edx
         jz      .edit_drop
         mov     eax, [edx + json_value.u_length]
@@ -1266,7 +1308,7 @@ apply_matrix_event:
         jz      .edit_drop
         mov     ebx, edx
         mov     eax, key_body
-        call    get_json_key_value                      ; m.new_content.body
+        call    get_json_string                         ; m.new_content.body
         test    edx, edx
         jz      .edit_drop
 
@@ -1294,14 +1336,14 @@ apply_matrix_event:
 
         mov     ebx, edx
         mov     eax, key_redacts
-        call    get_json_key_value                      ; content.redacts
+        call    get_json_string                         ; content.redacts
         test    edx, edx
         jnz     .redaction_found
 
 .redaction_top:
         mov     ebx, [aev_event]
         mov     eax, key_redacts
-        call    get_json_key_value
+        call    get_json_string
         test    edx, edx
         jz      .done
 
@@ -1330,7 +1372,7 @@ apply_matrix_event:
 
         mov     ebx, [aev_event]
         mov     eax, key_event_id
-        call    get_json_key_value
+        call    get_json_string
         test    edx, edx
         jz      .done
 
@@ -1345,7 +1387,7 @@ apply_matrix_event:
 ; extract origin_server_ts (low 32 bits)
         mov     ebx, [aev_event]
         mov     eax, key_origin_server_ts
-        call    get_json_key_value
+        call    get_json_integer
         test    edx, edx
         jz      .no_ts
 
@@ -1404,7 +1446,7 @@ apply_matrix_event:
 
         mov     ebx, [aev_event]
         mov     eax, key_sender
-        call    get_json_key_value                      ; sender
+        call    get_json_string                         ; sender
         test    edx, edx
         jz      .msg_drop
 
@@ -1438,7 +1480,7 @@ apply_matrix_event:
 
         mov     ebx, edx
         mov     eax, key_body
-        call    get_json_key_value                      ; content.body
+        call    get_json_string                         ; content.body
         test    edx, edx
         jz      .msg_drop
 
@@ -1698,7 +1740,7 @@ map_rooms_from_sync:
 ; store content.name
         mov      ebx, edi
         mov      eax, key_name
-        call     get_json_key_value                 ; content.name value
+        call     get_json_string                    ; content.name value
         test     edx, edx
         jz       .no_name_event
 
@@ -1780,7 +1822,7 @@ map_rooms_from_sync:
 
         mov      ebx, edi
         mov      eax, key_topic                         ; "topic"
-        call     get_json_key_value
+        call     get_json_string
         test     edx, edx
         jz       .topic_done
 
@@ -1911,7 +1953,7 @@ map_rooms_from_sync:
 
         mov      ebx, edx
         mov      eax, key_prev_batch
-        call     get_json_key_value
+        call     get_json_string
         test     edx, edx
         jz       .no_prev_batch
 

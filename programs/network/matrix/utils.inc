@@ -159,13 +159,16 @@ strlen_asciiz:
 ; json_cmp_asciiz ;///////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Compares a json_string value's characters against an ASCIIZ string.        ;;
+;? A value of any other type never matches.                                   ;;
 ;;----------------------------------------------------------------------------;;
-;> IN : edx = json_value* (must be type json_string), eax = ASCIIZ pointer    ;;
+;> IN : edx = json_value*                                                     ;;
 ;>      eax = ASCIIZ pointer                                                  ;;
 ;< OUT: eax = 1 if equal, 0 if not                                            ;;
 ;;============================================================================;;
 json_cmp_asciiz:
         push     esi edi ecx
+        cmp      dword [edx + json_value.type], json_string
+        jne      .not_equal
         mov      esi, [edx + json_value.u_ptr]
         mov      ecx, [edx + json_value.u_length]
         mov      edi, eax
