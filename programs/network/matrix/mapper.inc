@@ -615,6 +615,145 @@ find_newest_event_of_type:
 
 
 ;;============================================================================;;
+; room_is_encrypted ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Checks a /sync room object for an m.room.encryption event, in its state or ;;
+;? in its timeline.                                                           ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = json_value* (the room object)                                   ;;
+;< OUT: eax = 1 if the room is encrypted, 0 otherwise                         ;;
+;? Clobbers ecx, edx.                                                         ;;
+;;============================================================================;;
+room_is_encrypted:
+        push     ebx esi
+        mov      esi, ebx
+
+        mov      eax, key_state
+        call     get_json_key_value
+        test     edx, edx
+        jz       .check_timeline
+
+        mov      ebx, edx
+        mov      eax, key_events
+        call     get_json_key_value
+        test     edx, edx
+        jz       .check_timeline
+
+        mov      eax, edx
+        mov      ecx, str_m_room_encryption
+        call     find_newest_event_of_type
+        test     edx, edx
+        jnz      .encrypted
+
+.check_timeline:
+        mov      ebx, esi
+        mov      eax, key_timeline
+        call     get_json_key_value
+        test     edx, edx
+        jz       .not_encrypted
+
+        mov      ebx, edx
+        mov      eax, key_events
+        call     get_json_key_value
+        test     edx, edx
+        jz       .not_encrypted
+
+        mov      eax, edx
+        mov      ecx, str_m_room_encryption
+        call     find_newest_event_of_type
+        test     edx, edx
+        jnz      .encrypted
+
+.not_encrypted:
+        xor      eax, eax
+        pop      esi ebx
+        ret
+
+.encrypted:
+        mov      eax, 1
+        pop      esi ebx
+        ret
+
+
+;;============================================================================;;
+; is_known_encrypted_room ;///////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Checks whether a room was already dropped for being encrypted.             ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = pointer to ASCIIZ room ID                                       ;;
+;< OUT: eax = 1 if it was, 0 otherwise                                        ;;
+;;============================================================================;;
+is_known_encrypted_room:
+        push     ecx edx esi edi ebp
+        mov      edi, eax                           ; the ID we are looking for
+        mov      esi, encrypted_room_ids
+        mov      ecx, [encrypted_room_count]
+        test     ecx, ecx
+        jz       .not_found
+
+.id_scan:
+        mov      ebp, esi
+        mov      edx, edi                           ; restart the comparison
+
+.strcmp:
+        mov      al, byte [edx]
+        cmp      al, byte [ebp]
+        jne      .next_id
+        test     al, al
+        jz       .found
+        inc      edx
+        inc      ebp
+        jmp      .strcmp
+
+.next_id:
+        add      esi, ROOM_ID_MAX_LEN
+        dec      ecx
+        jnz      .id_scan
+
+.not_found:
+        xor      eax, eax
+        pop      ebp edi esi edx ecx
+        ret
+
+.found:
+        mov      eax, 1
+        pop      ebp edi esi edx ecx
+        ret
+
+
+;;============================================================================;;
+; remember_encrypted_room ;///////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Adds a room ID to the list of rooms dropped for being encrypted. Does      ;;
+;? nothing if the list is full or the ID is too long to store.                ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = pointer to ASCIIZ room ID                                       ;;
+;< OUT: none                                                                  ;;
+;? Preserves all registers.                                                   ;;
+;;============================================================================;;
+remember_encrypted_room:
+        pusha
+        mov      esi, eax
+
+        call     strlen_asciiz
+        cmp      eax, ROOM_ID_MAX_LEN - 1
+        ja       .done
+
+        mov      ecx, [encrypted_room_count]
+        cmp      ecx, ENCRYPTED_ROOM_CAPACITY
+        jae      .done
+
+        imul     edi, ecx, ROOM_ID_MAX_LEN
+        add      edi, encrypted_room_ids
+        call     copy_asciiz
+        inc      dword [encrypted_room_count]
+
+.done:
+        popa
+        ret
+
+
+;;============================================================================;;
 ; find_room_by_id ;///////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Finds a room in room_array by its room ID, using a linear scan.            ;;
@@ -1592,6 +1731,29 @@ map_rooms_from_sync:
 
         push     ecx esi
 
+; drop encrypted rooms
+        mov      eax, [esi + json_object_entry.name]
+        call     is_known_encrypted_room
+        test     eax, eax
+        jnz      .next_room
+
+        mov      ebx, [esi + json_object_entry.value]
+        call     room_is_encrypted
+        test     eax, eax
+        jz       .find_room
+
+; remember the encrypted room so we can drop it later
+        mov      eax, [esi + json_object_entry.name]
+        call     remember_encrypted_room
+        call     find_room_by_id
+        test     ebx, ebx
+        jz       .next_room
+
+        DEBUGF   1, " . sync: dropping room that became encrypted\n"
+        call     remove_room
+        jmp      .next_room
+
+.find_room:
 ; find the room by id, or just append a fresh slot for it
         mov      eax, [esi + json_object_entry.name]            ; room id
         call     find_room_by_id

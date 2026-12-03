@@ -43,6 +43,7 @@ ROOM_ID_MAX_LEN                         equ 128
 ROOM_NAME_MAX_LEN                       equ 128
 ROOM_TOPIC_MAX_LEN                      equ 256
 ROOM_ARRAY_CAPACITY                     equ 100
+ENCRYPTED_ROOM_CAPACITY                 equ 100
 EVENT_ID_MAX_LEN                        equ 64
 
 MESSAGE_FLAG_DELETED                    equ 1
@@ -769,6 +770,7 @@ sync_error                      dd SYNC_ERR_NONE
 sync_fail_count                 dd 0
 sync_retry_delay                dd SYNC_RETRY_MIN
 room_limit_hit                  dd 0
+encrypted_room_count            dd 0
 wait_ticks                      dd 0
 
 timezone_offset_min             dd TIMEZONE_OFFSET_MIN
@@ -832,6 +834,7 @@ szZ str_m_replace,              'm.replace'
 szZ key_state_key,              'state_key'
 szZ key_displayname,            'displayname'
 szZ str_m_room_member,          'm.room.member'
+szZ str_m_room_encryption,      'm.room.encryption'
 szZ key_unsigned,               'unsigned'
 szZ key_m_relations,            'm.relations'
 
@@ -893,7 +896,7 @@ szZ str_join_path,              '/_matrix/client/v3/join/'
 szZ str_leave_path_p2,          '/leave'
 szZ str_forget_path_p2,         '/forget'
 
-szZ filter_body,                '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"include_leave":false,"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.member"]},"timeline":{"limit":20}}}'
+szZ filter_body,                '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"include_leave":false,"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.member","m.room.encryption"]},"timeline":{"limit":20}}}'
 
 ; p1 + escaped message body + p2
 szZ json_send_p1,               '{"msgtype":"m.text","body":"'
@@ -941,6 +944,7 @@ login_error_text                rb 256
 
 dialog_join_input               rb DIALOG_JOIN_BOX_MAXLEN + 1
 leave_room_id                   rb ROOM_ID_MAX_LEN
+encrypted_room_ids              rb ROOM_ID_MAX_LEN * ENCRYPTED_ROOM_CAPACITY
 
 md_plain_buf                    rb 1024
 md_html_buf                     rb MD_HTML_BUF_SIZE
