@@ -11,7 +11,7 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 
-__DEBUG__                               equ 1
+__DEBUG__                               equ 0
 __DEBUG_LEVEL__                         equ 1
 
 
@@ -456,7 +456,6 @@ mouse:
 
 button:
         mcall    SF_GET_BUTTON
-        DEBUGF   1, "btn: ah=%d\n", eax
         cmp      ah, 1                          ; window close
         je       exit
 
