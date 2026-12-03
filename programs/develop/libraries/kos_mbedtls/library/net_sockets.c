@@ -21,16 +21,9 @@
  *  This file is part of mbed TLS (https://tls.mbed.org)
  */
 
-/* Enable definition of getaddrinfo() even when compiling with -std=c99. Must
- * be set before config.h, which pulls in glibc's features.h indirectly.
- * Harmless on other platforms. */
 #define _POSIX_C_SOURCE 200112L
 
-#if !defined(MBEDTLS_CONFIG_FILE)
-#include "mbedtls/config.h"
-#else
-#include MBEDTLS_CONFIG_FILE
-#endif
+#include "mbedtls/build_info.h"
 
 #if defined(MBEDTLS_NET_C)
 
@@ -43,42 +36,17 @@
 #include "mbedtls/net_sockets.h"
 
 #include <string.h>
+#include <errno.h>
 
 #include <sys/socket.h>
 #include <clayer/network.h>
-/*
-#include <netinet/in.h>
-#include <arpa/inet.h>
-#include <sys/time.h>
-#include <unistd.h>
-#include <signal.h>
-#include <fcntl.h>
-#include <netdb.h>
-#include <errno.h>
-*/
-
-#define IS_EINTR( ret ) ( ( ret ) == EINTR )
-
-#include <stdio.h>
-//#include <time.h>
 #include <stdint.h>
-
-/*
- * Prepare for using the sockets interface
- */
-static int net_prepare( void )
-{
-	//load_network_obj();
-    return( 0 );
-}
-
 
 /*
  * Initialize a context
  */
 void mbedtls_net_init( mbedtls_net_context *ctx )
 {
-    //printf("snprintf=%p\n", printf);
     ctx->fd = -1;
 }
 
@@ -90,9 +58,6 @@ int mbedtls_net_connect( mbedtls_net_context *ctx, const char *host,
 {
     int ret;
     struct addrinfo hints, *addr_list, *cur;
-
-    if( ( ret = net_prepare() ) != 0 )
-        return( ret );
 
     /* Do name resolution with both IPv6 and IPv4 */
     memset( &hints, 0, sizeof( hints ) );
@@ -112,6 +77,7 @@ int mbedtls_net_connect( mbedtls_net_context *ctx, const char *host,
         if( ctx->fd < 0 )
         {
             ret = MBEDTLS_ERR_NET_SOCKET_FAILED;
+            ctx->fd = -1;               // normalise it to -1, just in case
             continue;
         }
 
@@ -122,10 +88,16 @@ int mbedtls_net_connect( mbedtls_net_context *ctx, const char *host,
         }
 
         close( ctx->fd );
+        ctx->fd = -1;
         ret = MBEDTLS_ERR_NET_CONNECT_FAILED;
     }
 
     freeaddrinfo( addr_list );
+
+    if( ret != 0 )
+    {
+        ctx->fd = -1;
+    }
 
     return( ret );
 }
@@ -143,21 +115,12 @@ int mbedtls_net_recv( void *ctx, unsigned char *buf, size_t len )
     if( fd < 0 )
         return( MBEDTLS_ERR_NET_INVALID_CONTEXT );
 
-    ret = (int) recv( fd, (char*)( buf ), (int)( len ), 0 );
+    ret = (int) recv( fd, (char*)( buf ), (int)( len ), MSG_DONTWAIT );
 
     if( ret < 0 )
     {
-        /*if( net_would_block( ctx ) != 0 )
+        if( errno == EWOULDBLOCK )
             return( MBEDTLS_ERR_SSL_WANT_READ );
-
-
-        if( errno == EPIPE || errno == ECONNRESET )
-            return( MBEDTLS_ERR_NET_CONN_RESET );
-
-        if( errno == EINTR )
-            return( MBEDTLS_ERR_SSL_WANT_READ );
-            */
-
         return( MBEDTLS_ERR_NET_RECV_FAILED );
     }
 
@@ -177,21 +140,12 @@ int mbedtls_net_send( void *ctx, const unsigned char *buf, size_t len )
     if( fd < 0 )
         return( MBEDTLS_ERR_NET_INVALID_CONTEXT );
 
-    ret = (int) send( fd, (char*)( buf ), (int)( len ), 0 );
+    ret = (int) send( fd, (char*)( buf ), (int)( len ), MSG_DONTWAIT );
 
     if( ret < 0 )
     {
-        /*if( net_would_block( ctx ) != 0 )
+        if( errno == EWOULDBLOCK )
             return( MBEDTLS_ERR_SSL_WANT_WRITE );
-
-
-        if( errno == EPIPE || errno == ECONNRESET )
-            return( MBEDTLS_ERR_NET_CONN_RESET );
-
-        if( errno == EINTR )
-            return( MBEDTLS_ERR_SSL_WANT_WRITE );
-            */
-
         return( MBEDTLS_ERR_NET_SEND_FAILED );
     }
 
@@ -206,7 +160,6 @@ void mbedtls_net_free( mbedtls_net_context *ctx )
     if( ctx->fd == -1 )
         return;
 
-    //shutdown( ctx->fd, 2 );
     close( ctx->fd );
 
     ctx->fd = -1;

@@ -1,364 +1,549 @@
 /*
  *  SSL client demonstration program
  *
- *  Copyright (C) 2006-2015, ARM Limited, All Rights Reserved
- *  SPDX-License-Identifier: GPL-2.0
- *
- *  This program is free software; you can redistribute it and/or modify
- *  it under the terms of the GNU General Public License as published by
- *  the Free Software Foundation; either version 2 of the License, or
- *  (at your option) any later version.
- *
- *  This program is distributed in the hope that it will be useful,
- *  but WITHOUT ANY WARRANTY; without even the implied warranty of
- *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *  GNU General Public License for more details.
- *
- *  You should have received a copy of the GNU General Public License along
- *  with this program; if not, write to the Free Software Foundation, Inc.,
- *  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
- *
- *  This file is part of mbed TLS (https://tls.mbed.org)
+ *  Copyright The Mbed TLS Contributors
+ *  SPDX-License-Identifier: Apache-2.0 OR GPL-2.0-or-later
  */
-/*#if !defined(MBEDTLS_CONFIG_FILE)
-#include "mbedtls/config.h"
-#else
-#include MBEDTLS_CONFIG_FILE
-#endif*/
 
-#include <sys/ksys.h>
+#include "mbedtls/build_info.h"
+#include "mbedtls/platform.h"
+#include "mbedtls/net_sockets.h"
+#include "mbedtls/ssl.h"
+#include "mbedtls/debug.h"
 
-//#if defined(MBEDTLS_PLATFORM_C)
-//#include "mbedtls/platform.h"
-//#else
 #include <stdio.h>
 #include <stdlib.h>
-#define mbedtls_time            time
-#define mbedtls_time_t          time_t
-#define mbedtls_fprintf         fprintf
-#define mbedtls_printf          printf
-#define mbedtls_exit            exit
-#define MBEDTLS_EXIT_SUCCESS    0
-#define MBEDTLS_EXIT_FAILURE    -1
-//#endif /* MBEDTLS_PLATFORM_C */
-
-//#if !defined(MBEDTLS_BIGNUM_C) || !defined(MBEDTLS_ENTROPY_C) ||  \
-    !defined(MBEDTLS_SSL_TLS_C) || !defined(MBEDTLS_SSL_CLI_C) || \
-    !defined(MBEDTLS_NET_C) || !defined(MBEDTLS_RSA_C) ||         \
-    !defined(MBEDTLS_CERTS_C) || !defined(MBEDTLS_PEM_PARSE_C) || \
-    !defined(MBEDTLS_CTR_DRBG_C) || !defined(MBEDTLS_X509_CRT_PARSE_C)
-/*int main( void )
-{
-    mbedtls_printf("MBEDTLS_BIGNUM_C and/or MBEDTLS_ENTROPY_C and/or "
-           "MBEDTLS_SSL_TLS_C and/or MBEDTLS_SSL_CLI_C and/or "
-           "MBEDTLS_NET_C and/or MBEDTLS_RSA_C and/or "
-           "MBEDTLS_CTR_DRBG_C and/or MBEDTLS_X509_CRT_PARSE_C "
-           "not defined.\n");
-    return( 0 );
-}
-//#else*/
-
-#include "mbedtls/net_sockets.h"
-#include "mbedtls/debug.h"
-#include "mbedtls/ssl.h"
-#include "mbedtls/entropy.h"
-#include "mbedtls/ctr_drbg.h"
-#include "mbedtls/error.h"
-#include "mbedtls/certs.h"
-
 #include <string.h>
+#include "mbedtls/x509_crt.h"
 
-#define SERVER_NAME_SIZE    255
-#define SERVER_PORT_SIZE    16
-#define REQUEST_URL_SIZE    STDIO_MAX_MEM-SERVER_NAME_SIZE-32
+#define DEFAULT_SERVER_PORT "443"
+#define DEFAULT_SERVER_NAME "localhost"
+#define DEFAULT_CA_PATH "/sys/network/ca-bundle.pem"
+#define DEFAULT_ENDPOINT "/"
+#define MAX_RESPONSE_PRINT 8192
+#define ENABLE_MBEDTLS_DEBUG 0
 
-static char server_port[SERVER_PORT_SIZE];
-static char server_name[SERVER_NAME_SIZE];
-static char request_url[REQUEST_URL_SIZE];
-static char get_request[STDIO_MAX_MEM];
+extern int mbedtls_load(void);
+extern int psa_crypto_init(void);
+extern void mbedtls_psa_crypto_free(void);
 
-#define DEBUG_LEVEL 1
-
-extern int *_mbedtls_test_cas_pem_len;
-extern char* _mbedtls_test_cas_pem;
-
-#define mbedtls_test_cas_pem_len *_mbedtls_test_cas_pem_len
-#define mbedtls_test_cas_pem _mbedtls_test_cas_pem
-
-//gmtime(time_t t){puts("gmtime stub");};
-
-//int load_network_obj(){return networklib_init();}
-
-static void my_debug( void *ctx, int level,
-                      const char *file, int line,
-                      const char *str )
+static const char *ssl_error_name(int ret)
 {
-    ((void) level);
-
-    //mbedtls_fprintf( (FILE *) ctx, "%s:%04d: %s", file, line, str );
-    //fflush(  (FILE *) ctx  );
-    printf("%s:%04d: %s", file, line, str );
+    switch (ret)
+    {
+    case MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY:
+        return "MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY";
+    case MBEDTLS_ERR_SSL_CONN_EOF:
+        return "MBEDTLS_ERR_SSL_CONN_EOF";
+    case MBEDTLS_ERR_SSL_FATAL_ALERT_MESSAGE:
+        return "MBEDTLS_ERR_SSL_FATAL_ALERT_MESSAGE";
+    case MBEDTLS_ERR_SSL_HANDSHAKE_FAILURE:
+        return "MBEDTLS_ERR_SSL_HANDSHAKE_FAILURE";
+    case MBEDTLS_ERR_SSL_BAD_PROTOCOL_VERSION:
+        return "MBEDTLS_ERR_SSL_BAD_PROTOCOL_VERSION";
+    case MBEDTLS_ERR_SSL_UNEXPECTED_MESSAGE:
+        return "MBEDTLS_ERR_SSL_UNEXPECTED_MESSAGE";
+    case MBEDTLS_ERR_SSL_UNRECOGNIZED_NAME:
+        return "MBEDTLS_ERR_SSL_UNRECOGNIZED_NAME";
+    case MBEDTLS_ERR_SSL_WANT_READ:
+        return "MBEDTLS_ERR_SSL_WANT_READ";
+    case MBEDTLS_ERR_SSL_WANT_WRITE:
+        return "MBEDTLS_ERR_SSL_WANT_WRITE";
+    case MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET:
+        return "MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET";
+    default:
+        return "UNKNOWN_SSL_ERROR";
+    }
 }
 
-char* safe_gets(char *str, size_t n){
-    char* ret = fgets(str, n, stdin);
-    if(ret){
-         size_t str_len = strlen(str);
-         if(str[str_len-1]=='\n'){
-            str[str_len-1]= '\0';
-         }
-         return str;
+static void print_ssl_error(const char *stage, int ret)
+{
+    printf("%s failed: %d (%s)\n", stage, ret, ssl_error_name(ret));
+
+    if (ret == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY)
+    {
+        printf("Peer closed the TLS session during handshake. This usually means the target port is not TLS, the server rejected SNI/hostname, or the service closed the connection immediately.\n");
     }
-    return NULL;
 }
 
-extern int mbedtls_load();
-extern int mbedtls_init();
-
-int main( void )
+static void trim_newline(char *s)
 {
-    if(mbedtls_load()){
-        printf("mbedtls.obj not load!\n");
-        return -1;
-    }
-    if(mbedtls_init()){
-        puts("mbedtls.obj not init!");
-        return -1;
-    }
-    
-    puts("Enter server name : ");
-    safe_gets(server_name, SERVER_NAME_SIZE);
+    size_t len;
 
-    puts("Enter request_url : ");
-    safe_gets(request_url, REQUEST_URL_SIZE);
-    
-    puts("Enter server port : ");
-    safe_gets(server_port, SERVER_PORT_SIZE);
-    
-    sprintf(get_request, "GET %s HTTP/1.1\r\nHost: %s\r\n\r\n", request_url, server_name);
-    //puts(get_request);
-    int ret = 1, len;
-    int exit_code = MBEDTLS_EXIT_FAILURE;
+    if (s == NULL)
+    {
+        return;
+    }
+
+    len = strlen(s);
+    while (len > 0 && (s[len - 1] == '\n' || s[len - 1] == '\r'))
+    {
+        s[len - 1] = '\0';
+        len--;
+    }
+}
+
+static int load_ca_certificate_file(mbedtls_x509_crt *cacert,
+                                    const char *path)
+{
+    FILE *cf;
+    unsigned char *ca_buf;
+    char absolute_path[256];
+    long file_size;
+    size_t read_size;
+    int ret;
+
+    if (path == NULL || path[0] == '\0' || strcmp(path, "-") == 0) {
+        return 0;
+    }
+
+    if (path[0] != '/') {
+        int n = snprintf(absolute_path, sizeof(absolute_path),
+                         "/kolibrios/lib/%s", path);
+        if (n < 0 || n >= (int) sizeof(absolute_path)) {
+            printf("  ! CA cert path too long: %s\n", path);
+            return -1;
+        }
+        path = absolute_path;
+    }
+
+    cf = fopen(path, "rb");
+    if (cf == NULL) {
+        printf("  ! CA cert file not found: %s\n", path);
+        return -1;
+    }
+
+    if (fseek(cf, 0, SEEK_END) != 0) {
+        fclose(cf);
+        printf("  ! CA cert file seek failed: %s\n", path);
+        return -1;
+    }
+
+    file_size = ftell(cf);
+    if (file_size <= 0 || fseek(cf, 0, SEEK_SET) != 0) {
+        fclose(cf);
+        printf("  ! CA cert file is invalid: %s\n", path);
+        return -1;
+    }
+
+    ca_buf = (unsigned char *) malloc((size_t) file_size + 1);
+    if (ca_buf == NULL) {
+        fclose(cf);
+        printf(" malloc failed\n");
+        return -1;
+    }
+
+    read_size = fread(ca_buf, 1, (size_t) file_size, cf);
+    fclose(cf);
+
+    if (read_size != (size_t) file_size) {
+        free(ca_buf);
+        printf("  ! CA cert file read failed: %s\n", path);
+        return -1;
+    }
+
+    ca_buf[file_size] = '\0';
+    ret = mbedtls_x509_crt_parse(cacert, ca_buf, (size_t) file_size + 1);
+    free(ca_buf);
+
+    if (ret < 0) {
+        printf("  ! CA cert parse failed: %d\n", ret);
+        return -1;
+    }
+
+    if (ret > 0) {
+        printf("  . Loaded CA cert file %s (%d cert(s) skipped)\n", path, ret);
+    } else {
+        printf("  . Loaded CA cert file %s\n", path);
+    }
+
+    return 1;
+}
+
+static int read_input_with_default(const char *label,
+                                   char *out,
+                                   size_t out_size,
+                                   const char *default_value)
+{
+    char line[512];
+
+    if (out == NULL || out_size == 0 || default_value == NULL)
+    {
+        return -1;
+    }
+
+    printf("%s [%s]: ", label, default_value);
+    fflush(stdout);
+
+    if (fgets(line, sizeof(line), stdin) == NULL)
+    {
+        return -1;
+    }
+
+    trim_newline(line);
+
+    if (line[0] == '\0')
+    {
+        if (snprintf(out, out_size, "%s", default_value) >= (int)out_size)
+        {
+            return -1;
+        }
+        return 0;
+    }
+
+    if (snprintf(out, out_size, "%s", line) >= (int)out_size)
+    {
+        return -1;
+    }
+
+    return 0;
+}
+
+static void my_debug_print(void *ctx, int level, const char *file, int line, const char *str)
+{
+    (void) ctx;
+    printf("%s:%04d: |%d| %s", file, line, level, str);
+}
+
+int main(void)
+{
+    int ret;
+    int len;
+    int exit_code = 1;
+    unsigned char buf[1024];
+    char server_name[256];
+    char server_port[16];
+    char endpoint[256];
+    char request[1024];
+
     mbedtls_net_context server_fd;
-    uint32_t flags;
-    unsigned char buf[STDIO_MAX_MEM];
-    const char *pers = "ssl_client1";
-    mbedtls_entropy_context entropy;
-    mbedtls_ctr_drbg_context ctr_drbg;
     mbedtls_ssl_context ssl;
     mbedtls_ssl_config conf;
     mbedtls_x509_crt cacert;
+    int ca_loaded = 0;
+    char ca_cert_path[256];
 
-#if defined(MBEDTLS_DEBUG_C)
-   // mbedtls_debug_set_threshold( DEBUG_LEVEL );
+    ret = mbedtls_load();
+    if (ret != 0)
+    {
+        printf("mbedtls_load failed: %d\n", ret);
+        return 1;
+    }
+    ret = psa_crypto_init();
+    if (ret != 0)
+    {
+        printf("psa_crypto_init failed: %d\n", ret);
+        return 1;
+    }
+    mbedtls_net_init(&server_fd);
+    mbedtls_ssl_init(&ssl);
+    mbedtls_ssl_config_init(&conf);
+    mbedtls_x509_crt_init(&cacert);
+
+    if (read_input_with_default("Server", server_name, sizeof(server_name), DEFAULT_SERVER_NAME) != 0)
+    {
+        printf("Invalid server input\n");
+        goto exit;
+    }
+
+    if (read_input_with_default("Endpoint", endpoint, sizeof(endpoint), DEFAULT_ENDPOINT) != 0)
+    {
+        printf("Invalid endpoint input\n");
+        goto exit;
+    }
+
+    if (endpoint[0] != '/')
+    {
+        char endpoint_with_slash[sizeof(endpoint)];
+        if (snprintf(endpoint_with_slash, sizeof(endpoint_with_slash), "/%s", endpoint) >= (int)sizeof(endpoint_with_slash))
+        {
+            printf("Endpoint too long\n");
+            goto exit;
+        }
+        snprintf(endpoint, sizeof(endpoint), "%s", endpoint_with_slash);
+    }
+
+    if (read_input_with_default("Port", server_port, sizeof(server_port), DEFAULT_SERVER_PORT) != 0)
+    {
+        printf("Invalid port input\n");
+        goto exit;
+    }
+
+    if (read_input_with_default("CA cert", ca_cert_path, sizeof(ca_cert_path), DEFAULT_CA_PATH) != 0)
+    {
+        printf("Invalid CA cert input\n");
+        goto exit;
+    }
+
+    ret = load_ca_certificate_file(&cacert, ca_cert_path);
+    if (ret < 0)
+    {
+        printf("Failed to load CA certificate file. Aborting.\n");
+        exit_code = 1;
+        goto exit;
+    }
+
+    ca_loaded = (ret > 0);
+
+    if (!ca_loaded)
+    {
+        printf("\n");
+        printf("  !! WARNING: certificate verification is DISABLED.\n");
+        printf("\n");
+    }
+
+    len = snprintf(request, sizeof(request),
+                   "GET %s HTTP/1.1\r\n"
+                   "Host: %s\r\n"
+                   "Connection: close\r\n"
+                   "\r\n",
+                   endpoint, server_name);
+    if (len <= 0 || len >= (int)sizeof(request))
+    {
+        printf("Request build failed\n");
+        goto exit;
+    }
+
+    fflush(stdout);
+    ret = mbedtls_net_connect(&server_fd, server_name, server_port, MBEDTLS_NET_PROTO_TCP);
+    if (ret != 0)
+    {
+        printf("mbedtls_net_connect failed (%d)\n", ret);
+        goto exit;
+    }
+
+    ret = mbedtls_ssl_config_defaults(&conf,
+                                      MBEDTLS_SSL_IS_CLIENT,
+                                      MBEDTLS_SSL_TRANSPORT_STREAM,
+                                      MBEDTLS_SSL_PRESET_DEFAULT);
+    if (ret != 0)
+    {
+        printf("mbedtls_ssl_config_defaults failed: %d\n", ret);
+        goto exit;
+    }
+
+    mbedtls_ssl_conf_session_tickets(&conf, MBEDTLS_SSL_SESSION_TICKETS_DISABLED);
+    mbedtls_ssl_conf_tls13_key_exchange_modes(&conf,
+                                              MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_EPHEMERAL);
+
+#if ENABLE_MBEDTLS_DEBUG
+    mbedtls_debug_set_threshold(1);
+    mbedtls_ssl_conf_dbg(&conf, my_debug_print, NULL);
 #endif
 
-    /*
-     * 0. Initialize the RNG and the session data
-     */
-    mbedtls_net_init( &server_fd );
-    mbedtls_ssl_init( &ssl );
-    mbedtls_ssl_config_init( &conf );
-    mbedtls_x509_crt_init( &cacert );
-    mbedtls_ctr_drbg_init( &ctr_drbg );
-    mbedtls_printf( "\n  . Seeding the random number generator..." );
-    //fflush( stdout );
-    mbedtls_entropy_init( &entropy );
-    if( ( ret = mbedtls_ctr_drbg_seed( &ctr_drbg, mbedtls_entropy_func, &entropy,
-                               (const unsigned char *) pers,
-                               strlen( pers ) ) ) != 0 )
+    if (ca_loaded)
     {
-        mbedtls_printf( " failed\n  ! mbedtls_ctr_drbg_seed returned %d\n", ret );
-        goto exit;
-    }
-    
-    mbedtls_printf( " ok\n" );
-     
-    /*
-     * 0. Initialize certificates
-     */;
-    mbedtls_printf( "  . Loading the CA root certificate ..." );
-    //fflush( stdout );
-   
-    ret = mbedtls_x509_crt_parse( &cacert, (const unsigned char *) mbedtls_test_cas_pem,
-                          mbedtls_test_cas_pem_len );
-    if( ret < 0 )
-    {
-        mbedtls_printf( " failed\n  !  mbedtls_x509_crt_parse returned -0x%x\n\n", -ret );
-        goto exit;
-    }
-
-    mbedtls_printf( " ok (%d skipped)\n", ret );
-   
-    /*
-     * 1. Start the connection
-     */
-    mbedtls_printf( "  . Connecting to tcp/%s/%s...", server_name, server_port );
-    //fflush( stdout );
-
-    if( ( ret = mbedtls_net_connect( &server_fd, server_name,
-                                         server_port, MBEDTLS_NET_PROTO_TCP ) ) != 0 )
-    {
-        mbedtls_printf( " failed\n  ! mbedtls_net_connect returned %d\n\n", ret );
-        goto exit;
-    }
-
-    mbedtls_printf( " ok\n" );
-
-    /*
-     * 2. Setup stuff
-     */
-    mbedtls_printf( "  . Setting up the SSL/TLS structure..." );
-    //fflush( stdout );
-
-    if( ( ret = mbedtls_ssl_config_defaults( &conf,
-                    MBEDTLS_SSL_IS_CLIENT,
-                    MBEDTLS_SSL_TRANSPORT_STREAM,
-                    MBEDTLS_SSL_PRESET_DEFAULT ) ) != 0 )
-    {
-        mbedtls_printf( " failed\n  ! mbedtls_ssl_config_defaults returned %d\n\n", ret );
-        goto exit;
-    }
-
-    mbedtls_printf( " ok\n" );
-
-    /* OPTIONAL is not optimal for security,
-     * but makes interop easier in this simplified example */
-    mbedtls_ssl_conf_authmode( &conf, MBEDTLS_SSL_VERIFY_OPTIONAL );
-    mbedtls_ssl_conf_ca_chain( &conf, &cacert, NULL );
-    mbedtls_ssl_conf_rng( &conf, mbedtls_ctr_drbg_random, &ctr_drbg );
-    mbedtls_ssl_conf_dbg( &conf, my_debug, stdout );
-
-    if( ( ret = mbedtls_ssl_setup( &ssl, &conf ) ) != 0 )
-    {
-        mbedtls_printf( " failed\n  ! mbedtls_ssl_setup returned %d\n\n", ret );
-        goto exit;
-    }
-
-    if( ( ret = mbedtls_ssl_set_hostname( &ssl, server_name ) ) != 0 )
-    {
-        mbedtls_printf( " failed\n  ! mbedtls_ssl_set_hostname returned %d\n\n", ret );
-        goto exit;
-    }
-
-    mbedtls_ssl_set_bio( &ssl, &server_fd, mbedtls_net_send, mbedtls_net_recv, NULL );
-    /*
-     * 4. Handshake
-     */
-    mbedtls_printf( "  . Performing the SSL/TLS handshake..." );
-    //fflush( stdout );
-
-    while( ( ret = mbedtls_ssl_handshake( &ssl ) ) != 0 )
-    {
-        if( ret != MBEDTLS_ERR_SSL_WANT_READ && ret != MBEDTLS_ERR_SSL_WANT_WRITE )
-        {
-            mbedtls_printf( " failed\n  ! mbedtls_ssl_handshake returned -0x%x\n\n", -ret );
-            goto exit;
-        }
-    }
-
-    mbedtls_printf( " ok\n" );
-
-    /*
-     * 5. Verify the server certificate
-     */
-    mbedtls_printf( "  . Verifying peer X.509 certificate..." );
-
-    /* In real life, we probably want to bail out when ret != 0 */
-    if( ( flags = mbedtls_ssl_get_verify_result( &ssl ) ) != 0 )
-    {
-        char vrfy_buf[512];
-
-        mbedtls_printf( " failed\n" );
-
-        mbedtls_x509_crt_verify_info( vrfy_buf, sizeof( vrfy_buf ), "  ! ", flags );
-
-        mbedtls_printf( "%s\n", vrfy_buf );
+        mbedtls_ssl_conf_ca_chain(&conf, &cacert, NULL);
+        mbedtls_ssl_conf_authmode(&conf, MBEDTLS_SSL_VERIFY_REQUIRED);
     }
     else
-        mbedtls_printf( " ok\n" );
-
-    /*
-     * 3. Write the GET request
-     */
-    mbedtls_printf( "  > Write to server:" );
-    //fflush( stdout );
-
-    len = sprintf( (char *) buf, get_request );
-
-    while( ( ret = mbedtls_ssl_write( &ssl, buf, len ) ) <= 0 )
     {
-        if( ret != MBEDTLS_ERR_SSL_WANT_READ && ret != MBEDTLS_ERR_SSL_WANT_WRITE )
+        mbedtls_ssl_conf_authmode(&conf, MBEDTLS_SSL_VERIFY_NONE);
+    }
+
+    ret = mbedtls_ssl_setup(&ssl, &conf);
+    if (ret != 0)
+    {
+        printf("mbedtls_ssl_setup failed: %d\n", ret);
+        goto exit;
+    }
+
+    ret = mbedtls_ssl_set_hostname(&ssl, server_name);
+    if (ret != 0)
+    {
+        printf("mbedtls_ssl_set_hostname failed: %d\n", ret);
+        goto exit;
+    }
+
+    mbedtls_ssl_set_bio(&ssl, &server_fd, mbedtls_net_send, mbedtls_net_recv, NULL);
+
+    while ((ret = mbedtls_ssl_handshake(&ssl)) != 0)
+    {
+        if (ret == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET)
         {
-            mbedtls_printf( " failed\n  ! mbedtls_ssl_write returned %d\n\n", ret );
+            continue;
+        }
+
+        if (ret != MBEDTLS_ERR_SSL_WANT_READ && ret != MBEDTLS_ERR_SSL_WANT_WRITE)
+        {
+            print_ssl_error("mbedtls_ssl_handshake", ret);
+            {
+                unsigned long vrfy_flags = mbedtls_ssl_get_verify_result(&ssl);
+                unsigned char vrfy_info[512];
+
+                if (vrfy_flags != 0) {
+                    mbedtls_x509_crt_verify_info(vrfy_info,
+                                                 sizeof(vrfy_info),
+                                                 "  ! ",
+                                                 vrfy_flags);
+                    printf("%s\n", vrfy_info);
+                }
+            }
             goto exit;
         }
     }
 
-    len = ret;
-    mbedtls_printf( " %d bytes written\n\n%s", len, (char *) buf );
+    {
+        unsigned long vrfy_flags = mbedtls_ssl_get_verify_result(&ssl);
+        unsigned char vrfy_info[512];
 
-    /*
-     * 7. Read the HTTP response
-     */
-    mbedtls_printf( "  < Read from server:" );
-    //fflush( stdout );
+        if (vrfy_flags != 0) {
+            mbedtls_x509_crt_verify_info(vrfy_info,
+                                         sizeof(vrfy_info),
+                                         "  ! ",
+                                         vrfy_flags);
+            printf("  . Peer verification flags:\n%s\n", vrfy_info);
+        }
+    }
+
+    if (ca_loaded)
+    {
+        printf("Certificate verification enabled.\n");
+    }
+    else
+    {
+        printf("Certificate verification disabled.\n");
+    }
+
+    while ((ret = mbedtls_ssl_write(&ssl, (const unsigned char*) request, len)) <= 0)
+    {
+        if (ret == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET)
+        {
+            continue;
+        }
+
+        if (ret != MBEDTLS_ERR_SSL_WANT_READ && ret != MBEDTLS_ERR_SSL_WANT_WRITE)
+        {
+            print_ssl_error("mbedtls_ssl_write", ret);
+            goto exit;
+        }
+    }
+
+    size_t response_printed = 0;
+    int response_truncated = 0;
+    int saw_response_data = 0;
+    int read_failed = 0;
 
     do
     {
-        len = sizeof( buf ) - 1;
-        memset( buf, 0, sizeof( buf ) );
-        ret = mbedtls_ssl_read( &ssl, buf, len );
+        memset(buf, 0, sizeof(buf));
+        ret = mbedtls_ssl_read(&ssl, buf, sizeof(buf) - 1);
 
-        if( ret == MBEDTLS_ERR_SSL_WANT_READ || ret == MBEDTLS_ERR_SSL_WANT_WRITE )
+        if (ret == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET)
+        {
             continue;
+        }
 
-        if( ret == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY )
-            break;
-
-        if( ret < 0 )
+        if (ret == MBEDTLS_ERR_SSL_WANT_READ || ret == MBEDTLS_ERR_SSL_WANT_WRITE)
         {
-            mbedtls_printf( "failed\n  ! mbedtls_ssl_read returned %d\n\n", ret );
+            // On a real client you'd want to keep looping until EOF
+            if (ret == MBEDTLS_ERR_SSL_WANT_READ && saw_response_data)
+            {
+                break;
+            }
+            continue;
+        }
+
+        if (ret == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY || ret == MBEDTLS_ERR_SSL_CONN_EOF)
+        {
             break;
         }
 
-        if( ret == 0 )
+        if (ret < 0)
         {
-            mbedtls_printf( "\n\nEOF\n\n" );
+            print_ssl_error("mbedtls_ssl_read", ret);
+            read_failed = 1;
             break;
         }
 
-        len = ret;
-        mbedtls_printf( " %d bytes read\n\n%s", len, (char *) buf );
+        if (ret == 0)
+        {
+            break;
+        }
+
+        if (response_printed < MAX_RESPONSE_PRINT)
+        {
+            size_t remaining = MAX_RESPONSE_PRINT - response_printed;
+            size_t chunk = (size_t) ret;
+            size_t body_offset = 0;
+            const char *headers_end;
+
+            headers_end = strstr((const char *) buf, "\r\n\r\n");
+            if (headers_end != NULL)
+            {
+                chunk = (size_t) (headers_end - (const char *) buf) + 4;
+                if (chunk > remaining)
+                {
+                    chunk = remaining;
+                    response_truncated = 1;
+                }
+
+                fwrite(buf, 1, chunk, stdout);
+                response_printed += chunk;
+
+                body_offset = chunk;
+                if (body_offset < (size_t) ret && response_printed < MAX_RESPONSE_PRINT)
+                {
+                    size_t body_len = (size_t) ret - body_offset;
+                    size_t body_remaining = MAX_RESPONSE_PRINT - response_printed;
+
+                    if (body_len > body_remaining)
+                    {
+                        body_len = body_remaining;
+                        response_truncated = 1;
+                    }
+
+                    fwrite(buf + body_offset, 1, body_len, stdout);
+                    response_printed += body_len;
+                }
+            }
+            else
+            {
+                if (chunk > remaining)
+                {
+                    chunk = remaining;
+                    response_truncated = 1;
+                }
+
+                fwrite(buf, 1, chunk, stdout);
+                response_printed += chunk;
+            }
+        }
+        else
+        {
+            response_truncated = 1;
+        }
+
+        if (ret > 0)
+        {
+            saw_response_data = 1;
+        }
+    } while (1);
+
+    if (response_truncated)
+    {
+        printf("\n[response truncated after %zu bytes]\n", response_printed);
     }
-    while( 1 );
 
-    mbedtls_ssl_close_notify( &ssl );
-
-    exit_code = MBEDTLS_EXIT_SUCCESS;
+    if (read_failed)
+    {
+        exit_code = 1;
+    }
+    else
+    {
+        if (saw_response_data)
+        {
+            mbedtls_ssl_close_notify(&ssl);
+        }
+        exit_code = 0;
+    }
 
 exit:
-//#ifdef MBEDTLS_ERROR_C
-    if( exit_code != MBEDTLS_EXIT_SUCCESS )
-    {
-        static char error_buf[100];
-        mbedtls_strerror( ret, error_buf, 100 );
-        mbedtls_printf("Last error was: %d - %s\n\n", ret, error_buf );
-    }
-//#endif
+    mbedtls_net_free(&server_fd);
+    mbedtls_ssl_free(&ssl);
+    mbedtls_ssl_config_free(&conf);
+    mbedtls_x509_crt_free(&cacert);
+    mbedtls_psa_crypto_free();
 
-    mbedtls_net_free( &server_fd );
-
-    mbedtls_x509_crt_free( &cacert );
-    mbedtls_ssl_free( &ssl );
-    mbedtls_ssl_config_free( &conf );
-    mbedtls_ctr_drbg_free( &ctr_drbg );
-    mbedtls_entropy_free( &entropy );
-
-
-    return( exit_code );
+    return exit_code;
 }
-/*#endif MBEDTLS_BIGNUM_C && MBEDTLS_ENTROPY_C && MBEDTLS_SSL_TLS_C &&
-          MBEDTLS_SSL_CLI_C && MBEDTLS_NET_C && MBEDTLS_RSA_C &&
-          MBEDTLS_CERTS_C && MBEDTLS_PEM_PARSE_C && MBEDTLS_CTR_DRBG_C &&
-          MBEDTLS_X509_CRT_PARSE_C */

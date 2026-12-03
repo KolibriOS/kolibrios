@@ -832,6 +832,12 @@ tup.append_table(extra_files, {
  {"kolibrios/drivers/geode/geode.sys", "common/drivers/geode/geode.sys"}, -- there is also an autobuid version that is not working
  {"kolibrios/drivers/geode/geode", VAR_DRVS .. "/audio/a5536/geode"},
 })
+if tup.getconfig('NO_FASM') ~= 'full' and tup.getconfig('NO_GCC') ~= 'full' then
+  tup.append_table(extra_files, {
+    {"kolibrios/certs/cacert.pem", SRC_PROGS .. "/develop/libraries/kos_mbedtls/cacert.pem"},
+    {"kolibrios/lib/mbedtls.obj", VAR_PROGS .. "/develop/libraries/kos_mbedtls/library/mbedtls.obj"},
+  })
+end
 if tup.getconfig('NO_NASM') ~= 'full' then
   tup.append_table(extra_files, {
    {"kolibrios/games/tyrian/", VAR_CONTRIB .. "/games/opentyrian/opentyrian"},
