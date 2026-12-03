@@ -565,11 +565,13 @@ get_bundled_edit_body:
 ;> IN : eax = json_value* (events array; must be type json_array)             ;;
 ;>      ecx = pointer to ASCIIZ event type string                             ;;
 ;< OUT: edx = json_value* for that event's "content", or 0 if none found      ;;
+;<      eax = json_value* for the event itself, or 0                          ;;
 ;;============================================================================;;
 find_newest_event_of_type:
         cmp      dword [eax + json_value.type], json_array
         je       .type_ok
         xor      edx, edx
+        xor      eax, eax
         ret
 
 .type_ok:
@@ -608,8 +610,10 @@ find_newest_event_of_type:
 
 .not_found:
         xor      edx, edx
+        xor      ebx, ebx
 
 .found:
+        mov      eax, ebx                           ; the event
         pop      edi esi ebx
         ret
 
@@ -750,6 +754,300 @@ remember_encrypted_room:
 
 .done:
         popa
+        ret
+
+
+;;============================================================================;;
+; find_room_state_event ;/////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Finds the newest event of a type in a /sync room object: its timeline      ;;
+;? first (newer), then its state.                                             ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = json_value* (the room object)                                   ;;
+;>      ecx = pointer to ASCIIZ event type string                             ;;
+;< OUT: edx = json_value* for the event's "content", or 0 if none found       ;;
+;<      eax = json_value* for the event, or 0                                 ;;
+;? Clobbers ecx.                                                              ;;
+;;============================================================================;;
+find_room_state_event:
+        push     ebx esi edi
+        mov      esi, ecx                           ; event type
+        mov      edi, ebx                           ; room object
+
+        mov      eax, key_timeline
+        call     get_json_key_value
+        test     edx, edx
+        jz       .state
+        mov      ebx, edx
+        mov      eax, key_events
+        call     get_json_key_value
+        test     edx, edx
+        jz       .state
+        mov      eax, edx
+        mov      ecx, esi
+        call     find_newest_event_of_type
+        test     edx, edx
+        jnz      .done
+
+.state:
+        mov      ebx, edi
+        mov      eax, key_state
+        call     get_json_key_value
+        test     edx, edx
+        jz       .none
+        mov      ebx, edx
+        mov      eax, key_events
+        call     get_json_key_value
+        test     edx, edx
+        jz       .none
+        mov      eax, edx
+        mov      ecx, esi
+        call     find_newest_event_of_type
+        jmp      .done
+
+.none:
+        xor      eax, eax
+        xor      edx, edx
+
+.done:
+        pop      edi esi ebx
+        ret
+
+
+;;============================================================================;;
+; json_level ;////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Reads a power level, clamped to a signed 32-bit value.                     ;;
+;;----------------------------------------------------------------------------;;
+;> IN : edx = json_value* (json_integer), or 0 for the default of 0           ;;
+;< OUT: eax = power level                                                     ;;
+;;============================================================================;;
+json_level:
+        xor      eax, eax
+        test     edx, edx
+        jz       .done
+
+        push     ecx edx
+        mov      eax, [edx + json_value.u_length]   ; low 32 bits
+        mov      ecx, [edx + json_value.u_ptr]      ; high 32 bits
+        cdq
+        cmp      edx, ecx
+        je       .fits                              ; high is just the sign of low
+        mov      eax, 0x7FFFFFFF
+        test     ecx, ecx
+        jns      .fits
+        mov      eax, 0x80000000
+
+.fits:
+        pop      edx ecx
+
+.done:
+        ret
+
+
+;;============================================================================;;
+; is_room_creator ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Checks whether the user is a creator of a room version 12+ room, where     ;;
+;? creators have unlimited power: the sender of m.room.create, or a user in   ;;
+;? its additional_creators.                                                   ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = json_value* (the m.room.create event)                           ;;
+;< OUT: eax = 1 if so, 0 if not                                               ;;
+;;============================================================================;;
+is_room_creator:
+        push     ebx ecx edx esi edi
+        mov      edi, eax                           ; the event
+
+        mov      ebx, eax
+        mov      eax, key_content
+        call     get_json_key_value
+        test     edx, edx
+        jz       .no
+        mov      ebx, edx                           ; content
+
+; room version, digits only ("room_version" missing means version 1)
+        mov      eax, key_room_version
+        call     get_json_string
+        test     edx, edx
+        jz       .no
+        mov      esi, [edx + json_value.u_ptr]
+        mov      ecx, [edx + json_value.u_length]
+        xor      eax, eax
+        jecxz    .no
+
+.digit:
+        movzx    edx, byte [esi]
+        sub      edx, '0'
+        cmp      edx, 9
+        ja       .no                                ; not a plain number
+        imul     eax, 10
+        add      eax, edx
+        inc      esi
+        dec      ecx
+        jnz      .digit
+        cmp      eax, 12
+        jb       .no
+
+; the sender is a creator
+        push     ebx
+        mov      ebx, edi
+        mov      eax, key_sender
+        call     get_json_string
+        pop      ebx
+        test     edx, edx
+        jz       .additional
+        mov      eax, user_id_buf
+        call     json_cmp_asciiz
+        test     eax, eax
+        jnz      .yes
+
+.additional:
+        mov      eax, key_additional_creators
+        call     get_json_key_value
+        test     edx, edx
+        jz       .no
+        cmp      dword [edx + json_value.type], json_array
+        jne      .no
+        mov      ecx, [edx + json_value.u_length]
+        mov      esi, [edx + json_value.u_ptr]
+        jecxz    .no
+
+.creator_loop:
+        mov      edx, [esi]
+        mov      eax, user_id_buf
+        call     json_cmp_asciiz
+        test     eax, eax
+        jnz      .yes
+        add      esi, 4
+        dec      ecx
+        jnz      .creator_loop
+
+.no:
+        xor      eax, eax
+        jmp      .done
+
+.yes:
+        mov      eax, 1
+
+.done:
+        pop      edi esi edx ecx ebx
+        ret
+
+
+;;============================================================================;;
+; power_levels_allow_post ;///////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Applies the m.room.power_levels rule for sending m.room.message: the       ;;
+;? user's level (users[user], else users_default) must be at least the        ;;
+;? required one (events["m.room.message"], else events_default). All          ;;
+;? missing values default to 0.                                               ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = json_value* (the power levels content)                          ;;
+;< OUT: eax = 1 if the user may post, 0 if not                                ;;
+;;============================================================================;;
+power_levels_allow_post:
+        push     ebx ecx edx esi
+        mov      esi, ebx
+
+; the user's level
+        mov      eax, key_users
+        call     get_json_key_value
+        test     edx, edx
+        jz       .users_default
+        mov      ebx, edx
+        mov      eax, user_id_buf
+        call     get_json_integer
+        test     edx, edx
+        jnz      .have_user_level
+
+.users_default:
+        mov      ebx, esi
+        mov      eax, key_users_default
+        call     get_json_integer
+
+.have_user_level:
+        call     json_level
+        mov      ecx, eax
+
+; the level needed to post
+        mov      ebx, esi
+        mov      eax, key_events
+        call     get_json_key_value
+        test     edx, edx
+        jz       .events_default
+        mov      ebx, edx
+        mov      eax, str_m_room_message
+        call     get_json_integer
+        test     edx, edx
+        jnz      .have_required
+
+.events_default:
+        mov      ebx, esi
+        mov      eax, key_events_default
+        call     get_json_integer
+
+.have_required:
+        call     json_level
+        cmp      ecx, eax
+        setge    al
+        movzx    eax, al
+
+        pop      esi edx ecx ebx
+        ret
+
+
+;;============================================================================;;
+; map_room_permissions ;//////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Works out whether the user may post in a room, from the m.room.create and  ;;
+;? m.room.power_levels events in its /sync data. Asks for the input row to    ;;
+;? be redrawn if this changes for the active room.                            ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = json_value* (the room object)                                   ;;
+;>      ebp = Room*                                                           ;;
+;< OUT: none                                                                  ;;
+;? Clobbers eax, ecx, edx.                                                    ;;
+;;============================================================================;;
+map_room_permissions:
+        push     ebx esi edi
+        mov      edi, ebx                           ; room object
+        mov      esi, [ebp + Room.can_send]         ; to notice a change
+
+; m.room.create only comes with the first sync, so remember the result
+        mov      ecx, str_m_room_create
+        call     find_room_state_event
+        test     eax, eax
+        jz       @f
+        call     is_room_creator
+        mov      [ebp + Room.is_creator], eax
+
+  @@:
+        cmp      dword [ebp + Room.is_creator], 0
+        jne      .allowed
+
+        mov      ebx, edi
+        mov      ecx, str_m_room_power_levels
+        call     find_room_state_event
+        test     edx, edx
+        jz       .check_change                      ; unchanged
+        mov      ebx, edx
+        call     power_levels_allow_post
+        mov      [ebp + Room.can_send], eax
+        jmp      .check_change
+
+.allowed:
+        mov      dword [ebp + Room.can_send], 1
+
+.check_change:
+        cmp      ebp, [active_room_ptr]
+        jne      .done
+        cmp      esi, [ebp + Room.can_send]
+        je       .done
+        mov      dword [input_dirty], 1
+
+.done:
+        pop      edi esi ebx
         ret
 
 
@@ -1262,6 +1560,8 @@ map_rooms_from_sync:
         mov      dword [ebp + Room.pag_state], 0
         mov      dword [ebp + Room.topic_len], 0
         mov      dword [ebp + Room.scroll_offset], ROOM_SCROLL_BOTTOM
+        mov      dword [ebp + Room.can_send], 1         ; the default power levels allow it
+        mov      dword [ebp + Room.is_creator], 0
         jmp      .name_lookup
 
 .have_room:
@@ -1435,6 +1735,9 @@ map_rooms_from_sync:
         pop      ebx
 
         push     ebx                            ; keep it
+
+; may the user post here?
+        call     map_room_permissions
 
 ; member display names
         mov      eax, key_state

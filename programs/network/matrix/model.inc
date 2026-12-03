@@ -34,6 +34,8 @@ struct Room
         prev_batch      rb 512
         prev_batch_len  dd ?
         pag_state       dd ?                    ; 0 = idle, 1 = loading, 2 = exhausted
+        can_send        dd ?                    ; 1 if the user may post messages
+        is_creator      dd ?                    ; 1 if a creator in a room version 12+ room
 ends
 
 struct Member

@@ -177,6 +177,11 @@ login_clicked:
 ;;----------------------------------------------------------------------------;;
 ;;============================================================================;;
 send_clicked:
+; never post where the user isn't allowed to
+        call     active_room_can_send
+        test     eax, eax
+        jz       redraw
+
         mov      ecx, [send_input_box.size]
         test     ecx, ecx                       ; input empty?
         jz       .clear_and_draw

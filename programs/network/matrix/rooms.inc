@@ -723,3 +723,23 @@ prepend_message_to_room:
         pop      edi esi edx ecx ebx
         pop      ebp
         ret
+
+
+;;============================================================================;;
+; active_room_can_send ;//////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Checks whether the user may post in the active room.                       ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: eax = 1 if they may, or if there is no active room; 0 if not          ;;
+;;============================================================================;;
+active_room_can_send:
+        mov      eax, [active_room_ptr]
+        test     eax, eax
+        jz       .yes
+        mov      eax, [eax + Room.can_send]
+        ret
+
+.yes:
+        mov      eax, 1
+        ret

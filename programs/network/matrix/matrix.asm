@@ -220,6 +220,12 @@ mainloop:
         cmp      dword [current_window], WINDOW_MAIN
         jne      .check_sidebar_dirty
 
+; the active room's permission changed, so redraw the input row too
+        xor      eax, eax
+        xchg     eax, [input_dirty]
+        test     eax, eax
+        jnz      redraw
+
         xor      eax, eax
         xchg     eax, [sync_dirty]
         test     eax, eax
@@ -308,6 +314,13 @@ key_pressed:
         jmp      mainloop
 
 .main_key:
+; no input box where the user can't post
+        push     eax
+        call     active_room_can_send
+        test     eax, eax
+        pop      eax
+        jz       mainloop
+
         push     dword send_input_box
         call     [edit_box_key]
         cmp      ah, KEY_ENTER
@@ -329,8 +342,13 @@ mouse:
         jmp      mainloop
 
 .main_mouse:
+        call     active_room_can_send
+        test     eax, eax
+        jz       .no_input_box
         push     dword send_input_box
         call     [edit_box_mouse]
+
+.no_input_box:
 
 ; position & delta
         mcall    SF_MOUSE_GET, SSF_WINDOW_POSITION
@@ -723,6 +741,7 @@ szZ str_sync,                   'Sync'
 szZ str_leave,                  'Leave'
 szZ hex_chars,                  '0123456789ABCDEF'
 szZ str_send_placeholder,       'Type a message...'
+szZ str_post_denied,            'You do not have permission to post to this room'
 szZ str_message_deleted,        '[message deleted]'
 szZ str_message_edited,         ' (edited)'
 szZ str_ellipsis,               '...'
@@ -791,6 +810,7 @@ initial_sync_done               dd 0
 state_lock                      dd 0
 sync_dirty                      dd 0
 sync_dirty_sidebar              dd 0
+input_dirty                     dd 0        ; active room's permission changed
 sync_stop                       dd 0
 sync_worker_alive               dd 0
 sync_worker_tid                 dd 0
@@ -863,8 +883,15 @@ szZ key_state_key,              'state_key'
 szZ key_displayname,            'displayname'
 szZ str_m_room_member,          'm.room.member'
 szZ str_m_room_encryption,      'm.room.encryption'
+szZ str_m_room_power_levels,    'm.room.power_levels'
+szZ str_m_room_create,          'm.room.create'
 szZ key_unsigned,               'unsigned'
 szZ key_m_relations,            'm.relations'
+szZ key_users,                  'users'
+szZ key_users_default,          'users_default'
+szZ key_events_default,         'events_default'
+szZ key_room_version,           'room_version'
+szZ key_additional_creators,    'additional_creators'
 
 ; --- Auth states ---
 szZ str_auth_prefix,            'Authorization: Bearer '
@@ -925,7 +952,7 @@ szZ str_join_path,              '/_matrix/client/v3/join/'
 szZ str_leave_path_p2,          '/leave'
 szZ str_forget_path_p2,         '/forget'
 
-szZ filter_body,                '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"include_leave":false,"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.member","m.room.encryption"]},"timeline":{"limit":20}}}'
+szZ filter_body,                '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"include_leave":false,"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.member","m.room.encryption","m.room.power_levels","m.room.create"]},"timeline":{"limit":20}}}'
 
 ; p1 + escaped message body + p2
 szZ json_send_p1,               '{"msgtype":"m.text","body":"'

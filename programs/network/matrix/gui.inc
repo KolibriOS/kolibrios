@@ -1593,6 +1593,30 @@ draw_login_window:
 
 
 ;;============================================================================;;
+; draw_post_denied ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws post denied message in place of the input box and Send button,       ;;
+;? centred across them.                                                       ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: none                                                                  ;;
+;? Clobbers eax, ebx, ecx, edx, esi.                                          ;;
+;;============================================================================;;
+draw_post_denied:
+        mov      eax, [send_btn_x]
+        add      eax, CHAT_SEND_BTN_W
+        add      eax, [send_input_box.left]
+        sub      eax, str_post_denied.size * FONT_CHAR_W
+        sar      eax, 1                                 ; centred X
+        shl      eax, 16
+        add      eax, [send_input_box.top]
+        add      eax, EDIT_BOX_TEXT_PAD_Y
+        mov      ecx, eax
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_SECONDARY, str_post_denied, str_post_denied.size
+        ret
+
+
+;;============================================================================;;
 ;;----------------------------------------------------------------------------;;
 ; draw_main_window ;//////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
@@ -1815,6 +1839,14 @@ draw_main_window:
 
         call     draw_message_list
 
+; the input row, or why the user can't post
+        call     active_room_can_send
+        test     eax, eax
+        jnz      .input_row
+        call     draw_post_denied
+        jmp      .input_done
+
+.input_row:
 ; draw send button
         mov      ecx, [send_btn_x]
         shl      ecx, 16
@@ -1848,6 +1880,7 @@ draw_main_window:
         mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_SECONDARY, edx, esi
 
   @@:
+.input_done:
 ; separators, on top of content
         call     draw_separators
 
