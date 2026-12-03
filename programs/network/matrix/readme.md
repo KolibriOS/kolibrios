@@ -31,6 +31,10 @@ The current version of Matrix Client application (v0.1b) is using the Matrix Cli
 - Tab key to focus inputs. (currently works for login inputs)
 - Esc key to close a dialog.
 
+**Text**
+- Incoming text (UTF-8) is drawn with the kernel's UTF-8 font: Latin, Greek, Cyrillic and Armenian. Characters outside the font (emoji, CJK, curly quotes, long dashes) show as a box.
+- Typed text (CP866 from the keyboard) is converted to UTF-8 when sending messages, logging in and joining rooms.
+
 **Formatting**
 - Inbound: plain `body` scanned for markdown -  bold, code, strikethrough, bare URLs. Word wrap respects styles.
 - Outbound: messages converted to both `body` and `formatted_body`
@@ -45,14 +49,13 @@ The current version of Matrix Client application (v0.1b) is using the Matrix Cli
 ## Future Improvements
 
 **Text**
-- Cyrillic and other non-ASCII don't render. KolibriOS displays Cyrillic as CP866; Matrix transmits UTF-8. Needs a conversion layer.
 - Inbound `formatted_body` HTML parser is needed to show other clients's rich formatting.
 
 **Messages**
 - Unread indicators
 - UI for editing or deleting your own messages.
 - Show replies, or attachments ( Currently, non-text `msgtype` is dropped ).
-- E2EE support (Currently, this app supports unencrypted rooms only ).
+- E2EE support (Currently, this app supports unencrypted rooms only; encrypted rooms are not shown ).
 
 **Scrolling & timing**
 - As of now, timestamps show UTC until the first fresh event arrives and offset is inferred from a live message, since there's no way to read the system's UTC offset directly.
