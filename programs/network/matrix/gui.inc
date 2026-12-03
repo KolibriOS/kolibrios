@@ -938,32 +938,52 @@ redraw_sidebar:
 
 
 ;;============================================================================;;
-;;----------------------------------------------------------------------------;;
 ; clamp_chat_scroll ;/////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
+;? Limits chat_scroll_offset to chat_bottom_index (also resolves 0x7FFFFFFF). ;;
 ;;============================================================================;;
 clamp_chat_scroll:
-        push     ebx ecx edx esi edi
+        push     eax
 
+        call     chat_bottom_index
+        cmp      [chat_scroll_offset], eax
+        jbe      @f
+        mov      [chat_scroll_offset], eax
+
+  @@:
+        pop      eax
+        ret
+
+
+;;============================================================================;;
+; chat_bottom_index ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Finds the scroll offset that shows the newest messages: the first index    ;;
+;? from which all remaining messages fit in the chat area.                    ;;
+;? If the last message alone is taller than the area, that is its index.      ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: eax = message index in the active room, 0 if there are no messages    ;;
+;;============================================================================;;
+chat_bottom_index:
+        push     ebx ecx edx esi
+
+        xor      esi, esi
         mov      ebx, [active_room_ptr]
         test     ebx, ebx
         jz       .done
-
         mov      ecx, [ebx + Room.msg_count]
         test     ecx, ecx
-        jz       .set_zero
+        jz       .done
 
-        cmp      [chat_scroll_offset], ecx
-        jb       .done                                  ; in range, no clamp needed
-
-; walk backward from the last message
-        mov      ebx, [ebx + Room.msg_array]
+; walk back from the last message
+        dec      ecx
+        mov      esi, ecx
         mov      eax, ecx
-        dec      eax
         imul     eax, sizeof.Message
+        mov      ebx, [ebx + Room.msg_array]
         add      ebx, eax
-        mov      ecx, eax
-        xor      edx, edx
+        xor      edx, edx                               ; accumulated height
 
 .scan:
         push     ecx edx
@@ -971,31 +991,54 @@ clamp_chat_scroll:
         pop      edx ecx
         add      edx, eax
         cmp      edx, [chat_visible_h]
-        ja       .overshoot
+        ja       .done
+        mov      esi, ecx                               ; this one still fits
         test     ecx, ecx
-        jz       .found
-        sub      ecx, sizeof.Message
+        jz       .done
+        dec      ecx
         sub      ebx, sizeof.Message
         jmp      .scan
 
-.overshoot:
-        add      ecx, sizeof.Message
-
-.found:
-        mov      eax, ecx
-        xor      edx, edx
-        mov      ecx, sizeof.Message
-        div      ecx
-        mov      [chat_scroll_offset], eax
-        jmp      .done
-
-.set_zero:
-        mov      dword [chat_scroll_offset], 0
-
 .done:
-        pop      edi esi edx ecx ebx
+        mov      eax, esi
+        pop      esi edx ecx ebx
         ret
 
+
+;;============================================================================;;
+; update_chat_scrollbar ;/////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Sets the chat scrollbar fields, in messages. The visible part is what fits ;;
+;? at the bottom, so scrolling stops exactly at chat_bottom_index.            ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: none                                                                  ;;
+;? Clobbers eax.                                                              ;;
+;;============================================================================;;
+update_chat_scrollbar:
+        push     ebx
+
+        xor      eax, eax
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       @f
+        mov      eax, [ebx + Room.msg_count]
+
+  @@:
+        mov      [chat_scrollbar.max_area], eax
+        mov      ebx, eax
+        call     chat_bottom_index
+        sub      ebx, eax
+        jnz      @f
+        inc      ebx                                    ; no messages, keep it non-zero
+
+  @@:
+        mov      [chat_scrollbar.cur_area], ebx
+        mov      eax, [chat_scroll_offset]
+        mov      [chat_scrollbar.position], eax
+
+        pop      ebx
+        ret
 
 ;;============================================================================;;
 ;;----------------------------------------------------------------------------;;
@@ -1057,59 +1100,7 @@ redraw_chat:
         mov      eax, [chat_visible_h]
         mov      [chat_scrollbar.y_size], ax
 
-        mov      dword [chat_total_h], 0
-        mov      ebx, [active_room_ptr]
-        test     ebx, ebx
-        jz       .total_done
-        mov      ecx, [ebx + Room.msg_count]
-        test     ecx, ecx
-        jz       .total_done
-        mov      ebx, [ebx + Room.msg_array]
-        push     ecx
-
-.total_loop:
-        push     ecx ebx
-        call     measure_message
-        pop      ebx ecx
-        add      [chat_total_h], eax
-        add      ebx, sizeof.Message
-        dec      ecx
-        jnz      .total_loop
-        pop      ecx
-
-.total_done:
-        mov      eax, [active_room_ptr]
-        test     eax, eax
-        jz       .no_max
-        mov      eax, [eax + Room.msg_count]
-        jmp      .set_max
-
-.no_max:
-        xor      eax, eax
-
-.set_max:
-        mov      [chat_scrollbar.max_area], eax
-
-        mov      ecx, [chat_total_h]
-        test     ecx, ecx
-        jz       .cur_min
-        mov      eax, [chat_scrollbar.max_area]
-        test     eax, eax
-        jz       .cur_min
-        imul     eax, [chat_visible_h]
-        xor      edx, edx
-        div      ecx
-        test     eax, eax
-        jnz      .cur_set
-
-.cur_min:
-        mov      eax, 1
-
-.cur_set:
-        mov      [chat_scrollbar.cur_area], eax
-
-        mov      eax, [chat_scroll_offset]
-        mov      [chat_scrollbar.position], eax
+        call     update_chat_scrollbar
 
 ; message list
         mov      ebx, [active_room_ptr]
@@ -1173,9 +1164,10 @@ redraw_chat:
         call     measure_message
         mov      [msg_loop_h], eax
 
-; stop if this message would extend into the send strip
+; stop if the sender line doesn't fit
+; a message crossing the bottom is drawn clipped
         mov      eax, edi
-        add      eax, [msg_loop_h]
+        add      eax, SENDER_LINE_H
         cmp      eax, SEPARATOR_SEND_Y
         ja       .chat_done
 
@@ -1209,6 +1201,13 @@ redraw_chat:
 ; edited marker (placed at the end of the message body if fits, or on the next line if not)
         test     dword [ebx + Message.flags], MESSAGE_FLAG_EDITED
         jz       .advance
+
+; skip the marker if the message is clipped
+        mov      eax, [msg_loop_y]
+        add      eax, [msg_loop_h]
+        sub      eax, MESSAGE_GAP
+        cmp      eax, SEPARATOR_SEND_Y
+        ja       .advance
 
 ; Y of the top of the last body line
         mov      edi, [msg_loop_y]
@@ -1704,60 +1703,8 @@ draw_main_window:
         pop      ecx
 
 .total_done:
-        mov      ebx, [active_room_ptr]
-        test     ebx, ebx
-        jz       .no_msg_count
-        mov      ecx, [ebx + Room.msg_count]
-        jmp      .have_msg_count
+        call     clamp_chat_scroll
 
-.no_msg_count:
-        xor      ecx, ecx
-
-.have_msg_count:
-        cmp      [chat_scroll_offset], ecx
-        jb       @f
-
-; walk backwards from the last message
-        test     ecx, ecx
-        jz       .zero_scroll
-
-        mov      ebx, [active_room_ptr]
-        mov      ebx, [ebx + Room.msg_array]
-        mov      eax, ecx
-        dec      eax                             ; index of last message
-        imul     eax, sizeof.Message
-        add      ebx, eax                        ; last message
-        mov      ecx, eax
-        xor      edx, edx                        ; accumulated height
-
-.bottom_scan:
-        push     ecx edx
-        call     measure_message
-        pop      edx ecx
-        add      edx, eax
-        cmp      edx, [chat_visible_h]
-        ja       .bottom_overshoot
-        test     ecx, ecx
-        jz       .bottom_found
-        sub      ecx, sizeof.Message
-        sub      ebx, sizeof.Message
-        jmp      .bottom_scan
-
-.bottom_overshoot:
-        add      ecx, sizeof.Message            ; exclude the overflowing one
-
-.bottom_found:
-        mov      eax, ecx
-        xor      edx, edx
-        mov      ecx, sizeof.Message
-        div      ecx                            ; eax = message index
-        mov      [chat_scroll_offset], eax
-        jmp      @f
-
-.zero_scroll:
-        mov      dword [chat_scroll_offset], 0
-
-  @@:
 ; persist the clamped offset
         mov      ebx, [active_room_ptr]
         test     ebx, ebx
@@ -1795,40 +1742,7 @@ draw_main_window:
 
   @@:
 ; populate scrollbar fields
-        mov      eax, [active_room_ptr]
-        test     eax, eax
-        jz       .no_max
-        mov      eax, [eax + Room.msg_count]
-        jmp      .set_max
-
-.no_max:
-        xor      eax, eax
-
-.set_max:
-        mov      [chat_scrollbar.max_area], eax
-
-; compute scrollbar current area
-        mov      ecx, [chat_total_h]
-        test     ecx, ecx
-        jz       .cur_min
-        mov      eax, [chat_scrollbar.max_area]
-        test     eax, eax
-        jz       .cur_min
-        imul     eax, [chat_visible_h]
-        xor      edx, edx
-        div      ecx
-        test     eax, eax
-        jnz      .cur_set
-
-.cur_min:
-        mov      eax, 1
-
-.cur_set:
-        mov      [chat_scrollbar.cur_area], eax
-
-; compute scrollbar position
-        mov      eax, [chat_scroll_offset]
-        mov      [chat_scrollbar.position], eax
+        call     update_chat_scrollbar
 
 ; scrollbar needed?
         mov      eax, [chat_scrollbar.max_area]
@@ -1980,9 +1894,10 @@ draw_main_window:
         call     measure_message
         mov      [msg_loop_h], eax
 
-; stop if this message would extend into the send strip
+; stop if the sender line doesn't fit
+; a message crossing the bottom is drawn clipped
         mov      eax, edi
-        add      eax, [msg_loop_h]
+        add      eax, SENDER_LINE_H
         cmp      eax, SEPARATOR_SEND_Y
         ja       .chat_done
 
@@ -2019,6 +1934,13 @@ draw_main_window:
 ; edited marker (placed at the end of the message body if fits, or on the next line if not)
         test     dword [ebx + Message.flags], MESSAGE_FLAG_EDITED
         jz       .advance
+
+; skip the marker if the message is clipped
+        mov      eax, [msg_loop_y]
+        add      eax, [msg_loop_h]
+        sub      eax, MESSAGE_GAP
+        cmp      eax, SEPARATOR_SEND_Y
+        ja       .advance
 
 ; Y of the top of the last body line
         mov      edi, [msg_loop_y]
@@ -2342,42 +2264,8 @@ send_clicked:
         DEBUGF   1, " !Error: could not append sent message\n"
 
   @@:
-; scroll so the newest message is at the bottom of the view
-        mov      ebx, [active_room_ptr]
-        test     ebx, ebx
-        jz       .scroll_done
-
-        mov      ecx, [ebx + Room.msg_count]
-        test    ecx, ecx
-        jz       .scroll_done
-
-        dec      ecx                            ; last index
-        mov      edx, [ebx + Room.msg_array]
-        xor      esi, esi                       ; accumulated height
-
-.scroll_back:
-        cmp      ecx, 0
-        jl       .scroll_at_top
-
-        push     edx ecx
-        mov      ebx, ecx
-        imul     ebx, sizeof.Message
-        add      ebx, edx
-        call     measure_message
-        pop      ecx edx
-
-        add      esi, eax
-        cmp      esi, [chat_visible_h]
-        jae      .scroll_done
-
-        mov      [chat_scroll_offset], ecx
-        dec      ecx
-        jmp      .scroll_back
-
-.scroll_at_top:
-        mov      dword [chat_scroll_offset], 0
-
-.scroll_done:
+; scroll to the newest message, the redraw clamps it
+        mov      dword [chat_scroll_offset], 0x7FFFFFFF
         call     release_state_lock
 
 .clear_and_draw:

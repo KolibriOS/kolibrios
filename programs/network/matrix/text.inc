@@ -306,6 +306,7 @@ draw_styled_run:
 ;>      ecx = byte count (trailing NUL excluded)                              ;;
 ;>      eax = X pixel                                                         ;;
 ;>      edi = Y pixel (top of first line)                                     ;;
+;>      edx = clip Y pixel, lines that would end below it are not drawn       ;;
 ;< OUT: edi = Y pixel below last drawn line                                   ;;
 ;;============================================================================;;
 draw_wrapped_text:
@@ -326,8 +327,11 @@ draw_wrapped_text:
         jz      .done
 
 .line_loop:
-        cmp     edi, [dwt_clip_bottom]
-        jae     .done
+; stop if the line doesn't fit
+        mov     eax, edi
+        add     eax, BODY_LINE_H
+        cmp     eax, [dwt_clip_bottom]
+        ja      .done
 
 ; wrap current line
         mov     esi, [dwt_ptr]
