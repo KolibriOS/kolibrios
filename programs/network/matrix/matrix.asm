@@ -42,7 +42,7 @@ SYNC_ERR_BAD_JSON                       equ 3
 ROOM_ID_MAX_LEN                         equ 128
 ROOM_NAME_MAX_LEN                       equ 128
 ROOM_TOPIC_MAX_LEN                      equ 256
-ROOM_ARRAY_CAPACITY                     equ 20
+ROOM_ARRAY_CAPACITY                     equ 100
 EVENT_ID_MAX_LEN                        equ 64
 
 MESSAGE_FLAG_DELETED                    equ 1
@@ -720,6 +720,8 @@ szZ str_message_edited,         ' (edited)'
 szZ str_ellipsis,               '...'
 szZ str_plus,                   '+'
 szZ str_rooms_label,            'Rooms'
+szZ str_room_limit_1,           'Room limit reached:'
+szZ str_room_limit_2,           'some are not shown'
 szZ str_dg_leave_title,         'Leave room'
 szZ str_dg_leave_body1,         'Are you sure you want to leave'
 szZ str_dg_cancel,              'Cancel'
@@ -766,6 +768,7 @@ sync_worker_tid                 dd 0
 sync_error                      dd SYNC_ERR_NONE
 sync_fail_count                 dd 0
 sync_retry_delay                dd SYNC_RETRY_MIN
+room_limit_hit                  dd 0
 wait_ticks                      dd 0
 
 timezone_offset_min             dd TIMEZONE_OFFSET_MIN

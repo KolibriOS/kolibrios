@@ -1946,6 +1946,7 @@ map_rooms_from_sync:
 
 .room_full:
         DEBUGF   1, " . room_array is full, dropping room\n"
+        mov      dword [room_limit_hit], 1
         jmp      .next_room
 
 .nothing_to_map:

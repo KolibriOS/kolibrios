@@ -29,12 +29,14 @@ COLOR_RAW_PRIMARY                       equ 0x001A1D1F
 COLOR_RAW_SECONDARY                     equ 0x005E6E80
 COLOR_RAW_ACCENT                        equ 0x003596FC
 COLOR_RAW_ERROR                         equ 0x00D14848
+COLOR_RAW_WARNING                       equ 0x007A5A00
 
 ;; --- text colors (with font bits) ---
 COLOR_TXT_PRIMARY                       equ FONT_ATTR or COLOR_RAW_PRIMARY
 COLOR_TXT_SECONDARY                     equ FONT_ATTR or COLOR_RAW_SECONDARY
 COLOR_TXT_ACCENT                        equ FONT_ATTR or COLOR_RAW_ACCENT
 COLOR_TXT_ERROR                         equ FONT_ATTR or COLOR_RAW_ERROR
+COLOR_TXT_WARNING                       equ FONT_ATTR or COLOR_RAW_WARNING
 COLOR_TXT_EDITED                        equ FONT_ATTR_SMALL or COLOR_RAW_SECONDARY
 COLOR_TXT_HEADING                       equ COLOR_TXT_PRIMARY
 
@@ -47,6 +49,7 @@ COLOR_LINE                              equ 0x00B0B0B0
 COLOR_LOADING_BG                        equ 0x00E0EEFF
 COLOR_STATUS_BG                         equ 0x00F0F0F0
 COLOR_SYNC_ERROR_BG                     equ 0x00FBE3E3
+COLOR_WARNING_BG                        equ 0x00FFF4CE
 
 ;; --- buttons ---
 COLOR_BTN_FACE                          equ 0x00E4E9EE
@@ -194,6 +197,11 @@ SENDER_LINE_H                           equ 16
 SENDER_BODY_GAP                         equ 6
 BODY_LINE_H                             equ 18
 MESSAGE_GAP                             equ 16
+
+;; --- sidebar room limit notice ---
+SIDEBAR_NOTICE_GAP                      equ 6
+SIDEBAR_NOTICE_PAD                      equ 5
+SIDEBAR_NOTICE_H                        equ (SIDEBAR_NOTICE_GAP + SIDEBAR_NOTICE_PAD * 2 + SENDER_LINE_H * 2)
 
 TIMEZONE_OFFSET_MIN                     equ 0       ; fallback
 TIMESTAMP_WIDTH_CHARS                   equ 5       ; "HH:MM"

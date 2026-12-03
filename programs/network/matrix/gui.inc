@@ -122,12 +122,20 @@ layout_compute:
         mov     ax, WIN_MARGIN + SIDEBAR_TOP_MARGIN
         mov     [sidebar_scrollbar.y_pos], ax
 
+; space for the room limit notice below the list, if it is shown
+        xor     edx, edx
+        cmp     dword [room_limit_hit], 0
+        je      @f
+        mov     edx, SIDEBAR_NOTICE_H
+
+  @@:
 ; visible sidebar height
         mov     eax, [ysize]
         sub     eax, WIN_MARGIN
         sub     eax, SIDEBAR_TOP_MARGIN
         sub     eax, SIDEBAR_BOTTOM_MARGIN
         sub     eax, WIN_MARGIN
+        sub     eax, edx
         mov     [sidebar_scrollbar.y_size], ax
         mov     [sidebar_scrollbar.cur_area], eax
 
@@ -139,6 +147,7 @@ layout_compute:
         mov      eax, [ysize]
         sub      eax, WIN_MARGIN
         sub      eax, SIDEBAR_BOTTOM_MARGIN
+        sub      eax, edx
         mov      [sidebar_list_bottom], eax
 
 ; total content height
@@ -828,6 +837,55 @@ draw_sidebar_rooms:
 
 
 ;;============================================================================;;
+; draw_sidebar_notice ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws the "room limit reached" notice below the room list, once rooms have ;;
+;? been dropped. layout_compute reserves the space for it.                    ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+draw_sidebar_notice:
+        cmp      dword [room_limit_hit], 0
+        je       .done
+
+        push     eax ebx ecx edx esi edi
+
+; clear the reserved area, the list may have been drawn there before
+        mov      ebx, WIN_MARGIN
+        shl      ebx, 16
+        add      ebx, SIDEBAR_WIDTH
+        mov      ecx, [sidebar_list_bottom]
+        shl      ecx, 16
+        add      ecx, SIDEBAR_NOTICE_H
+        mcall    SF_DRAW_RECT, ebx, ecx, COLOR_BG_SIDEBAR
+
+; notice box
+        mov      ebx, WIN_MARGIN + SIDEBAR_CONTENT_MARGIN
+        shl      ebx, 16
+        add      ebx, SIDEBAR_WIDTH - SIDEBAR_CONTENT_MARGIN * 2
+        mov      ecx, [sidebar_list_bottom]
+        add      ecx, SIDEBAR_NOTICE_GAP
+        shl      ecx, 16
+        add      ecx, SIDEBAR_NOTICE_H - SIDEBAR_NOTICE_GAP
+        mcall    SF_DRAW_RECT, ebx, ecx, COLOR_WARNING_BG
+
+; two lines of text
+        mov      edi, WIN_MARGIN + SIDEBAR_CONTENT_MARGIN + SIDEBAR_NOTICE_PAD
+        shl      edi, 16
+        add      edi, [sidebar_list_bottom]
+        add      edi, SIDEBAR_NOTICE_GAP + SIDEBAR_NOTICE_PAD
+        mcall    SF_DRAW_TEXT, edi, COLOR_TXT_WARNING, str_room_limit_1, str_room_limit_1.size
+        add      edi, SENDER_LINE_H
+        mcall    SF_DRAW_TEXT, edi, COLOR_TXT_WARNING, str_room_limit_2, str_room_limit_2.size
+
+        pop      edi esi edx ecx ebx eax
+
+.done:
+        ret
+
+
+;;============================================================================;;
 ;;----------------------------------------------------------------------------;;
 ; redraw_sidebar ;////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
@@ -867,6 +925,7 @@ redraw_sidebar:
         call     [scrollbar_draw]
 
 .done:
+        call     draw_sidebar_notice
         call     release_state_lock
         ret
 
@@ -1837,6 +1896,7 @@ draw_main_window:
 
 ; draw room list
         call     draw_sidebar_rooms
+        call     draw_sidebar_notice
 
 ; draw chat header
         call     draw_chat_header
