@@ -45,12 +45,13 @@ sync_worker_thread:
         call     matrix_sync
         test     eax, eax
         jz       .ok
+        cmp      eax, SYNC_ERR_LOGGED_OUT
+        je       .logged_out
 
         inc      dword [sync_fail_count]
         DEBUGF   1, " . sync failed (error %d), retry delay = %d\n", eax, [sync_retry_delay]
 
-; a single network failure is common (long-poll vs http.obj timeout), so only
-; report it if it repeats
+; a single network failure is common so only report it if it repeats
         cmp      eax, SYNC_ERR_NETWORK
         jne      .publish_error
         cmp      dword [sync_fail_count], SYNC_NET_ERR_SHOW_AFTER
@@ -72,6 +73,18 @@ sync_worker_thread:
         mov      dword [sync_retry_delay], SYNC_RETRY_MIN
         mov      dword [sync_dirty], 1
         jmp      .loop
+
+.logged_out:
+; the token was revoked so retrying cannot succeed
+        DEBUGF   1, " . sync: access token rejected, sync stopped\n"
+        mov      [sync_error], eax
+        mov      dword [sync_dirty], 1
+
+.wait_for_stop:
+        cmp      dword [sync_stop], 0
+        jnz      .done
+        mcall    SF_SLEEP, SYNC_RETRY_SLICE
+        jmp      .wait_for_stop
 
 .done:
         DEBUGF   1, " . sync worker stopped\n"

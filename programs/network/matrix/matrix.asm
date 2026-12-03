@@ -38,6 +38,7 @@ SYNC_ERR_NONE                           equ 0
 SYNC_ERR_NETWORK                        equ 1
 SYNC_ERR_TOO_LARGE                      equ 2
 SYNC_ERR_BAD_JSON                       equ 3
+SYNC_ERR_LOGGED_OUT                     equ 4       ; access token rejected
 
 ROOM_ID_MAX_LEN                         equ 128
 ROOM_NAME_MAX_LEN                       equ 128
@@ -854,6 +855,7 @@ szZ str_room_start,             'Start of room'
 szZ str_sync_err_network,       'Cannot reach the server. Retrying...'
 szZ str_sync_err_too_large,     'Sync data is too large for this client. Retrying...'
 szZ str_sync_err_bad_json,      'Server sent an invalid response. Retrying...'
+szZ str_sync_err_logged_out,    'Session ended. Restart the app to log in again.'
 
 ; --- JSON stuff ---
 ; login payload 

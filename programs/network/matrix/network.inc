@@ -51,6 +51,7 @@ ends
 ;;============================================================================;;
 struct network_context
         ctx_http_id             dd ?
+        ctx_http_status         dd ?            ; status of the last complete response, else 0
         ctx_response_ptr        dd ?
         ctx_response_size       dd ?
         ctx_url                 rb 2048
@@ -191,6 +192,8 @@ build_auth_header:
 ;<            API_ERR_TOO_LARGE if the response does not fit the buffer       ;;
 ;<            API_ERR on any other failure                                    ;;
 ;<      ebx = byte length of response now in context response_buf             ;;
+;<      [ctx_http_status] = HTTP status if the response arrived complete,     ;;
+;<      else 0                                                                ;;
 ;;============================================================================;;
 api_get:
         push     ebp
@@ -204,6 +207,7 @@ api_get:
         mov      [get_frame.path], eax
         mov      [get_frame.add_header], ecx
         mov      dword [get_frame.resp_len], 0
+        mov      dword [ebp + network_context.ctx_http_status], 0
 
 ; try existing connection first
         mov      edx, [ebp + network_context.ctx_http_id]
@@ -239,7 +243,7 @@ api_get:
         jmp      .wait_for_response
 
 .got_response:
-; http.obj also reports "done" when the transfer was aborted midway
+; check if the transfer completed
         mov      edx, [ebp + network_context.ctx_http_id]
         test     [edx + http_msg.flags], FLAG_GOT_ALL_DATA
         jnz      .check_status
@@ -249,6 +253,7 @@ api_get:
 
 .check_status:
         mov      eax, [edx + http_msg.status]
+        mov      [ebp + network_context.ctx_http_status], eax
         cmp      eax, 200
         je       .status_ok
 
@@ -315,8 +320,9 @@ api_get:
 ;>      edx = length of request body, in bytes                                ;;
 ;>      ecx = pointer to ASCIIZ add_header string, or 0 for none              ;;
 ;>      ebp = network_context*                                                ;;
-;< OUT: eax = 0 on success, -1 on failure                                     ;;
+;< OUT: eax = 0 if a complete response arrived (any HTTP status), -1 if not   ;;
 ;<      ebx = byte length of response now in context response buffer          ;;
+;<      [ctx_http_status] = HTTP status, or 0; the caller must check it       ;;
 ;;============================================================================;;
 api_post:
         push     ebp
@@ -332,6 +338,7 @@ api_post:
         mov      [post_frame.body_ptr], esi
         mov      [post_frame.body_len], edx
         mov      dword [post_frame.resp_len], 0
+        mov      dword [ebp + network_context.ctx_http_status], 0
 
         mov      edx, [ebp + network_context.ctx_http_id]
         test     edx, edx
@@ -381,10 +388,18 @@ api_post:
         jmp      .wait_for_response
 
 .got_response:
-
+; check if the transfer completed
         mov      edx, [ebp + network_context.ctx_http_id]
-        mov      eax, [edx + http_msg.status]
+        test     [edx + http_msg.flags], FLAG_GOT_ALL_DATA
+        jnz      .complete
 
+        DEBUGF   1, " . api_post: transfer incomplete, flags = 0x%x\n", [edx + http_msg.flags]
+        jmp      .cleanup
+
+.complete:
+; the status is left to the caller, which may need the error body
+        mov      eax, [edx + http_msg.status]
+        mov      [ebp + network_context.ctx_http_status], eax
         DEBUGF   1, " . api_post: http status = %d\n", eax
 
         mov      ecx, [edx + http_msg.content_length]
@@ -438,8 +453,9 @@ api_post:
 ;>      edx = length of request body, in bytes                                ;;
 ;>      ecx = pointer to ASCIIZ add_header string, or 0 for none              ;;
 ;>      ebp = network_context*                                                ;;
-;< OUT: eax = 0 on success, -1 on failure                                     ;;
+;< OUT: eax = 0 if a complete response arrived (any HTTP status), -1 if not   ;;
 ;<      ebx = byte length of response now in context response buffer          ;;
+;<      [ctx_http_status] = HTTP status, or 0; the caller must check it       ;;
 ;;============================================================================;;
 api_put:
         push     ebp
@@ -455,6 +471,7 @@ api_put:
         mov      [put_frame.body_ptr], esi
         mov      [put_frame.body_len], edx
         mov      dword [put_frame.resp_len], 0
+        mov      dword [ebp + network_context.ctx_http_status], 0
 
         mov      edx, [ebp + network_context.ctx_http_id]
         test     edx, edx
@@ -506,10 +523,18 @@ api_put:
         jmp      .wait_for_response
 
 .got_response:
-
+; check if the transfer completed
         mov      edx, [ebp + network_context.ctx_http_id]
-        mov      eax, [edx + http_msg.status]
+        test     [edx + http_msg.flags], FLAG_GOT_ALL_DATA
+        jnz      .complete
 
+        DEBUGF   1, " . api_put: transfer incomplete, flags = 0x%x\n", [edx + http_msg.flags]
+        jmp      .cleanup
+
+.complete:
+; the status is left to the caller, which may need the error body
+        mov      eax, [edx + http_msg.status]
+        mov      [ebp + network_context.ctx_http_status], eax
         DEBUGF   1, " . api_put: http status = %d\n", eax
 
         mov      ecx, [edx + http_msg.content_length]
@@ -1393,6 +1418,7 @@ matrix_upload_filter:
 ;<            SYNC_ERR_TOO_LARGE if the response or its parse tree does not   ;;
 ;<            fit in memory                                                   ;;
 ;<            SYNC_ERR_BAD_JSON if the response is not valid JSON             ;;
+;<            SYNC_ERR_LOGGED_OUT if the server rejected the access token     ;;
 ;;============================================================================;;
 matrix_sync:
         lea      edi, [sync_context + network_context.ctx_path]
@@ -1428,7 +1454,13 @@ matrix_sync:
         DEBUGF   1, " . failed to get sync data\n"
         cmp      eax, API_ERR_TOO_LARGE
         je       .too_large
+        cmp      dword [sync_context + network_context.ctx_http_status], 401
+        je       .logged_out
         mov      eax, SYNC_ERR_NETWORK
+        ret
+
+.logged_out:
+        mov      eax, SYNC_ERR_LOGGED_OUT
         ret
 
 .too_large:
@@ -1823,8 +1855,17 @@ matrix_leave_room:
         ret
 
 .ok:
+        mov      eax, dword [send_context + network_context.ctx_http_status]
+        cmp      eax, 200
+        je       .accepted
+
+        DEBUGF   1, "leave: server refused, http status = %d\n", eax
+        mov      eax, -1
+        ret
+
+.accepted:
         DEBUGF   1, "leave: server accepted\n"
-        xor     eax, eax
+        xor      eax, eax
         ret
 
 
@@ -1866,11 +1907,20 @@ matrix_forget_room:
         test     eax, eax
         jz       .ok
 
-        DEBUGF   1, "forget: request failed (room will reappear on restart)\n"
+        DEBUGF   1, "forget: request failed\n"
         mov      eax, -1
         ret
 
 .ok:
+        mov      eax, dword [send_context + network_context.ctx_http_status]
+        cmp      eax, 200
+        je       .accepted
+
+        DEBUGF   1, "forget: server refused, http status = %d\n", eax
+        mov      eax, -1
+        ret
+
+.accepted:
         DEBUGF   1, "forget: server accepted\n"
         xor      eax, eax
         ret

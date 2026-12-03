@@ -540,6 +540,8 @@ draw_room_status_strip:
         je      .sync_too_large
         cmp     eax, SYNC_ERR_BAD_JSON
         je      .sync_bad_json
+        cmp     eax, SYNC_ERR_LOGGED_OUT
+        je      .sync_logged_out
 
         mov     ebx, [active_room_ptr]
         test    ebx, ebx
@@ -589,6 +591,11 @@ draw_room_status_strip:
 .sync_bad_json:
         mov     edi, str_sync_err_bad_json
         mov     dword [status_len], str_sync_err_bad_json.size
+        jmp     .sync_error
+
+.sync_logged_out:
+        mov     edi, str_sync_err_logged_out
+        mov     dword [status_len], str_sync_err_logged_out.size
 
 .sync_error:
         mov     dword [status_bg], COLOR_SYNC_ERROR_BG
