@@ -223,6 +223,92 @@ utf8_prefix:
 
 
 ;;============================================================================;;
+; append_json_cp866 ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Converts typed cp866 text to UTF-8 (in input_utf8) and appends it          ;;
+;? JSON-escaped.                                                              ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = cp866 text                                                      ;;
+;>      ecx = length in bytes, at most SEND_INPUT_MAX                         ;;
+;>      edi = destination pointer                                             ;;
+;< OUT: edi = advanced past the last byte written                             ;;
+;;============================================================================;;
+append_json_cp866:
+        push     ecx esi
+        push     edi
+        mov      edi, input_utf8
+        call     cp866_to_utf8
+        mov      ecx, edi
+        sub      ecx, input_utf8
+        pop      edi
+        mov      esi, input_utf8
+        call     append_json_escaped
+        pop      esi ecx
+        ret
+
+
+;;============================================================================;;
+; cp866_to_utf8 ;/////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Converts cp866 text (keyboard and edit box input) to UTF-8.                ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = cp866 text                                                      ;;
+;>      ecx = length in bytes                                                 ;;
+;>      edi = destination, room for 3 bytes per input byte                    ;;
+;< OUT: edi = advanced past the written bytes                                 ;;
+;;============================================================================;;
+cp866_to_utf8:
+        push     eax ecx esi
+        cld
+        test     ecx, ecx
+        jz       .done
+
+.loop:
+        lodsb
+        cmp      al, 0x80
+        jb       .one_byte
+
+        movzx    eax, al
+        movzx    eax, word [cp866_unicode + eax*2 - 0x100]
+        cmp      eax, 0x800
+        jb       .two_bytes
+
+; three bytes: 1110xxxx 10xxxxxx 10xxxxxx
+        push     eax
+        shr      eax, 12
+        or       al, 0xE0
+        stosb
+        mov      eax, [esp]
+        shr      eax, 6
+        and      al, 0x3F
+        or       al, 0x80
+        stosb
+        pop      eax
+        and      al, 0x3F
+        or       al, 0x80
+        jmp      .one_byte
+
+.two_bytes:
+; two bytes: 110xxxxx 10xxxxxx
+        push     eax
+        shr      eax, 6
+        or       al, 0xC0
+        stosb
+        pop      eax
+        and      al, 0x3F
+        or       al, 0x80
+
+.one_byte:
+        stosb
+        dec      ecx
+        jnz      .loop
+
+.done:
+        pop      esi ecx eax
+        ret
+
+
+;;============================================================================;;
 ; json_cmp_asciiz ;///////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Compares a json_string value's characters against an ASCIIZ string.        ;;

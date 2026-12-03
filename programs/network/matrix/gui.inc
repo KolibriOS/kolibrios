@@ -2016,7 +2016,14 @@ join_do_it:
         cmp      dword [dialog_join_box.size], 0
         je       .empty
 
-        lea      eax, [dialog_join_input]
+; typed text is cp866, the server wants UTF-8
+        mov      esi, dialog_join_input
+        mov      ecx, [dialog_join_box.size]
+        mov      edi, input_utf8
+        call     cp866_to_utf8
+        mov      byte [edi], 0
+
+        mov      eax, input_utf8
         call     matrix_join_room
         test     eax, eax
         jnz      .fail
@@ -2175,8 +2182,16 @@ send_clicked:
         test     ebx, ebx
         jz      .clear_and_draw
 
+; typed text is cp866, the server wants UTF-8
         mov      esi, input_text
         mov      ecx, [send_input_box.size]
+        mov      edi, input_utf8
+        call     cp866_to_utf8
+        sub      edi, input_utf8
+        mov      [input_utf8_len], edi
+
+        mov      esi, input_utf8
+        mov      ecx, edi
         call     matrix_send_message
         test     eax, eax
         jz       @f
@@ -2197,8 +2212,8 @@ send_clicked:
         mov      dword [esp + Message.sender_ptr], user_id_buf
         mov      eax, [user_id_len]
         mov      [esp + Message.sender_len], eax
-        mov      dword [esp + Message.body_ptr], input_text
-        mov      eax, [send_input_box.size]
+        mov      dword [esp + Message.body_ptr], input_utf8
+        mov      eax, [input_utf8_len]
         mov      [esp + Message.body_len], eax
         lea      esi, [send_context + network_context.ctx_event_id]
         lea      edi, [esp + Message.event_id]
@@ -2240,9 +2255,9 @@ send_clicked:
 
 .send_failed:
 ; remember the failed message for a retry
-        mov      ecx, [send_input_box.size]
+        mov      ecx, [input_utf8_len]
         mov      [send_retry_len], ecx
-        mov      esi, input_text
+        mov      esi, input_utf8
         mov      edi, send_retry_text
         cld
         rep      movsb

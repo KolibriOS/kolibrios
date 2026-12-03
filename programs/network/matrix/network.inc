@@ -54,9 +54,9 @@ struct network_context
         ctx_http_status         dd ?            ; status of the last complete response, else 0
         ctx_response_ptr        dd ?
         ctx_response_size       dd ?
-        ctx_url                 rb 2048
+        ctx_url                 rb 512 + 2048   ; homeserver_url + ctx_path
         ctx_auth                rb 1024
-        ctx_path                rb 1024
+        ctx_path                rb 2048         ; fits a 128-char UTF-8 room alias, escaped
         ctx_body                rb 8192
         ctx_event_id            rb EVENT_ID_MAX_LEN
         ctx_scratch             rb EVENT_ID_MAX_LEN
@@ -1135,14 +1135,14 @@ matrix_login:
 
         mov      esi, user_input_text
         mov      ecx, [user_input_box.size]
-        call     append_json_escaped
+        call     append_json_cp866
 
         mov      esi, json_login_p2
         call     copy_asciiz
 
         mov      esi, pass_input_text
         mov      ecx, [pass_input_box.size]
-        call     append_json_escaped
+        call     append_json_cp866
 
         mov      esi, json_login_p3
         call     copy_asciiz
