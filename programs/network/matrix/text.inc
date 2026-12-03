@@ -341,7 +341,7 @@ draw_wrapped_text:
 
         mov     eax, [wrap_line_len]
         test    eax, eax
-        jz      .skip_draw
+        jz      .next_line                              ; skipped space, no line used
 
 ; no runs? draw the whole line as plain
         cmp     dword [style_run_count], 0
@@ -355,7 +355,7 @@ draw_wrapped_text:
 
         mov     eax, [wrap_line_len]
         mov     [dwt_last_line_len], eax
-        jmp     .skip_draw
+        jmp     .line_drawn
 
 .iterate_runs:
 ; calculate the end offset of the current line
@@ -432,9 +432,10 @@ draw_wrapped_text:
         mov     eax, [dwt_x_chars]
         mov     [dwt_last_line_len], eax
 
-.skip_draw:
+.line_drawn:
         add     edi, BODY_LINE_H
 
+.next_line:
         mov     eax, [wrap_line_next]
         test    eax, eax
         jz      .done
