@@ -1261,7 +1261,7 @@ map_rooms_from_sync:
         mov      byte  [ebp + Room.prev_batch], 0
         mov      dword [ebp + Room.pag_state], 0
         mov      dword [ebp + Room.topic_len], 0
-        mov      dword [ebp + Room.scroll_offset], 0xFFFFFFFF
+        mov      dword [ebp + Room.scroll_offset], ROOM_SCROLL_BOTTOM
         jmp      .name_lookup
 
 .have_room:
@@ -1515,13 +1515,13 @@ map_rooms_from_sync:
         cmp      ebp, [active_room_ptr]
         jne      .inactive_room
 
-        mov      dword [chat_scroll_offset], 0x7FFFFFFF
-        mov      dword [ebp + Room.scroll_offset], 0x7FFFFFFF
+        mov      dword [chat_scroll_offset], CHAT_SCROLL_BOTTOM
+        mov      dword [ebp + Room.scroll_offset], CHAT_SCROLL_BOTTOM
         jmp      .no_scroll_adjust
 
 .inactive_room:
 ; for inactive rooms, store the sentinel
-        mov      dword [ebp + Room.scroll_offset], 0xFFFFFFFF
+        mov      dword [ebp + Room.scroll_offset], ROOM_SCROLL_BOTTOM
         jmp      .no_scroll_adjust
 
 .no_scroll_adjust:

@@ -231,6 +231,12 @@ BTN_LOGIN_ID                            equ 11
 BTN_SYNC_ID                             equ 12
 BTN_JOIN_ID                             equ 13
 BTN_LEAVE_ID                            equ 14
+BTN_CLOSE_ID                            equ 1       ; window close button
+
+;; --- key codes ---
+KEY_TAB                                 equ 9
+KEY_ENTER                               equ 13
+KEY_ESC                                 equ 27
 ROOM_BUTTON_ID_BASE                     equ 100
 
 ;; --- rich text styles ---

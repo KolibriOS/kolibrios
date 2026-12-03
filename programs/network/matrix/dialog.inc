@@ -255,7 +255,7 @@ dialog_draw_join_body:
         mcall    SF_DRAW_TEXT, ecx, ebp, edx, esi
 
 ; input box
-        or       dword [dialog_join_box.flags], 2               ; focus
+        or       dword [dialog_join_box.flags], ed_focus
         push     dword dialog_join_box
         call     [edit_box_draw]
 
@@ -400,9 +400,9 @@ dialog_handle_key:
         call     [edit_box_key]
 
 .check_special:
-        cmp      ah, 27                          ; Esc
+        cmp      ah, KEY_ESC
         je       .cancel
-        cmp      ah, 13                          ; Enter
+        cmp      ah, KEY_ENTER
         je       .confirm
         jmp      mainloop
 

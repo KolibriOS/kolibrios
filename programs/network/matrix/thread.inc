@@ -33,10 +33,10 @@ sync_worker_thread:
         DEBUGF   1, " . sync worker started\n"
 
 .loop:
-        cmp      dword [sync_worker_stack], 0xDEADBEEF
+        cmp      dword [sync_worker_stack], STACK_CANARY
         je       @f
         DEBUGF   1, "!! worker stack overflow !!\n"
-        mov      dword [sync_worker_stack], 0xDEADBEEF
+        mov      dword [sync_worker_stack], STACK_CANARY
 
   @@:
         cmp      dword [sync_stop], 0
@@ -144,7 +144,7 @@ start_sync_worker:
 
         DEBUGF   1, " . creating sync worker\n"
 
-        mov      dword [sync_worker_stack], 0xDEADBEEF 
+        mov      dword [sync_worker_stack], STACK_CANARY 
 
         mcall    SF_CREATE_THREAD, SSF_CREATE_THREAD, sync_worker_thread, \
                  sync_worker_stack + SYNC_WORKER_STACK_SIZE
@@ -253,10 +253,10 @@ pag_worker_thread:
         DEBUGF   1, " . pagination worker started\n"
 
 .loop:
-        cmp      dword [pag_worker_stack], 0xDEADBEEF
+        cmp      dword [pag_worker_stack], STACK_CANARY
         je       @f
         DEBUGF   1, "!! pag worker stack overflow !!\n"
-        mov      dword [pag_worker_stack], 0xDEADBEEF
+        mov      dword [pag_worker_stack], STACK_CANARY
 
   @@:
         cmp      dword [sync_stop], 0
@@ -319,7 +319,7 @@ start_pag_worker:
 
         DEBUGF   1, " . creating pagination worker\n"
 
-        mov      dword [pag_worker_stack], 0xDEADBEEF
+        mov      dword [pag_worker_stack], STACK_CANARY
 
         mcall    SF_CREATE_THREAD, SSF_CREATE_THREAD, pag_worker_thread, \
                  pag_worker_stack + PAG_WORKER_STACK_SIZE

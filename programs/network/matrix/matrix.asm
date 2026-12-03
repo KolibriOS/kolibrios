@@ -26,6 +26,15 @@ SYNC_WORKER_STACK_SIZE                  equ 16384 * 4
 PAG_WORKER_STACK_SIZE                   equ 16384 * 4
 PAG_QUEUE_CAP                           equ 4
 SYNC_UI_TIMEOUT                         equ 20
+STACK_CANARY                            equ 0xDEADBEEF
+
+; current_window
+WINDOW_LOGIN                            equ 0
+WINDOW_MAIN                             equ 1
+
+; scroll sentinels
+CHAT_SCROLL_BOTTOM                      equ 0x7FFFFFFF  ; show the newest messages
+ROOM_SCROLL_BOTTOM                      equ 0xFFFFFFFF  ; inactive room left at the bottom
 
 ; sync retry backoff, in 1/100 s
 SYNC_RETRY_MIN                          equ 100
@@ -54,6 +63,7 @@ MSG_ARRAY_INITIAL_CAPACITY              equ 16
 ; pagination limits
 MAX_AUTO_PAG_PER_REDRAW                 equ 5
 MAX_PAG_CHAIN                           equ 5
+PAG_MIN_NEW_MESSAGES                    equ 5       ; fewer from a page: fetch the next one
 
 MEMBER_STR_MAX                          equ 96
 MEMBER_CAPACITY                         equ 200
@@ -187,10 +197,10 @@ START:
 redraw:
         mov      eax, [current_window]
 
-        cmp      eax, 0
+        cmp      eax, WINDOW_LOGIN
         je       .handle_login
 
-        cmp      eax, 1
+        cmp      eax, WINDOW_MAIN
         je       .handle_main
 
         jmp      exit
@@ -207,7 +217,7 @@ mainloop:
         cmp      dword [dialog_kind], DLG_NONE
         jne      .mainloop_dialog
 
-        cmp      dword [current_window], 1
+        cmp      dword [current_window], WINDOW_MAIN
         jne      .check_sidebar_dirty
 
         xor      eax, eax
@@ -218,7 +228,7 @@ mainloop:
         call     redraw_chat
 
 .check_sidebar_dirty:
-        cmp      dword [current_window], 1
+        cmp      dword [current_window], WINDOW_MAIN
         jne      .wait_event
 
         xor      eax, eax
@@ -230,26 +240,26 @@ mainloop:
 .mainloop_dialog:
         mcall    SF_WAIT_EVENT_TIMEOUT, SYNC_UI_TIMEOUT
         
-        cmp      eax, 1
+        cmp      eax, EV_REDRAW
         je       redraw
-        cmp      eax, 2
+        cmp      eax, EV_KEY
         je       key_pressed
-        cmp      eax, 3
+        cmp      eax, EV_BUTTON
         je       button
-        cmp      eax, 6
+        cmp      eax, EV_MOUSE
         je       mouse
         jmp      mainloop
 
 .wait_event:
         mcall    SF_WAIT_EVENT_TIMEOUT, SYNC_UI_TIMEOUT
 
-        cmp      eax, 1                  
+        cmp      eax, EV_REDRAW
         je       redraw
-        cmp      eax, 2                  
+        cmp      eax, EV_KEY
         je       key_pressed
-        cmp      eax, 3                  
+        cmp      eax, EV_BUTTON
         je       button
-        cmp      eax, 6                         ; mouse event
+        cmp      eax, EV_MOUSE
         je       mouse
 
         jmp      mainloop        
@@ -260,14 +270,14 @@ key_pressed:
         cmp      dword [dialog_kind], DLG_NONE
         jne      dialog_handle_key
 
-        cmp      dword [current_window], 1
+        cmp      dword [current_window], WINDOW_MAIN
         je       .main_key
 
 ; Tab cycles focus between login input fields
-        cmp      ah, 9
+        cmp      ah, KEY_TAB
         je       .login_tab
 
-        cmp      ah, 13
+        cmp      ah, KEY_ENTER
         je       .login_enter                   ; Enter key submits
 
         push     dword user_input_box
@@ -278,16 +288,16 @@ key_pressed:
         jmp      mainloop
 
 .login_tab:
-        test     dword [user_input_box.flags], 2
+        test     dword [user_input_box.flags], ed_focus
         jz       .login_focus_user
 
-        and      dword [user_input_box.flags], not 2
-        or       dword [pass_input_box.flags], 2
+        and      dword [user_input_box.flags], not ed_focus
+        or       dword [pass_input_box.flags], ed_focus
         jmp      .login_refocus
 
 .login_focus_user:
-        or       dword [user_input_box.flags], 2
-        and      dword [pass_input_box.flags], not 2
+        or       dword [user_input_box.flags], ed_focus
+        and      dword [pass_input_box.flags], not ed_focus
 
 .login_refocus:
         call     draw_login_window
@@ -300,7 +310,7 @@ key_pressed:
 .main_key:
         push     dword send_input_box
         call     [edit_box_key]
-        cmp      ah, 13
+        cmp      ah, KEY_ENTER
         je       send_clicked
 
         jmp      mainloop
@@ -309,7 +319,7 @@ mouse:
         cmp      dword [dialog_kind], DLG_NONE
         jne      dialog_mouse_dispatch
 
-        cmp      dword [current_window], 1
+        cmp      dword [current_window], WINDOW_MAIN
         je       .main_mouse
 
         push     dword user_input_box
@@ -458,7 +468,7 @@ mouse:
 
 button:
         mcall    SF_GET_BUTTON
-        cmp      ah, 1                          ; window close
+        cmp      ah, BTN_CLOSE_ID
         je       exit
 
         cmp      dword [dialog_kind], DLG_NONE
@@ -502,9 +512,9 @@ room_clicked:
         jz       .not_found
 
         mov      eax, [ebx + Room.scroll_offset]
-        cmp      eax, 0xFFFFFFFF
+        cmp      eax, ROOM_SCROLL_BOTTOM
         jne      @f
-        mov      eax, 0x7FFFFFFF
+        mov      eax, CHAT_SCROLL_BOTTOM
 
   @@:
         mov      [chat_scroll_offset], eax
@@ -587,7 +597,7 @@ include_debug_strings
 ; --- UI components & states ---
 align 4
 send_input_box                  edit_box 0, 0, INPUTBOX_TOP, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_BG, COLOR_INPUT_BG, 0x10000000, SEND_INPUT_MAX, input_text, mouse_dd, 0, 0, 0
-user_input_box                  edit_box LOGIN_FIELD_WIDTH, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000000, 255, user_input_text, user_mouse_dd, 2, 0, 0
+user_input_box                  edit_box LOGIN_FIELD_WIDTH, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000000, 255, user_input_text, user_mouse_dd, ed_focus, 0, 0
 pass_input_box                  edit_box LOGIN_FIELD_WIDTH, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000000, 255, pass_input_text, pass_mouse_dd, ed_pass, 0, 0
 dialog_join_box                 edit_box 0, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000000, DIALOG_JOIN_BOX_MAXLEN, dialog_join_input, dialog_join_mouse_dd, 0, 0, 0
 chat_scrollbar                  scrollbar SCROLLBAR_WIDTH, 0, 0, TOP_Y, SCROLLBAR_WIDTH, 0, 0, 0, COLOR_SCROLLBAR_BG, COLOR_SCROLLBAR_FRONT, COLOR_SCROLLBAR_LINE, 1

@@ -1641,9 +1641,9 @@ draw_main_window:
 ; by default, start at the bottom
         test     ebx, ebx
         jz       @f
-        cmp      dword [ebx + Room.scroll_offset], 0xFFFFFFFF
+        cmp      dword [ebx + Room.scroll_offset], ROOM_SCROLL_BOTTOM
         jne      @f
-        mov      dword [chat_scroll_offset], 0x7FFFFFFF
+        mov      dword [chat_scroll_offset], CHAT_SCROLL_BOTTOM
 
 ; ----------------------------
 ; SCROLLBAR

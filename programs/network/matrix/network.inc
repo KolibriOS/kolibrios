@@ -24,6 +24,11 @@ API_OK                                  equ 0
 API_ERR                                 equ -1
 API_ERR_TOO_LARGE                       equ -2      ; response does not fit the buffer
 
+CTX_PATH_SIZE                           equ 2048    ; fits a 128-char UTF-8 room alias, escaped
+
+HTTP_OK                                 equ 200
+HTTP_UNAUTHORIZED                       equ 401
+
 
 ;;============================================================================;;
 ; json_arena ;////////////////////////////////////////////////////////////////;;
@@ -54,9 +59,9 @@ struct network_context
         ctx_http_status         dd ?            ; status of the last complete response, else 0
         ctx_response_ptr        dd ?
         ctx_response_size       dd ?
-        ctx_url                 rb 512 + 2048   ; homeserver_url + ctx_path
+        ctx_url                 rb 512 + CTX_PATH_SIZE  ; homeserver_url + ctx_path
         ctx_auth                rb 1024
-        ctx_path                rb 2048         ; fits a 128-char UTF-8 room alias, escaped
+        ctx_path                rb CTX_PATH_SIZE
         ctx_body                rb 8192
         ctx_event_id            rb EVENT_ID_MAX_LEN
         ctx_scratch             rb EVENT_ID_MAX_LEN
@@ -258,7 +263,7 @@ api_get:
 .check_status:
         mov      eax, [edx + http_msg.status]
         mov      [ebp + network_context.ctx_http_status], eax
-        cmp      eax, 200
+        cmp      eax, HTTP_OK
         je       .status_ok
 
         DEBUGF   1, " . api_get failed, http status = %d\n", eax
@@ -670,7 +675,7 @@ process_pagination:
 ; refuse to send if the URL filled the buffer
         mov      eax, edi
         sub      eax, pag_context + network_context.ctx_path
-        cmp      eax, 1000
+        cmp      eax, CTX_PATH_SIZE - 24
         jb       @f
         DEBUGF   1, "pp: URL too long (%d), aborting\n", eax
         jmp      .abort_idle
@@ -894,10 +899,10 @@ process_pagination:
 ; if the chunk produced no messages, immediately try the previous page
         mov      eax, [ebx + Room.msg_count]
         sub      eax, [pag_work_msg_count_before]
-        cmp      eax, 5
+        cmp      eax, PAG_MIN_NEW_MESSAGES
         jae      .no_chain                              ; enough messages
 
-        cmp      dword [pag_chain_count], 5             ; limit the number of chained requests to avoid infinite loops
+        cmp      dword [pag_chain_count], MAX_PAG_CHAIN ; limit the number of chained requests to avoid infinite loops
         jae      .no_chain
 
         cmp      dword [ebx + Room.pag_state], 0
@@ -1458,7 +1463,7 @@ matrix_sync:
         DEBUGF   1, " . failed to get sync data\n"
         cmp      eax, API_ERR_TOO_LARGE
         je       .too_large
-        cmp      dword [sync_context + network_context.ctx_http_status], 401
+        cmp      dword [sync_context + network_context.ctx_http_status], HTTP_UNAUTHORIZED
         je       .logged_out
         mov      eax, SYNC_ERR_NETWORK
         ret
@@ -1876,7 +1881,7 @@ matrix_leave_room:
 
 .ok:
         mov      eax, dword [send_context + network_context.ctx_http_status]
-        cmp      eax, 200
+        cmp      eax, HTTP_OK
         je       .accepted
 
         DEBUGF   1, "leave: server refused, http status = %d\n", eax
@@ -1933,7 +1938,7 @@ matrix_forget_room:
 
 .ok:
         mov      eax, dword [send_context + network_context.ctx_http_status]
-        cmp      eax, 200
+        cmp      eax, HTTP_OK
         je       .accepted
 
         DEBUGF   1, "forget: server refused, http status = %d\n", eax

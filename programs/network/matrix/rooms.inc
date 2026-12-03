@@ -120,9 +120,9 @@ remove_room:
         add      edx, room_array
         mov      [active_room_ptr], edx
         mov      eax, [edx + Room.scroll_offset]
-        cmp      eax, 0xFFFFFFFF
+        cmp      eax, ROOM_SCROLL_BOTTOM
         jne      @f
-        mov      eax, 0x7FFFFFFF
+        mov      eax, CHAT_SCROLL_BOTTOM
 
   @@:
         mov      [chat_scroll_offset], eax
@@ -702,7 +702,7 @@ prepend_message_to_room:
         mov      esi, [esi + Message.origin_ts]
         mov      [eax + Message.origin_ts], esi
 
-        mov      esi, [append_frame.src]
+        mov      esi, [prepend_frame.src]
         mov      esi, [esi + Message.edit_ts]
         mov      [eax + Message.edit_ts], esi
 

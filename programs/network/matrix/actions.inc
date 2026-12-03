@@ -150,7 +150,7 @@ login_clicked:
 
   @@:
         mov      dword [login_in_progress], 0
-        mov      [current_window], 1
+        mov      [current_window], WINDOW_MAIN
         call     draw_main_window
         call     start_sync_worker
         call     start_pag_worker
@@ -159,8 +159,8 @@ login_clicked:
 .show_error:
         mov      dword [pass_input_box.size], 0
         mov      dword [pass_input_box.pos], 0
-        and      dword [pass_input_box.flags], not 2
-        or       dword [user_input_box.flags], 2
+        and      dword [pass_input_box.flags], not ed_focus
+        or       dword [user_input_box.flags], ed_focus
         mov      dword [login_in_progress], 0
 
         call     draw_login_window
@@ -245,13 +245,13 @@ send_clicked:
 
   @@:
 ; scroll to the newest message, the redraw clamps it
-        mov      dword [chat_scroll_offset], 0x7FFFFFFF
+        mov      dword [chat_scroll_offset], CHAT_SCROLL_BOTTOM
         call     release_state_lock
 
 .clear_and_draw:
         mov      [send_input_box.size], 0
         mov      [send_input_box.pos], 0
-        or       dword [send_input_box.flags], 2                ; refocus after send
+        or       dword [send_input_box.flags], ed_focus         ; refocus after send
         push     dword send_input_box
         call     [edit_box_draw]
         jmp      redraw
