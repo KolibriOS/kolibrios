@@ -59,6 +59,7 @@ MEMBER_STR_MAX                          equ 96
 MEMBER_CAPACITY                         equ 200
 
 MD_HTML_BUF_SIZE                        equ 8192
+SEND_INPUT_MAX                          equ 400
 
 
 ; for debugging purposes
@@ -589,7 +590,7 @@ include_debug_strings
 
 ; --- UI components & states ---
 align 4
-send_input_box                  edit_box 0, 0, INPUTBOX_TOP, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_BG, COLOR_INPUT_BG, 0x10000000, 400, input_text, mouse_dd, 0, 0, 0
+send_input_box                  edit_box 0, 0, INPUTBOX_TOP, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_BG, COLOR_INPUT_BG, 0x10000000, SEND_INPUT_MAX, input_text, mouse_dd, 0, 0, 0
 user_input_box                  edit_box LOGIN_FIELD_WIDTH, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000000, 255, user_input_text, user_mouse_dd, 2, 0, 0
 pass_input_box                  edit_box LOGIN_FIELD_WIDTH, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000000, 255, pass_input_text, pass_mouse_dd, ed_pass, 0, 0
 dialog_join_box                 edit_box 0, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000000, DIALOG_JOIN_BOX_MAXLEN, dialog_join_input, dialog_join_mouse_dd, 0, 0, 0
@@ -917,6 +918,7 @@ user_id_len                     dd 0
 filter_id_len                   dd 0
 send_body_len                   dd 0
 send_txn_counter                dd 0
+send_retry_len                  dd 0
 
 ;------------------------------
 ; Uninitialized Data Section
@@ -935,7 +937,8 @@ pag_worker_stack                rb PAG_WORKER_STACK_SIZE
 homeserver_url                  rb 512
 user_input_text                 rb 256
 pass_input_text                 rb 256
-input_text                      rb 401
+input_text                      rb SEND_INPUT_MAX + 1
+send_retry_text                 rb SEND_INPUT_MAX
 join_input_text                 rb 256
 chat_buffer                     rb 400
 access_token_buf                rb 512

@@ -2297,9 +2297,10 @@ send_clicked:
         test     eax, eax
         jz       @f
         DEBUGF   1, " !Error: failed to send message\n"
-        jmp      .clear_and_draw
+        jmp      .send_failed
 
   @@:
+        mov      dword [send_retry_len], 0
         mov      ebx, [active_room_ptr]
         test     ebx, ebx
         jz       .clear_and_draw
@@ -2385,6 +2386,16 @@ send_clicked:
         or       dword [send_input_box.flags], 2                ; refocus after send
         push     dword send_input_box
         call     [edit_box_draw]
+        jmp      redraw
+
+.send_failed:
+; remember the failed message for a retry
+        mov      ecx, [send_input_box.size]
+        mov      [send_retry_len], ecx
+        mov      esi, input_text
+        mov      edi, send_retry_text
+        cld
+        rep      movsb
         jmp      redraw
 
 

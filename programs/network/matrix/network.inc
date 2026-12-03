@@ -1580,7 +1580,23 @@ matrix_send_message:
         mov      esi, str_send_path_p2
         call     copy_asciiz
 
+; check if this is a retry of the last message
+        mov      ecx, [esp]                   ; message text length
+        cmp      ecx, [send_retry_len]
+        jne      .new_txn
+
+        push     esi edi
+        mov      esi, [esp + 12]              ; message text pointer
+        mov      edi, send_retry_text
+        cld
+        repe     cmpsb
+        pop      edi esi
+        je       .have_txn
+
+.new_txn:
         inc      dword [send_txn_counter]
+
+.have_txn:
         mov      eax, [send_txn_counter]
         call     itoa_decimal
 
