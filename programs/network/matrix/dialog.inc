@@ -181,7 +181,7 @@ dialog_draw_frame:
 ;? Draws the leave-dialog body: a static question and the room name.          ;;
 ;;============================================================================;;
 dialog_draw_leave_body:
-        push     eax ebx ecx edx esi ebp
+        push     eax ebx ecx edx esi edi ebp
 
 ; static line
         mov      edx, str_dg_leave_body1
@@ -208,17 +208,36 @@ dialog_draw_leave_body:
         test     esi, esi
         jz       .done
 
+; characters actually drawn, so the "?" can follow them
+        mov      edi, esi
+        cmp      edi, DIALOG_LEAVE_NAME_CHARS
+        jbe      @f
+        mov      edi, DIALOG_LEAVE_NAME_CHARS
+
+  @@:
         mov      ecx, [dialog_left]
         add      ecx, DIALOG_PAD
         shl      ecx, 16
         mov      eax, [dialog_top]
         add      eax, DIALOG_BODY_TOP + SENDER_LINE_H + 4
         add      ecx, eax
-        mov      ebp, COLOR_TXT_ACCENT
-        call     draw_text_bold
+
+        push     ecx edi
+        mov      eax, DIALOG_LEAVE_NAME_CHARS
+        mov      ebx, COLOR_TXT_ACCENT
+        mov      dword [dte_bold], 1
+        call     draw_text_ellipsized
+        mov      dword [dte_bold], 0
+        pop      edi ecx
+
+        imul     edi, FONT_CHAR_W
+        add      edi, BOLD_X_OFFSET
+        shl      edi, 16
+        add      ecx, edi
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_SECONDARY, str_question_mark, str_question_mark.size
 
 .done:
-        pop      ebp esi edx ecx ebx eax
+        pop      ebp edi esi edx ecx ebx eax
         ret
 
 

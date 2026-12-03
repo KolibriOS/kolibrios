@@ -263,6 +263,7 @@ DLG_LEAVE                               equ 1
 DIALOG_W                                equ 400
 DIALOG_H_LEAVE                          equ 160
 DIALOG_PAD                              equ 20
+DIALOG_LEAVE_NAME_CHARS                 equ (DIALOG_W - DIALOG_PAD * 2) / FONT_CHAR_W - 1     ; leaves room for the "?"
 DIALOG_TITLE_TOP                        equ 14
 DIALOG_BODY_TOP                         equ 46
 DIALOG_BTN_W                            equ 90
