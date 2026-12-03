@@ -522,12 +522,7 @@ exit:
         mov      dword [sync_stop], 1
         mov      dword [wait_ticks], 0
 
-        lea      edx, [sync_context]
-        call     force_close_context_socket
-
-        lea      edx, [pag_context]
-        call     force_close_context_socket
-
+; workers abort their own requests on sync_stop
 .wait_worker:
         cmp      dword [sync_worker_alive], 0
         jne      .still_waiting
@@ -924,7 +919,6 @@ send_retry_len                  dd 0
 ; Uninitialized Data Section
 ;------------------------------
 
-socket_to_close                 dd ?
 
 sync_context                    rb sizeof.network_context
 send_context                    rb sizeof.network_context

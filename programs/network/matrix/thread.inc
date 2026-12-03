@@ -340,34 +340,6 @@ start_pag_worker:
 
 
 ;;============================================================================;;
-; force_close_context_socket ;////////////////////////////////////////////////;;
-;;----------------------------------------------------------------------------;;
-;? Force-closes the socket that a worker's network_context is using.          ;;
-;;----------------------------------------------------------------------------;;
-;> IN : edx = network_context*                                                ;;
-;< OUT: none                                                                  ;;
-;;============================================================================;;
-force_close_context_socket:
-        push    eax ebx
-
-        mov     eax, [edx + network_context.ctx_http_id]
-        mov     dword [edx + network_context.ctx_http_id], 0
-        test    eax, eax
-        jz      .done
-
-        mov     eax, [eax + http_msg.socket]
-        test    eax, eax
-        jz      .done
-
-        mov     [socket_to_close], eax
-        mcall   close, [socket_to_close]
-
-.done:
-        pop     ebx eax
-        ret
-
-
-;;============================================================================;;
 ; maybe_enqueue_pagination ;//////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Checks the active room and enqueues a pagination job if appropriate.       ;;

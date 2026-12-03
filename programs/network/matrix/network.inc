@@ -184,6 +184,7 @@ build_auth_header:
 ; api_get ;///////////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Handles a GET request to the configured homeserver.                        ;;
+;? Gives up with API_ERR once sync_stop is set.                               ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = pointer to ASCIIZ request path                                  ;;
 ;>      ebp = network_context*                                                ;;
@@ -236,6 +237,9 @@ api_get:
         mov      [ebp + network_context.ctx_http_id], eax
 
 .wait_for_response:
+; abort if the app is shutting down
+        cmp      dword [sync_stop], 0
+        jne      .cleanup
         invoke   HTTP_receive, [ebp + network_context.ctx_http_id]
         test     eax, eax
         jz       .got_response
