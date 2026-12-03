@@ -756,7 +756,6 @@ current_window                  dd 0
 active_room                     dd 0
 active_room_ptr                 dd 0
 room_count                      dd 0
-removed_room_index              dd 0
 initial_sync_done               dd 0
 state_lock                      dd 0
 sync_dirty                      dd 0
@@ -938,6 +937,7 @@ next_batch_buf                  rb 512
 login_error_text                rb 256
 
 dialog_join_input               rb DIALOG_JOIN_BOX_MAXLEN + 1
+leave_room_id                   rb ROOM_ID_MAX_LEN
 
 md_plain_buf                    rb 1024
 md_html_buf                     rb MD_HTML_BUF_SIZE

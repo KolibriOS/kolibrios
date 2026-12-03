@@ -1557,59 +1557,14 @@ map_rooms_from_sync:
         test     ebx, ebx
         jz       .leave_skip
 
-; compute the index of the room being removed
-        mov      eax, ebx
-        sub      eax, room_array
-        xor      edx, edx
-        mov      ecx, sizeof.Room
-        div      ecx
-
-; adjust active_room
-        mov      edx, [active_room]
-        cmp      edx, eax
-        jbe      .leave_skip_adj
-        dec      edx
-        mov      [active_room], edx
-
-.leave_skip_adj:
-
-        call     remove_room_from_array
+        DEBUGF   1, " . sync: removing left room %s\n", [esi + json_object_entry.name]
+        call     remove_room
 
 .leave_skip:
         pop      esi ecx
         add      esi, sizeof.json_object_entry
         dec      ecx
         jnz      .leave_loop
-
-; rebuild active_room_ptr once, after all removals
-        mov      edx, [active_room]
-        mov      eax, [room_count]
-        cmp      edx, eax
-        jb       .leave_active_ok
-        test     eax, eax
-        jz       .leave_no_rooms
-        dec      eax
-        mov      edx, eax
-
-.leave_active_ok:
-        mov      [active_room], edx
-        mov      ebx, edx
-        imul     ebx, sizeof.Room
-        add      ebx, room_array
-        mov      [active_room_ptr], ebx
-        mov      eax, [ebx + Room.scroll_offset]
-        cmp      eax, 0xFFFFFFFF
-        jne      .leave_set_scroll
-        mov      eax, 0x7FFFFFFF
-
-.leave_set_scroll:
-        mov      [chat_scroll_offset], eax
-        jmp      .no_leaves
-
-.leave_no_rooms:
-        mov      dword [active_room], 0
-        mov      dword [active_room_ptr], 0
-        mov      dword [chat_scroll_offset], 0
 
 .no_leaves:
         mov      ebx, [map_rooms_all]

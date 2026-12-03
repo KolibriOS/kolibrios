@@ -2088,12 +2088,19 @@ join_clicked:
 ;;----------------------------------------------------------------------------;;
 ;;============================================================================;;
 leave_do_it:
-        mov      ebx, [active_room_ptr]
-        test     ebx, ebx
-        jz       .done
+; work on a copy of the room ID
+; the sync worker may remove this room and compact room_array while the requests below are in flight
+        call     acquire_state_lock
+        mov      esi, [active_room_ptr]
+        test     esi, esi
+        jz       .unlock
+        lea      esi, [esi + Room.id]
+        mov      edi, leave_room_id
+        call     copy_asciiz
+        call     release_state_lock
 
 ; leave + forget on the server
-        lea      eax, [ebx + Room.id]
+        mov      eax, leave_room_id
         call     matrix_leave_room
         test     eax, eax
         jz       .do_forget
@@ -2102,60 +2109,21 @@ leave_do_it:
         jmp      .done
 
 .do_forget:
-        mov      ebx, [active_room_ptr]
-        lea      eax, [ebx + Room.id]
+        mov      eax, leave_room_id
         call     matrix_forget_room
 
-; local cleanup
+; local cleanup, unless sync has already removed the room
         call     acquire_state_lock
-
-        mov      ebx, [active_room_ptr]
+        mov      eax, leave_room_id
+        call     find_room_by_id
         test     ebx, ebx
-        jz       .unlock
+        jz       .already_removed
 
-; remember which index this room had, in case it was the active one
-        mov      eax, ebx
-        sub      eax, room_array
-        xor      edx, edx
-        mov      ecx, sizeof.Room
-        div      ecx                                            ; eax = index of removed room
-        mov      [removed_room_index], eax
-
-; free and compact
-        call     remove_room_from_array
-
-        mov      ecx, [room_count]
-        test     ecx, ecx
-        jz       .no_rooms_left
-
-; clamp active_room to room_count - 1
-        mov      eax, [removed_room_index]
-        cmp      eax, ecx
-        jb       @f
-        mov      eax, ecx
-        dec      eax
-
-  @@:
-        mov      [active_room], eax
-
-        mov      ebx, eax
-        imul     ebx, sizeof.Room
-        add      ebx, room_array
-        mov      [active_room_ptr], ebx
-
-        mov      eax, [ebx + Room.scroll_offset]
-        cmp      eax, 0xFFFFFFFF
-        jne      @f
-        mov      eax, 0x7FFFFFFF
-
-  @@:
-        mov      [chat_scroll_offset], eax
+        call     remove_room
         jmp      .unlock
 
-.no_rooms_left:
-        mov      dword [active_room], 0
-        mov      dword [active_room_ptr], 0
-        mov      dword [chat_scroll_offset], 0
+.already_removed:
+        DEBUGF   1, "leave: room already removed by sync\n"
 
 .unlock:
         call     release_state_lock
@@ -2418,6 +2386,72 @@ remove_room_from_array:
 
 .done:
         popa
+        ret
+
+
+;;============================================================================;;
+; remove_room ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Removes a room and keeps the active room selection valid. If the active    ;;
+;? room itself is removed, the room that takes its slot (or the new last      ;;
+;? room) becomes active. The caller must hold state_lock.                     ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Room*                                                           ;;
+;< OUT: none                                                                  ;;
+;? Clobbers eax, ecx, edx.                                                    ;;
+;;============================================================================;;
+remove_room:
+; index of the room being removed
+        mov      eax, ebx
+        sub      eax, room_array
+        xor      edx, edx
+        mov      ecx, sizeof.Room
+        div      ecx
+
+        call     remove_room_from_array
+
+        mov      ecx, [room_count]
+        test     ecx, ecx
+        jz       .no_rooms
+
+        mov      edx, [active_room]
+        cmp      edx, eax
+        jb       .set_ptr                               ; before the removed room, unchanged
+        ja       .shift_down                            ; after it, moved down one slot
+
+; the active room itself was removed, select the room now in its slot
+        cmp      edx, ecx
+        jb       @f
+        lea      edx, [ecx - 1]                         ; it was the last room
+
+  @@:
+        mov      [active_room], edx
+        imul     edx, sizeof.Room
+        add      edx, room_array
+        mov      [active_room_ptr], edx
+        mov      eax, [edx + Room.scroll_offset]
+        cmp      eax, 0xFFFFFFFF
+        jne      @f
+        mov      eax, 0x7FFFFFFF
+
+  @@:
+        mov      [chat_scroll_offset], eax
+        ret
+
+.shift_down:
+        dec      edx
+        mov      [active_room], edx
+
+.set_ptr:
+        imul     edx, sizeof.Room
+        add      edx, room_array
+        mov      [active_room_ptr], edx
+        ret
+
+.no_rooms:
+        mov      dword [active_room], 0
+        mov      dword [active_room_ptr], 0
+        mov      dword [chat_scroll_offset], 0
         ret
 
 
