@@ -351,65 +351,61 @@ draw_timestamp:
 ;? Draws text at a position, ellipsizing with "..." if it exceeds max_chars.  ;;
 ;-----------------------------------------------------------------------------;;
 ;> IN : edx = text ptr                                                        ;;
-;>      esi = text length (excluding NUL)                                     ;;
+;>      esi = text length in bytes (excluding NUL)                            ;;
 ;>      ecx = packed <x, y>                                                   ;;
-;>      eax = max chars allowed                                               ;;
+;>      eax = max characters allowed                                          ;;
 ;>      ebx = text color                                                      ;;
-;< OUT: none                                                                  ;;
-;? Clobbers eax, ebx, ecx, edx, esi, edi, ebp                                 ;;
+;< OUT: eax = characters drawn                                                ;;
 ;;============================================================================;;
 draw_text_ellipsized:
-        push    ebx edi ebp
+        push    ebx ecx edx esi edi ebp
+        mov     ebp, ebx                        ; color for draw_dte
+        mov     edi, eax                        ; max characters
 
+        xor     eax, eax
         test    esi, esi
         jz      .done
 
 ; fits as-is?
-        cmp     esi, eax
+        call    utf8_length
+        cmp     eax, edi
         jbe     .full
 
-; truncate
+; keep max - 3 characters, then "..."
+        mov     eax, edi
         sub     eax, ELLIPSIS_CHARS
         jns     @f
         xor     eax, eax
 
   @@:
-        mov     edi, ecx                        ; save position
-        mov     ebp, ebx                        ; save color
-
+        push    eax                             ; characters kept
+        call    utf8_prefix
         test    eax, eax
-        jz      .dots_only
-
-; draw the truncated prefix
-        push    eax
+        jz      .dots
         mov     esi, eax
-        mov     ecx, edi
+        push    ecx
         call    draw_dte
+        pop     ecx
 
-; advance position for the dots
-        pop     eax
+.dots:
+        mov     eax, [esp]
         imul    eax, FONT_CHAR_W
         shl     eax, 16
-        add     edi, eax
-        mov     ecx, edi
+        add     ecx, eax
         mov     edx, str_ellipsis
-        mov     esi, 3
+        mov     esi, ELLIPSIS_CHARS
         call    draw_dte
-        jmp     .done
-
-.dots_only:
-        mov     ecx, edi
-        mov     edx, str_ellipsis
-        mov     esi, 3
-        call    draw_dte
+        pop     eax
+        add     eax, ELLIPSIS_CHARS
         jmp     .done
 
 .full:
-        mov     ebp, ebx
+        push    eax
         call    draw_dte
+        pop     eax
 
 .done:
-        pop     ebp edi ebx
+        pop     ebp edi esi edx ecx ebx
         ret
 
 
@@ -1291,13 +1287,15 @@ redraw_chat:
 ;? right, creating a bold effect.                                             ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : edx = text ptr                                                        ;;
-;>      esi = text length                                                     ;;
+;>      esi = text length in bytes                                            ;;
 ;>      ecx = packed <x, y>                                                   ;;
 ;>      ebp = text color                                                      ;;
 ;< OUT: none                                                                  ;;
 ;? Clobbers eax, ebx, ecx, edx, esi.                                          ;;
 ;;============================================================================;;
 draw_text_bold:
+        call    utf8_length
+        mov     esi, eax                                ; the font takes characters
         mov     [bold_ecx], ecx
         mov     [bold_edx], edx
         mov     [bold_esi], esi
@@ -1370,59 +1368,21 @@ draw_sender:
         mov     esi, [ds_sender_len]
 
 .have_name:
-; reserve room for the timestamp on the same line
+; leave room for the timestamp on the same line
         mov     eax, [chat_wrap_chars]
         sub     eax, TIMESTAMP_WIDTH_CHARS + TIMESTAMP_GAP_CHARS
-        cmp     esi, eax
-        jbe     .full
-
-; truncate the sender name to fit the wrap width
-        sub     eax, ELLIPSIS_CHARS
         jns     @f
         xor     eax, eax
+
   @@:
-        test    eax, eax
-        jz      .dots_only
-
-; visible length
-        mov     [ds_drawn_len], eax
-        add     dword [ds_drawn_len], ELLIPSIS_CHARS
-
         mov     ecx, [chat_text_x]
         shl     ecx, 16
         add     ecx, edi
-        mov     esi, eax
-        call    draw_text_bold
-
-; ellipsis X
-        mov     eax, [ds_drawn_len]
-        sub     eax, ELLIPSIS_CHARS
-        imul    eax, FONT_CHAR_W
-        add     eax, [chat_text_x]
-        shl     eax, 16
-        add     eax, edi
-        mov     ecx, eax
-        mov     edx, str_ellipsis
-        mov     esi, 3
-        call    draw_text_bold
-        jmp     .done
-
-.dots_only:
-        mov     dword [ds_drawn_len], 3
-        mov     edx, str_ellipsis
-        mov     esi, 3
-        mov     ecx, [chat_text_x]
-        shl     ecx, 16
-        add     ecx, edi
-        call    draw_text_bold
-        jmp     .done
-
-.full:
-        mov     [ds_drawn_len], esi
-        mov     ecx, [chat_text_x]
-        shl     ecx, 16
-        add     ecx, edi
-        call    draw_text_bold
+        mov     ebx, ebp
+        mov     dword [dte_bold], 1
+        call    draw_text_ellipsized
+        mov     dword [dte_bold], 0
+        mov     [ds_drawn_len], eax                     ; in characters
 
 .done:
         pop     eax edi ecx edx esi ebx
@@ -1581,7 +1541,10 @@ draw_login_window:
         test     edx, edx
         jz       .no_status
 
-        mov      eax, [login_status_len]
+; may be the server's error text, so measure it in characters
+        mov      esi, [login_status_len]
+        call     utf8_length
+        mov      esi, eax
         imul     eax, FONT_CHAR_W
         mov      ecx, [xsize]
         sub      ecx, eax
@@ -1590,7 +1553,6 @@ draw_login_window:
         mov      eax, [login_button_top]
         add      eax, LOGIN_BUTTON_H + LOGIN_ERROR_GAP
         add      ecx, eax
-        mov      esi, [login_status_len]
 
 ; pick color and draw the message
         cmp      dword [login_error_flag], 0

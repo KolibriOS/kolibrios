@@ -156,6 +156,73 @@ strlen_asciiz:
 
 
 ;;============================================================================;;
+; utf8_length ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Counts the characters in UTF-8 text (bytes that are not 10xxxxxx).         ;;
+;;----------------------------------------------------------------------------;;
+;> IN : edx = text pointer                                                    ;;
+;>      esi = length in bytes                                                 ;;
+;< OUT: eax = number of characters                                            ;;
+;;============================================================================;;
+utf8_length:
+        push     ebx ecx
+        xor      eax, eax
+        xor      ecx, ecx
+
+.loop:
+        cmp      ecx, esi
+        jae      .done
+        mov      bl, [edx + ecx]
+        and      bl, 0xC0
+        cmp      bl, 0x80
+        je       @f
+        inc      eax
+
+  @@:
+        inc      ecx
+        jmp      .loop
+
+.done:
+        pop      ecx ebx
+        ret
+
+
+;;============================================================================;;
+; utf8_prefix ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Finds the byte length of the first N characters of UTF-8 text.             ;;
+;;----------------------------------------------------------------------------;;
+;> IN : edx = text pointer                                                    ;;
+;>      esi = length in bytes                                                 ;;
+;>      eax = number of characters                                            ;;
+;< OUT: eax = byte length of those characters (at most esi)                   ;;
+;;============================================================================;;
+utf8_prefix:
+        push     ebx ecx
+        mov      ecx, eax                           ; characters left
+        xor      eax, eax
+
+.loop:
+        cmp      eax, esi
+        jae      .done
+        mov      bl, [edx + eax]
+        and      bl, 0xC0
+        cmp      bl, 0x80
+        je       .take                              ; part of the current character
+        test     ecx, ecx
+        jz       .done
+        dec      ecx
+
+.take:
+        inc      eax
+        jmp      .loop
+
+.done:
+        pop      ecx ebx
+        ret
+
+
+;;============================================================================;;
 ; json_cmp_asciiz ;///////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Compares a json_string value's characters against an ASCIIZ string.        ;;

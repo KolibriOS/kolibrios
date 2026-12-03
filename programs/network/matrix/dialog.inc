@@ -208,13 +208,6 @@ dialog_draw_leave_body:
         test     esi, esi
         jz       .done
 
-; characters actually drawn, so the "?" can follow them
-        mov      edi, esi
-        cmp      edi, DIALOG_LEAVE_NAME_CHARS
-        jbe      @f
-        mov      edi, DIALOG_LEAVE_NAME_CHARS
-
-  @@:
         mov      ecx, [dialog_left]
         add      ecx, DIALOG_PAD
         shl      ecx, 16
@@ -222,14 +215,14 @@ dialog_draw_leave_body:
         add      eax, DIALOG_BODY_TOP + SENDER_LINE_H + 4
         add      ecx, eax
 
-        push     ecx edi
         mov      eax, DIALOG_LEAVE_NAME_CHARS
         mov      ebx, COLOR_TXT_ACCENT
         mov      dword [dte_bold], 1
         call     draw_text_ellipsized
         mov      dword [dte_bold], 0
-        pop      edi ecx
 
+; the "?" follows the characters drawn
+        mov      edi, eax
         imul     edi, FONT_CHAR_W
         add      edi, BOLD_X_OFFSET
         shl      edi, 16

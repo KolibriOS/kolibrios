@@ -16,7 +16,7 @@
 ;; Format: 0x00RRGGBB
 
 ;; --- font ---
-FONT_NUM                                equ 1
+FONT_NUM                                equ 3       ; 8x16 UTF-8, lengths are in characters
 FONT_MULT                               equ 1
 FONT_ATTR                               equ (FONT_NUM shl 28) or ((FONT_MULT - 1) shl 24)
 

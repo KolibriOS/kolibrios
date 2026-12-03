@@ -886,9 +886,8 @@ replace_message_body:
         mov      ecx, [ebx + Message.sender_len]
         add      ecx, [replace_frame.replace_length]
         add      ecx, 1
-        mov      eax, ecx
         cld
-        mcall    SF_SYS_MISC, SSF_MEM_ALLOC, eax
+        mcall    SF_SYS_MISC, SSF_MEM_ALLOC, ecx
         test     eax, eax
         jz       .fail
         mov      [replace_frame.replace_block], eax

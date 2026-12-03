@@ -134,8 +134,12 @@ measure_message:
 
         cmp     dword [wrap_line_len], 0
         je      .no_line
-        mov     eax, [wrap_line_len]
-        mov     [mm_last_line_len], eax
+        push    edx esi
+        mov     edx, esi
+        mov     esi, [wrap_line_len]
+        call    utf8_length
+        pop     esi edx
+        mov     [mm_last_line_len], eax                 ; in characters
         add     edi, BODY_LINE_H
 
 .no_line:
@@ -186,7 +190,8 @@ measure_message:
 ;>      esi = text ptr                                                        ;;
 ;>      ecx = length                                                          ;;
 ;>      edx = style                                                           ;;
-;< OUT: edi unchanged                                                         ;;
+;< OUT: eax = width in characters                                             ;;
+;<      edi unchanged                                                         ;;
 ;? Clobbers eax, ebx, ecx, edx, esi                                           ;;
 ;;============================================================================;;
 struct draw_run_locals
@@ -195,11 +200,13 @@ struct draw_run_locals
         textptr         dd ?
         length          dd ?
         style           dd ?
+        chars           dd ?
 ends
 
 draw_styled_run:
         test    ecx, ecx
         jnz      @f
+        xor     eax, eax                                ; nothing drawn
         ret
 
   @@:
@@ -213,6 +220,12 @@ draw_styled_run:
         mov     [drl.textptr], esi
         mov     [drl.length], ecx
         mov     [drl.style], edx
+
+; the font takes a length in characters
+        mov     edx, esi
+        mov     esi, ecx
+        call    utf8_length
+        mov     [drl.chars], eax
 
 ; pick color (URL > code > plain)
         mov     ecx, COLOR_TXT_PRIMARY
@@ -233,7 +246,7 @@ draw_styled_run:
 
 ; text
         mov     edx, [drl.textptr]
-        mov     esi, [drl.length]
+        mov     esi, [drl.chars]
 
         mcall   SF_DRAW_TEXT, ebx, ecx, edx, esi
 
@@ -247,7 +260,7 @@ draw_styled_run:
         add     ebx, [drl.y]
         mov     ecx, COLOR_TXT_PRIMARY
         mov     edx, [drl.textptr]
-        mov     esi, [drl.length]
+        mov     esi, [drl.chars]
         mcall   SF_DRAW_TEXT, ebx, ecx, edx, esi
 
 .not_bold:
@@ -255,7 +268,7 @@ draw_styled_run:
         test    [drl.style], STYLE_STRIKE
         jz      .no_strike
 
-        mov     ebx, [drl.length]
+        mov     ebx, [drl.chars]
         imul    ebx, FONT_CHAR_W
         add     ebx, [drl.x]
         dec     ebx
@@ -276,7 +289,7 @@ draw_styled_run:
         test    [drl.style], STYLE_URL
         jz      .done
 
-        mov     ebx, [drl.length]
+        mov     ebx, [drl.chars]
         imul    ebx, FONT_CHAR_W
         add     ebx, [drl.x]
         dec     ebx
@@ -293,6 +306,7 @@ draw_styled_run:
         mcall   SF_DRAW_LINE, ebx, ecx, edx
 
 .done:
+        mov     eax, [drl.chars]
         add     esp, sizeof.draw_run_locals
         ret
 
@@ -352,9 +366,7 @@ draw_wrapped_text:
         mov     eax, [dwt_x]
         mov     edx, STYLE_PLAIN
         call    draw_styled_run
-
-        mov     eax, [wrap_line_len]
-        mov     [dwt_last_line_len], eax
+        mov     [dwt_last_line_len], eax                ; in characters
         jmp     .line_drawn
 
 .iterate_runs:
@@ -405,7 +417,6 @@ draw_wrapped_text:
 ; length = inter_end - inter_start
         mov     ecx, eax
         sub     ecx, edx
-        mov     [dwt_run_length], ecx
 
 ; text ptr = dwt_body_base + inter_start
         mov     esi, [dwt_body_base]
@@ -420,7 +431,6 @@ draw_wrapped_text:
         call    draw_styled_run
 
 ; update x_chars
-        mov     eax, [dwt_run_length]
         add     [dwt_x_chars], eax
 
 .next_run:
@@ -457,7 +467,7 @@ draw_wrapped_text:
 ;> IN : ecx = packed <x,y>                                                    ;;
 ;>      ebp = color                                                           ;;
 ;>      edx = text                                                            ;;
-;>      esi = len                                                             ;;
+;>      esi = length in bytes                                                 ;;
 ;< OUT: none                                                                  ;;
 ;;============================================================================;;
 draw_dte:
@@ -466,6 +476,8 @@ draw_dte:
         call     draw_text_bold
         ret
 .plain:
+        call     utf8_length
+        mov      esi, eax                               ; the font takes characters
         mcall    SF_DRAW_TEXT, ecx, ebp, edx, esi
         ret
 
