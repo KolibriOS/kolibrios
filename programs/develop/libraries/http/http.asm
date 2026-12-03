@@ -1,6 +1,6 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;                                                                 ;;
-;; Copyright (C) KolibriOS team 2004-2025. All rights reserved.    ;;
+;; Copyright (C) KolibriOS team 2004-2026. All rights reserved.    ;;
 ;; Distributed under terms of the GNU General Public License       ;;
 ;;                                                                 ;;
 ;;  HTTP library for KolibriOS                                     ;;
@@ -38,6 +38,7 @@ include '../../../debug-fdo.inc'
 
 include '../../../network.inc'
 include 'http.inc'
+include 'mbedtls.inc'
 
 virtual at 0
         http_msg http_msg
@@ -117,6 +118,10 @@ lib_init: ;//////////////////////////////////////////////////////////////////;;
         mov     [proxyPort], eax
         invoke  ini.get_str, inifile, sec_proxy, key_user, proxyUser, 256, proxyUser
         invoke  ini.get_str, inifile, sec_proxy, key_password, proxyPassword, 256, proxyPassword
+
+; load https settings
+        invoke  ini.get_str, inifile, sec_https, key_mbedtls, mbedtls_path, 256, def_mbedtls
+        invoke  ini.get_str, inifile, sec_https, key_capath, ca_path, 256, def_capath
         popa
 
   .ok:
@@ -172,14 +177,13 @@ proc HTTP_disconnect identifier ;///////////////////////////////////////////////
         mov     ebp, [identifier]
 
         test    [ebp + http_msg.flags], FLAG_CONNECTED
-        jz      .error
-        and     [ebp + http_msg.flags], not FLAG_CONNECTED
-        mcall   close, [ebp + http_msg.socket]
+        jz      .already_closed
 
+        stdcall http_close_connection, ebp
         popa
         ret
 
-  .error:
+  .already_closed:
         DEBUGF  1, "Cannot close already closed connection!\n"
         popa
         ret
@@ -196,158 +200,16 @@ proc HTTP_free identifier ;/////////////////////////////////////////////////////
 ;;------------------------------------------------------------------------------------------------;;
 ;< none                                                                                           ;;
 ;;================================================================================================;;
+
         DEBUGF  1, "HTTP_free: 0x%x\n", [identifier]
         pusha
         mov     ebp, [identifier]
 
-        test    [ebp + http_msg.flags], FLAG_CONNECTED
-        jz      .not_connected
-        and     [ebp + http_msg.flags], not FLAG_CONNECTED
-        mcall   close, [ebp + http_msg.socket]
+        stdcall http_close_connection, ebp
 
-  .not_connected:
         invoke  mem.free, [ebp + http_msg.content_ptr]
         invoke  mem.free, ebp
         popa
-        ret
-
-endp
-
-
-
-;;================================================================================================;;
-proc HTTP_get URL, identifier, flags, add_header ;////////////////////////////////////////////////;;
-;;------------------------------------------------------------------------------------------------;;
-;? Initiates a HTTP connection, using 'GET' method.                                               ;;
-;;------------------------------------------------------------------------------------------------;;
-;> URL                  = pointer to ASCIIZ URL                                                   ;;
-;> identifier           = Identifier of an already open connection, or NULL to create a new one.  ;;
-;> flags                = Flags indicating how to threat the connection.                          ;;
-;> add_header           = pointer to additional header parameters (ASCIIZ), or NULL for none.     ;;
-;;------------------------------------------------------------------------------------------------;;
-;< eax = 0 (error) / buffer ptr                                                                   ;;
-;;================================================================================================;;
-locals
-        hostname        dd ?
-        pageaddr        dd ?
-        socketnum       dd ?
-        buffer          dd ?
-        port            dd ?
-endl
-
-        and     [flags], 0xff00       ; filter out invalid flags
-
-        pusha
-
-; split the URL into hostname and pageaddr
-        stdcall parse_url, [URL]
-        test    eax, eax
-        jz      .error
-        mov     [hostname], eax
-        mov     [pageaddr], ebx
-        mov     [port], ecx
-
-        mov     eax, [identifier]
-        test    eax, eax
-        jz      .open_new
-        test    [eax + http_msg.flags], FLAG_CONNECTED
-        jz      .error
-        mov     eax, [eax + http_msg.socket]
-        mov     [socketnum], eax
-        jmp     .send_request
-
-; Connect to the other side.
-  .open_new:
-        stdcall open_connection, [hostname], [port]
-        test    eax, eax
-        jz      .error
-        mov     [socketnum], eax
-
-; Create the HTTP request.
-  .send_request:
-        invoke  mem.alloc, [buffersize]
-        test    eax, eax
-        jz      .error
-        mov     [buffer], eax
-        mov     edi, eax
-        DEBUGF  1, "Buffer allocated: 0x%x\n", eax
-
-        mov     esi, str_get
-        copy_till_zero
-
-; If we are using a proxy, send complete URL, otherwise send only page address.
-        cmp     [proxyAddr], 0
-        je      .no_proxy
-        mov     esi, str_http           ; prepend 'http://'
-        copy_till_zero
-        mov     esi, [hostname]
-        copy_till_zero
-  .no_proxy:
-        mov     esi, [pageaddr]
-        copy_till_zero
-
-        mov     esi, str_http11
-        mov     ecx, str_http11.length
-        rep     movsb
-
-        mov     esi, [hostname]
-        copy_till_zero
-
-        cmp     byte[proxyUser], 0
-        je      @f
-        call    append_proxy_auth_header
-  @@:
-
-        mov     ax, 0x0a0d
-        stosw
-
-        mov     esi, [add_header]
-        test    esi, esi
-        jz      @f
-        copy_till_zero
-  @@:
-
-        mov     esi, str_close
-        mov     ecx, str_close.length
-        test    [flags], FLAG_KEEPALIVE
-        jz      @f
-        mov     esi, str_keep
-        mov     ecx, str_keep.length
-  @@:
-        rep     movsb
-
-        mov     byte[edi], 0
-        DEBUGF  1, "Request:\n%s", [buffer]
-
-; Free unused memory
-        push    edi
-        invoke  mem.free, [pageaddr]
-        invoke  mem.free, [hostname]
-        pop     esi
-
-; Send the request
-        sub     esi, [buffer]   ; length
-        xor     edi, edi        ; flags
-        mcall   send, [socketnum], [buffer]
-        test    eax, eax
-        jz      .error
-        DEBUGF  1, "Request has been sent to server.\n"
-
-        cmp     [identifier], 0
-        je      .new_connection
-        invoke  mem.free, [buffer]
-        mov     eax, [identifier]
-        mov     [buffer], eax
-  .new_connection:
-        HTTP_init_buffer [buffer], [socketnum], [flags]
-        popa
-        mov     eax, [buffer]   ; return buffer ptr
-        ret
-
-  .error:
-        DEBUGF  2, "HTTP GET error!\n"
-        popa
-        xor     eax, eax        ; return 0 = error
         ret
 
 endp
@@ -367,129 +229,71 @@ proc HTTP_head URL, identifier, flags, add_header ;/////////////////////////////
 ;;------------------------------------------------------------------------------------------------;;
 ;< eax = 0 (error) / buffer ptr                                                                   ;;
 ;;================================================================================================;;
-locals
-        hostname        dd ?
-        pageaddr        dd ?
-        socketnum       dd ?
-        buffer          dd ?
-        port            dd ?
-endl
 
-        and     [flags], 0xff00         ; filter out invalid flags
-
-        pusha
-; split the URL into hostname and pageaddr
-        stdcall parse_url, [URL]
-        test    eax, eax
-        jz      .error
-        mov     [hostname], eax
-        mov     [pageaddr], ebx
-        mov     [port], ecx
-
-        mov     eax, [identifier]
-        test    eax, eax
-        jz      .open_new
-        test    [eax + http_msg.flags], FLAG_CONNECTED
-        jz      .error
-        mov     eax, [eax + http_msg.socket]
-        mov     [socketnum], eax
-        jmp     .send_request
-
-; Connect to the other side.
-  .open_new:
-        stdcall open_connection, [hostname], [port]
-        test    eax, eax
-        jz      .error
-        mov     [socketnum], eax
-
-; Create the HTTP request.
-  .send_request:
-        invoke  mem.alloc, [buffersize]
-        test    eax, eax
-        jz      .error
-        mov     [buffer], eax
-        mov     edi, eax
-        DEBUGF  1, "Buffer has been allocated.\n"
-
-        mov     esi, str_head
-        copy_till_zero
-
-; If we are using a proxy, send complete URL, otherwise send only page address.
-        cmp     [proxyAddr], 0
-        je      .no_proxy
-        mov     esi, str_http           ; prepend 'http://'
-        copy_till_zero
-        mov     esi, [hostname]
-        copy_till_zero
-  .no_proxy:
-        mov     esi, [pageaddr]
-        copy_till_zero
-
-        mov     esi, str_http11
-        mov     ecx, str_http11.length
-        rep     movsb
-
-        mov     esi, [hostname]
-        copy_till_zero
-
-        cmp     byte[proxyUser], 0
-        je      @f
-        call    append_proxy_auth_header
-  @@:
-
-        mov     ax, 0x0a0d
-        stosw
-
-        mov     esi, [add_header]
-        test    esi, esi
-        jz      @f
-        copy_till_zero
-  @@:
-
-        mov     esi, str_close
-        mov     ecx, str_close.length
-        test    [flags], FLAG_KEEPALIVE
-        jz      @f
-        mov     esi, str_keep
-        mov     ecx, str_keep.length
-  @@:
-        rep     movsb
-
-        mov     byte[edi], 0
-        DEBUGF  1, "Request:\n%s", [buffer]
-
-; Free unused memory
-        push    edi
-        invoke  mem.free, [pageaddr]
-        invoke  mem.free, [hostname]
-        pop     esi
-
-; Send the request
-        sub     esi, [buffer]   ; length
-        xor     edi, edi        ; flags
-        mcall   send, [socketnum], [buffer]
-        test    eax, eax
-        jz      .error
-        DEBUGF  1, "Request has been sent to server.\n"
-
-        cmp     [identifier], 0
-        je      .new_connection
-        invoke  mem.free, [buffer]
-        mov     eax, [identifier]
-        mov     [buffer], eax
-  .new_connection:
-        HTTP_init_buffer [buffer], [socketnum], [flags]
-        popa
-        mov     eax, [buffer]   ; return buffer ptr
+        stdcall http_handle_request, str_head, 0, [URL], [identifier], [flags], [add_header], 0, 0
         ret
-
-  .error:
-        DEBUGF  2, "HTTP HEAD error!\n"
-        popa
-        xor     eax, eax        ; return 0 = error
-        ret
-
 endp
+
+
+
+;;================================================================================================;;
+proc HTTP_get URL, identifier, flags, add_header ;////////////////////////////////////////////////;;
+;;------------------------------------------------------------------------------------------------;;
+;? Initiates a HTTP connection, using 'GET' method.                                               ;;
+;;------------------------------------------------------------------------------------------------;;
+;> URL                  = pointer to ASCIIZ URL                                                   ;;
+;> identifier           = Identifier of an already open connection, or NULL to create a new one.  ;;
+;> flags                = Flags indicating how to threat the connection.                          ;;
+;> add_header           = pointer to additional header parameters (ASCIIZ), or NULL for none.     ;;
+;;------------------------------------------------------------------------------------------------;;
+;< eax = 0 (error) / buffer ptr                                                                   ;;
+;;================================================================================================;;
+
+        stdcall http_handle_request, str_get, 0, [URL], [identifier], [flags], [add_header], 0, 0
+        ret
+endp
+
+
+
+;;================================================================================================;;
+proc HTTP_delete URL, identifier, flags, add_header ;/////////////////////////////////////////////;;
+;;------------------------------------------------------------------------------------------------;;
+;? Initiates a HTTP connection, using 'DELETE' method.                                            ;;
+;;------------------------------------------------------------------------------------------------;;
+;> URL                  = pointer to ASCIIZ URL                                                   ;;
+;> identifier           = Identifier of an already open connection, or NULL to create a new one.  ;;
+;> flags                = Flags indicating how to threat the connection.                          ;;
+;> add_header           = pointer to additional header parameters (ASCIIZ), or NULL for none.     ;;
+;;------------------------------------------------------------------------------------------------;;
+;< eax = 0 (error) / buffer ptr                                                                   ;;
+;;================================================================================================;;
+
+        stdcall http_handle_request, str_delete, 0, [URL], [identifier], [flags], [add_header], 0, 0
+        ret
+endp
+
+
+
+;;================================================================================================;;
+proc HTTP_put URL, identifier, flags, add_header, content_type, content_length ;//////////////////;;
+;;------------------------------------------------------------------------------------------------;;
+;? Initiates a HTTP connection, using 'PUT' method.                                               ;;
+;? This method is used to send/replace data on the HTTP server                                    ;;
+;;------------------------------------------------------------------------------------------------;;
+;> URL                  = pointer to ASCIIZ URL                                                   ;;
+;> identifier           = Identifier of an already open connection, or NULL to create a new one.  ;;
+;> flags                = Flags indicating how to threat the connection.                          ;;
+;> add_header           = pointer to additional header parameters (ASCIIZ), or NULL for none.     ;;
+;> content_type         = pointer to ASCIIZ string containing content type                        ;;
+;> content_length       = length of content (in bytes)                                            ;;
+;;------------------------------------------------------------------------------------------------;;
+;< eax = 0 (error) / buffer ptr (aka Identifier)                                                  ;;
+;;================================================================================================;;
+
+        stdcall http_handle_request, str_put, 1, [URL], [identifier], [flags], [add_header], [content_type], [content_length]
+        ret
+endp
+
 
 
 ;;================================================================================================;;
@@ -507,146 +311,9 @@ proc HTTP_post URL, identifier, flags, add_header, content_type, content_length 
 ;;------------------------------------------------------------------------------------------------;;
 ;< eax = 0 (error) / buffer ptr (aka Identifier)                                                  ;;
 ;;================================================================================================;;
-locals
-        hostname        dd ?
-        pageaddr        dd ?
-        socketnum       dd ?
-        buffer          dd ?
-        port            dd ?
-endl
 
-        DEBUGF  1, "HTTP POST (%s).\n", [URL]
-
-        and     [flags], 0xff00       ; filter out invalid flags
-
-        pusha
-; split the URL into hostname and pageaddr
-        stdcall parse_url, [URL]
-        test    eax, eax
-        jz      .error
-        mov     [hostname], eax
-        mov     [pageaddr], ebx
-        mov     [port], ecx
-
-        mov     eax, [identifier]
-        test    eax, eax
-        jz      .open_new
-        test    [eax + http_msg.flags], FLAG_CONNECTED
-        jz      .error
-        mov     eax, [eax + http_msg.socket]
-        mov     [socketnum], eax
-        jmp     .send_request
-
-; Connect to the other side.
-  .open_new:
-        DEBUGF  1, "Opening new connection.\n"
-        stdcall open_connection, [hostname], [port]
-        test    eax, eax
-        jz      .error
-        mov     [socketnum], eax
-
-; Create the HTTP request.
-  .send_request:
-        invoke  mem.alloc, [buffersize]
-        test    eax, eax
-        jz      .error
-        mov     [buffer], eax
-        mov     edi, eax
-        DEBUGF  1, "Buffer has been allocated.\n"
-
-        mov     esi, str_post
-        copy_till_zero
-
-; If we are using a proxy, send complete URL, otherwise send only page address.
-        cmp     [proxyAddr], 0
-        je      .no_proxy
-        mov     esi, str_http           ; prepend 'http://'
-        copy_till_zero
-        mov     esi, [hostname]
-        copy_till_zero
-  .no_proxy:
-        mov     esi, [pageaddr]
-        copy_till_zero
-
-        mov     esi, str_http11
-        mov     ecx, str_http11.length
-        rep     movsb
-
-        mov     esi, [hostname]
-        copy_till_zero
-
-        mov     esi, str_post_cl
-        mov     ecx, str_post_cl.length
-        rep     movsb
-
-        mov     eax, [content_length]
-        call    eax_ascii_dec
-
-        mov     esi, str_post_ct
-        mov     ecx, str_post_ct.length
-        rep     movsb
-
-        mov     esi, [content_type]
-        copy_till_zero
-
-        cmp     byte[proxyUser], 0
-        je      @f
-        call    append_proxy_auth_header
-  @@:
-
-        mov     ax, 0x0a0d
-        stosw
-
-        mov     esi, [add_header]
-        test    esi, esi
-        jz      @f
-        copy_till_zero
-  @@:
-
-        mov     esi, str_close
-        mov     ecx, str_close.length
-        test    [flags], FLAG_KEEPALIVE
-        jz      @f
-        mov     esi, str_keep
-        mov     ecx, str_keep.length
-  @@:
-        rep     movsb
-
-        mov     byte[edi], 0
-        DEBUGF  1, "Request:\n%s", [buffer]
-
-; Free unused memory
-        push    edi
-        invoke  mem.free, [pageaddr]
-        invoke  mem.free, [hostname]
-        pop     esi
-
-; Send the request
-        sub     esi, [buffer]   ; length
-        xor     edi, edi        ; flags
-        mcall   send, [socketnum], [buffer]
-        test    eax, eax
-        jz      .error
-        DEBUGF  1, "Request has been sent to server.\n"
-
-        cmp     [identifier], 0
-        je      .new_connection
-        invoke  mem.free, [buffer]
-        mov     eax, [identifier]
-        mov     [buffer], eax
-  .new_connection:
-        HTTP_init_buffer [buffer], [socketnum], [flags]
-        popa
-        mov     eax, [buffer]   ; return buffer ptr
-        DEBUGF  1, "HTTP POST complete.\n"
+        stdcall http_handle_request, str_post, 1, [URL], [identifier], [flags], [add_header], [content_type], [content_length]
         ret
-
-  .error:
-        DEBUGF  2, "HTTP POST error!\n"
-        popa
-        xor     eax, eax        ; return 0 = error
-        ret
-
 endp
 
 
@@ -705,8 +372,52 @@ proc HTTP_receive identifier ;//////////////////////////////////////////////////
         jz      @f
         xor     edi, edi
   @@:
+        test    [ebp + http_msg.flags], FLAG_HTTPS          ; HTTPS?
+        jnz     .https_recv
+
         mcall   recv, [ebp + http_msg.socket], [ebp + http_msg.write_ptr], \
                       [ebp + http_msg.buffer_length]
+        jmp     .done
+
+  .https_recv:
+        stdcall tls_map_get, [ebp + http_msg.socket]
+        test    eax, eax
+        jz      .https_err
+        
+        cinvoke mbedtls_ssl_read, ebx, [ebp + http_msg.write_ptr], [ebp + http_msg.buffer_length]
+        
+        cmp     eax, MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET
+        je      .https_recv
+        cmp     eax, MBEDTLS_ERR_SSL_WANT_READ
+        je      .https_retry
+        cmp     eax, MBEDTLS_ERR_SSL_WANT_WRITE
+        je      .https_retry
+        cmp     eax, 0
+        jl      .https_err_check_close
+
+        jmp     .done
+
+  .https_retry:
+        mcall   26, 9
+        sub     eax, [ebp + http_msg.timestamp]
+        cmp     eax, TIMEOUT
+        ja      .err_timeout
+        popa
+        xor     eax, eax
+        dec     eax
+        ret
+
+  .https_err_check_close:
+        cmp     eax, MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY      ; peer closed the connection?
+        jne     .https_err
+        xor     eax, eax
+        jmp     .done
+
+  .https_err:
+        DEBUGF  1, "mbedtls_ssl_read error: 0x%x\n", eax
+        mov     eax, 0xffffffff
+
+  .done:
         cmp     eax, 0xffffffff
         je      .check_socket
 
@@ -1134,8 +845,7 @@ proc HTTP_receive identifier ;//////////////////////////////////////////////////
         or      [ebp + http_msg.flags], FLAG_GOT_ALL_DATA
         test    [ebp + http_msg.flags], FLAG_KEEPALIVE
         jnz     @f
-        mcall   close, [ebp + http_msg.socket]
-        and     [ebp + http_msg.flags], not FLAG_CONNECTED
+        stdcall http_close_connection, ebp
   @@:
         popa
         xor     eax, eax
@@ -1161,8 +871,7 @@ proc HTTP_receive identifier ;//////////////////////////////////////////////////
 
   .server_closed:
         DEBUGF  1, "server closed connection, transfer complete?\n"
-        mcall   close, [ebp + http_msg.socket]
-        and     [ebp + http_msg.flags], not FLAG_CONNECTED
+        stdcall http_close_connection, ebp
         test    [ebp + http_msg.flags], FLAG_GOT_HEADER
         jz      .err_server_closed
         test    [ebp + http_msg.flags], FLAG_CONTENT_LENGTH
@@ -1193,8 +902,7 @@ proc HTTP_receive identifier ;//////////////////////////////////////////////////
         DEBUGF  2, "ERROR: socket error %u\n", ebx
         or      [ebp + http_msg.flags], FLAG_SOCKET_ERROR
   .abort:
-        and     [ebp + http_msg.flags], not FLAG_CONNECTED
-        mcall   close, [ebp + http_msg.socket]
+        stdcall http_close_connection, ebp
   .connection_closed:
   .continue:
         popa
@@ -1254,10 +962,17 @@ alloc_contentbuff:
         mov     [ebp + http_msg.write_ptr], eax
 
 ; Shrink header buffer
+        test    [ebp + http_msg.flags], FLAG_KEEPALIVE
+        jnz     .skip_shrink
+
         mov     eax, http_msg.http_header
         add     eax, [ebp + http_msg.header_length]
         invoke  mem.realloc, ebp, eax
         or      eax, eax
+        ret
+
+  .skip_shrink:
+        mov     eax, 1
         ret
 
   .no_ram:
@@ -1296,11 +1011,58 @@ proc HTTP_send identifier, dataptr, datalength ;////////////////////////////////
         mov     edx, [identifier]
         test    [edx + http_msg.flags], FLAG_CONNECTED
         jz      .fail
+
+        test    [edx + http_msg.flags], FLAG_HTTPS
+        jnz     .https_send
+
         mcall   send, [edx + http_msg.socket], [dataptr], [datalength], 0
         pop     edi esi edx ecx ebx
         ret
 
+  .https_send:
+        stdcall tls_map_get, [edx + http_msg.socket]        ; get the TLS contexts for this socket
+        test    eax, eax
+        jz      .fail
+
+        mov     esi, [datalength]
+        mov     edx, 1000                       ; 10 second timeout counter
+
+  .tls_write_loop:
+        push    edx
+        cinvoke mbedtls_ssl_write, ebx, [dataptr], [datalength]
+        pop     edx
+        
+        cmp     eax, MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET
+        je      .yield
+        cmp     eax, MBEDTLS_ERR_SSL_WANT_READ
+        je      .yield
+        cmp     eax, MBEDTLS_ERR_SSL_WANT_WRITE
+        je      .yield
+        
+        cmp     eax, 0
+        jle     .fail
+
+        mov     edx, 1000                 ; reset timeout counter on successful write
+        add     [dataptr], eax            ; advance the buffer pointer
+        sub     [datalength], eax         ; decrease the remaining length
+        jz      .done
+        jmp     .tls_write_loop
+
+  .yield:
+        dec     edx
+        jz      .fail
+
+        mcall   5, 1            ; yield 10ms
+        jmp     .tls_write_loop
+  
+  .done:
+        mov     eax, esi
+        pop     edi esi edx ecx ebx
+        ret
+
   .fail:
+        DEBUGF  1, "ERROR: HTTP_send failed\n"
+
         pop     edi esi edx ecx ebx
         xor     eax, eax
         dec     eax
@@ -1566,6 +1328,1121 @@ endp
 
 
 
+;;=======================================================================================================================;;
+proc http_handle_request method_str, has_payload, URL, identifier, flags, add_header, content_type, content_length ;/////;;
+;;-----------------------------------------------------------------------------------------------------------------------;;
+;? Handles connection, formatting, sending, and cleanup for all HTTP methods.                                            ;;
+;;-----------------------------------------------------------------------------------------------------------------------;;
+;> has_payload          = flag indicating if the request has a payload                                                   ;;
+;> method_str           = pointer to method string (e.g. str_get)                                                        ;;
+;> URL                  = pointer to ASCIIZ URL                                                                          ;;
+;> identifier           = Identifier of an already open connection, or NULL to create a new one.                         ;;
+;> flags                = Flags indicating how to threat the connection.                                                 ;;
+;> add_header           = pointer to additional header parameters (ASCIIZ), or NULL for none.                            ;;
+;> content_type         = pointer to ASCIIZ string containing content type                                               ;;
+;> content_length       = length of content (in bytes)                                                                   ;;
+;;-----------------------------------------------------------------------------------------------------------------------;;
+;< eax = 0 (error) / buffer ptr                                                                                          ;;
+;;=======================================================================================================================;;
+
+locals
+        hostname        dd ?
+        pageaddr        dd ?
+        socketnum       dd ?
+        buffer          dd ?
+        req_length      dd ?
+        opened_new      dd ?
+endl
+        and     [flags], 0xff00       ; filter out invalid flags
+        mov     [buffer], 0
+        mov     [opened_new], 0
+        
+        pusha
+
+        DEBUGF  1, "HTTP %s (%s).\n", [method_str], [URL]
+
+        cmp     [identifier], 0
+        jne     @f
+        mov     [opened_new], 1
+
+@@:
+; Setup Connection
+        lea     edx, [flags]
+        stdcall http_setup_connection, [URL], [identifier], edx
+        test    eax, eax
+        jz      .error
+        mov     [socketnum], eax
+        mov     [hostname], ebx
+        mov     [pageaddr], ecx
+
+
+; Create the HTTP request string
+        stdcall http_format_request_string, [method_str], [has_payload], [hostname], [pageaddr], [flags], [add_header], [content_type], [content_length]
+        test    eax, eax
+        jz      .abort
+        mov     [buffer], eax
+        mov     [req_length], ecx
+        DEBUGF  1, "Request:\n%s", [buffer]
+
+
+; Send the request and initialize the http_msg structure
+        stdcall http_send_and_init, [socketnum], [buffer], [req_length], [identifier], [flags]
+        test    eax, eax
+        jz      .abort_free_buf
+        mov     [buffer], eax
+        jmp     .cleanup
+
+  .abort_free_buf:
+        invoke  mem.free, [buffer]
+        mov     [buffer], 0
+        jmp     .abort
+
+  .abort:
+        cmp     [opened_new], 0
+        jz      .cleanup
+
+; Close the connection if it was opened
+        stdcall http_close_socket, [socketnum], [flags]
+        jmp     .cleanup
+
+; Free unused memory
+  .cleanup:
+        invoke  mem.free, [pageaddr]
+        invoke  mem.free, [hostname]
+
+        popa
+        mov     eax, [buffer]
+        ret
+
+  .error:
+        DEBUGF  1, "HTTP request error!\n"
+        popa
+        xor     eax, eax
+        ret
+endp
+
+
+
+;;================================================================================================;;
+proc acquire_tls_lock ;///////////////////////////////////////////////////////////////////////////;;
+;;------------------------------------------------------------------------------------------------;;
+;? Serialises access to the global tls_session_table.                                             ;;
+;;------------------------------------------------------------------------------------------------;;
+;< none                                                                                           ;;
+;;================================================================================================;;
+
+        mov     eax, 1
+
+  .spin:
+        xchg    eax, [tls_lock]
+        test    eax, eax
+        jz      .locked
+        mcall   5, 1                    ; yield 10 ms
+        mov     eax, 1
+        jmp     .spin
+
+  .locked:
+        ret
+endp
+
+
+
+;;================================================================================================;;
+proc release_tls_lock ;///////////////////////////////////////////////////////////////////////////;;
+;;------------------------------------------------------------------------------------------------;;
+;? Releases the global tls_session_table lock.                                                    ;;
+;;------------------------------------------------------------------------------------------------;;
+;< none                                                                                           ;;
+;;================================================================================================;;
+
+        mov     dword [tls_lock], 0
+        ret
+endp
+
+
+
+;;================================================================================================;;
+proc acquire_url_lock ;///////////////////////////////////////////////////////////////////////////;;
+;;------------------------------------------------------------------------------------------------;;
+;? Serialises access to the global url_session_table.                                             ;;
+;;------------------------------------------------------------------------------------------------;;
+;< none                                                                                           ;;
+;;================================================================================================;;
+
+        mov     eax, 1
+
+  .spin:
+        xchg    eax, [url_lock]
+        test    eax, eax
+        jz      .locked
+        mcall   5, 1                    ; yield 10 ms
+        mov     eax, 1
+        jmp     .spin
+
+  .locked:
+        ret
+endp
+
+
+
+;;================================================================================================;;
+proc release_url_lock ;///////////////////////////////////////////////////////////////////////////;;
+;;------------------------------------------------------------------------------------------------;;
+;? Releases the global url_session_table lock.                                                    ;;
+;;------------------------------------------------------------------------------------------------;;
+;< none                                                                                           ;;
+;;================================================================================================;;
+
+        mov     dword [url_lock], 0
+        ret
+endp
+
+
+
+;;================================================================================================;;
+proc tls_map_add socketnum, net_ctx, ssl_ctx, conf_ctx ;//////////////////////////////////////////;;
+;;------------------------------------------------------------------------------------------------;;
+;? Registers a secure socket mapping within the global TLS session table.                         ;;
+;;------------------------------------------------------------------------------------------------;;
+;> socketnum            = TCP socket number                                                       ;;
+;> net_ctx              = pointer to mbedtls_net_context                                          ;;
+;> ssl_ctx              = pointer to mbedtls_ssl_context                                          ;;
+;> conf_ctx             = pointer to mbedtls_ssl_config                                           ;;
+;;------------------------------------------------------------------------------------------------;;
+;< eax = 1 on success, 0 if table is full                                                         ;;
+;;================================================================================================;;
+
+        stdcall acquire_tls_lock
+
+        mov     eax, tls_session_table
+        mov     ecx, MAX_TLS_CONNECTIONS
+
+  .loop:
+        cmp     dword[eax], 0       ; is this slot empty?
+        je      .found
+        add     eax, 16             ; advance to next entry
+        dec     ecx
+        jnz     .loop
+        
+  .fail:
+        stdcall release_tls_lock
+        xor     eax, eax            ; table is full
+        ret
+        
+  .found:
+        push    ebx
+        mov     ebx, [socketnum]
+        mov     [eax], ebx
+        mov     ebx, [net_ctx]
+        mov     [eax+4], ebx
+        mov     ebx, [ssl_ctx]
+        mov     [eax+8], ebx
+        mov     ebx, [conf_ctx]
+        mov     [eax+12], ebx
+        pop     ebx
+
+        stdcall release_tls_lock
+
+        mov     eax, 1              ; success
+        ret
+endp
+
+
+
+;;================================================================================================;;
+proc tls_map_get socketnum ;//////////////////////////////////////////////////////////////////////;;
+;;------------------------------------------------------------------------------------------------;;
+;? Retrieves the Mbed TLS contexts associated with a specific socket number.                      ;;
+;;------------------------------------------------------------------------------------------------;;
+;> socketnum            = TCP socket number to look up                                            ;;
+;;------------------------------------------------------------------------------------------------;;
+;< eax = net_ctx pointer (0 if not found)                                                         ;;
+;< ebx = ssl_ctx pointer                                                                          ;;
+;< ecx = conf_ctx pointer                                                                         ;;
+;;================================================================================================;;
+
+        stdcall acquire_tls_lock
+
+        mov     edx, tls_session_table
+        mov     eax, MAX_TLS_CONNECTIONS
+
+  .loop:
+        mov     ecx, [socketnum]
+        cmp     [edx], ecx          ; match found?
+        je      .found
+        add     edx, 16             ; advance to next entry
+        dec     eax
+        jnz     .loop
+        
+        stdcall release_tls_lock
+        xor     eax, eax            ; socket not found
+        ret
+        
+  .found:
+        mov     eax, [edx+4]        ; net_ctx
+        mov     ebx, [edx+8]        ; ssl_ctx
+        mov     ecx, [edx+12]       ; conf_ctx
+
+        stdcall release_tls_lock
+        ret
+endp
+
+
+
+;;================================================================================================;;
+proc tls_map_remove socketnum ;///////////////////////////////////////////////////////////////////;;
+;;------------------------------------------------------------------------------------------------;;
+;? Unregisters and clears a socket mapping entry from the global TLS session table.               ;;
+;;------------------------------------------------------------------------------------------------;;
+;> socketnum            = TCP socket number to remove                                             ;;
+;;------------------------------------------------------------------------------------------------;;
+;< none                                                                                           ;;
+;;================================================================================================;;
+
+        stdcall acquire_tls_lock
+
+        mov     eax, tls_session_table
+        mov     ecx, MAX_TLS_CONNECTIONS
+
+  .loop:
+        mov     edx, [socketnum]
+        cmp     [eax], edx          ; target entry found?
+        je      .found
+        add     eax, 16             ; advance to next entry
+        dec     ecx
+        jnz     .loop
+        jmp     .done               ; socket not found, nothing to remove
+        
+  .found:
+        mov     dword[eax], 0       ; clear the socket number
+        mov     dword[eax+4], 0     ; clear the net_ctx pointer
+        mov     dword[eax+8], 0     ; clear the ssl_ctx pointer
+        mov     dword[eax+12], 0    ; clear the conf_ctx pointer
+        
+  .done:
+        stdcall release_tls_lock
+        ret
+endp
+
+
+
+;;================================================================================================;;
+proc url_map_add socketnum, hostname, port ;//////////////////////////////////////////////////////;;
+;;------------------------------------------------------------------------------------------------;;
+;? Records the hostname and port that a socket was opened for.                                    ;;
+;;------------------------------------------------------------------------------------------------;;
+;> socketnum            = TCP socket number                                                       ;;
+;> hostname             = pointer to ASCIIZ hostname                                              ;;
+;> port                 = port number in host byte order                                          ;;
+;;------------------------------------------------------------------------------------------------;;
+;< eax = 1 on success, 0 if the table is full                                                     ;;
+;;================================================================================================;;
+
+        stdcall acquire_url_lock
+
+        mov     edi, url_session_table
+        mov     ecx, MAX_URL_CONNECTIONS
+
+  .loop:
+        cmp     dword [edi], 0
+        je      .found
+        mov     eax, [socketnum]
+        cmp     [edi], eax
+        je      .found              ; overwrite stale entry for this socket
+        add     edi, 264
+        dec     ecx
+        jnz     .loop
+
+; table full
+        stdcall release_url_lock
+        xor     eax, eax
+        ret
+
+  .found:
+        mov     edx, edi
+
+        mov     eax, [socketnum]
+        mov     [edx], eax
+
+; copy hostname into the table
+        lea     edi, [edx + 4]
+        mov     esi, [hostname]
+        mov     ecx, 255
+
+  .copy_host:
+        lodsb
+        stosb
+        test    al, al
+        jz      .copy_done
+        dec     ecx
+        jnz     .copy_host
+        mov     byte [edi], 0
+
+  .copy_done:
+
+        mov     eax, [port]
+        mov     [edx + 260], eax
+
+        stdcall release_url_lock
+        mov     eax, 1
+        ret
+endp
+
+
+
+;;================================================================================================;;
+proc url_map_get socketnum ;//////////////////////////////////////////////////////////////////////;;
+;;------------------------------------------------------------------------------------------------;;
+;? Looks up the URL information recorded for a socket.                                            ;;
+;;------------------------------------------------------------------------------------------------;;
+;> socketnum            = TCP socket number                                                       ;;
+;;------------------------------------------------------------------------------------------------;;
+;< eax = pointer to entry, or 0 if not found                                                      ;;
+;;================================================================================================;;
+
+        stdcall acquire_url_lock
+
+        mov     edx, url_session_table
+        mov     ecx, MAX_URL_CONNECTIONS
+
+  .loop:
+        mov     eax, [socketnum]
+        cmp     [edx], eax
+        je      .found
+        add     edx, 264
+        dec     ecx
+        jnz     .loop
+
+        stdcall release_url_lock
+        xor     eax, eax
+        ret
+
+  .found:
+        mov     eax, edx
+        stdcall release_url_lock
+        ret
+endp
+
+
+
+;;================================================================================================;;
+proc url_map_remove socketnum ;///////////////////////////////////////////////////////////////////;;
+;;------------------------------------------------------------------------------------------------;;
+;? Removes the URL information for a socket.                                                      ;;
+;;------------------------------------------------------------------------------------------------;;
+;> socketnum            = TCP socket number                                                       ;;
+;;------------------------------------------------------------------------------------------------;;
+;< none                                                                                           ;;
+;;================================================================================================;;
+
+        push    eax ecx edx
+        stdcall acquire_url_lock
+
+        mov     edx, url_session_table
+        mov     ecx, MAX_URL_CONNECTIONS
+
+  .loop:
+        mov     eax, [socketnum]
+        cmp     [edx], eax
+        je      .found
+        add     edx, 264
+        dec     ecx
+        jnz     .loop
+        jmp     .done
+
+  .found:
+; note: the hostname slot is overwritten on the next add so no need to clear it here
+        mov     dword [edx], 0
+        mov     dword [edx + 260], 0
+
+  .done:
+        stdcall release_url_lock
+        pop     edx ecx eax
+        ret
+endp
+
+
+
+;;================================================================================================;;
+proc http_tls_init ;//////////////////////////////////////////////////////////////////////////////;;
+;;------------------------------------------------------------------------------------------------;;
+;? Initialize the TLS on first HTTPS request.                                                     ;;
+;;------------------------------------------------------------------------------------------------;;
+;< eax = 1 if TLS is available, 0 otherwise                                                       ;;
+;;================================================================================================;;
+
+        stdcall acquire_tls_lock
+
+        cmp     [tls_init_done], 0
+        jnz     .already_done
+
+        pusha
+
+        DEBUGF  1, "HTTP library: initializing TLS...\n"
+
+        mov     dword [mbedtls_imports + 4], mbedtls_path
+
+        invoke  dll.load, mbedtls_imports                   ; soft-load mbedtls imports
+        test    eax, eax
+        jnz     .load_error
+
+        cinvoke mbedtls_init
+        test    eax, eax
+        jnz     .no_tls
+
+        cinvoke psa_crypto_init
+        test    eax, eax
+        jnz     .no_tls
+
+; load CA Certificate
+        invoke  mem.alloc, CA_MAX_SIZE + 1                  ; allocate buffer for CA certificate
+        test    eax, eax
+        jz      .no_tls
+
+        mov     [file_info_ca + 16], eax                    ; set destination buffer
+        mov     edi, eax
+
+        mcall   70, file_info_ca
+        cmp     eax, 0
+        je      .ca_read_ok
+        cmp     eax, 6                                      ; EOF is also fine
+        je      .ca_read_ok
+
+; read failed
+        DEBUGF  1, "Error: Failed to read CA certificate file\n"
+        invoke  mem.free, edi
+        jmp     .no_tls
+
+  .ca_read_ok:
+        mov     byte[edi + ebx], 0
+        inc     ebx
+
+; allocate and init the global X.509 CA context
+        push    ebx edi
+
+        invoke  mem.alloc, sizeof.mbedtls_x509_crt
+        test    eax, eax
+        jz      .ca_alloc_fail
+
+        mov     [global_cacert], eax
+        cinvoke mbedtls_x509_crt_init, [global_cacert]
+
+        pop     edi ebx
+
+        cinvoke mbedtls_x509_crt_parse, [global_cacert], edi, ebx
+        cmp     eax, 0
+        jl      .ca_parse_fail
+
+        DEBUGF  1, "HTTP library: CA certificate OK\n"
+
+        invoke  mem.free, edi                         ; free the raw text buffer
+        mov     [tls_available], 1
+
+        DEBUGF  1, "HTTP library: TLS OK\n"
+        popa
+        jmp     .finish
+
+  .ca_parse_fail:
+        DEBUGF  1, "Error: Failed to parse CA certificate\n"
+        cinvoke mbedtls_x509_crt_free, [global_cacert]
+        invoke  mem.free, [global_cacert]
+        mov     [global_cacert], 0
+        invoke  mem.free, edi
+        jmp     .no_tls
+
+  .ca_alloc_fail:
+        DEBUGF  1, "Error: Failed to allocate memory for CA certificate\n"
+        pop     edi
+        pop     ebx
+        invoke  mem.free, edi
+        jmp     .no_tls
+
+  .load_error:
+        DEBUGF  1, "Error: failed to load mbedtls imports\n"
+
+  .no_tls:
+        DEBUGF  2, "HTTP library: TLS unavailable, running in HTTP-only mode.\n"
+        mov     [tls_available], 0
+        popa
+
+  .finish:
+        mov     [tls_init_done], 1
+
+  .already_done:
+        stdcall release_tls_lock
+
+        xor     eax, eax
+        cmp     [tls_available], 1
+        jne     @f
+        mov     eax, 1
+  @@:
+        ret
+endp
+
+
+
+;;================================================================================================;;
+proc http_setup_connection URL, identifier, flags_ptr ;///////////////////////////////////////////;;
+;;------------------------------------------------------------------------------------------------;;
+;? Parses URL and establishes TCP connection (or reuses existing).                                ;;
+;;------------------------------------------------------------------------------------------------;;
+;> URL                  = pointer to ASCIIZ URL                                                   ;;
+;> identifier           = Identifier of an already open connection, or NULL to create a new one.  ;;
+;> flags_ptr            = pointer to flags                                                        ;;
+;;------------------------------------------------------------------------------------------------;;
+;< eax = socketnum (0 on error)                                                                   ;;
+;< ebx = hostname ptr (must be freed by caller)                                                   ;;
+;< ecx = pageaddr ptr (must be freed by caller)                                                   ;;
+;;================================================================================================;;
+
+locals
+        hostname        dd 0
+        pageaddr        dd 0
+        port            dd 0
+        is_secure       dd 0
+        socketnum       dd 0
+        
+        ; TLS pointers
+        net_ctx         dd 0
+        ssl_ctx         dd 0
+        conf_ctx        dd 0
+endl
+
+; calculate the total size needed for TLS structures
+        TOTAL_TLS_SIZE = sizeof.mbedtls_net_context + sizeof.mbedtls_ssl_context + sizeof.mbedtls_ssl_config
+
+; check for HTTPS protocol
+        mov     eax, [URL]
+        mov     ebx, dword [eax]
+        and     ebx, 0xDFDFDFDF           ; convert to uppercase
+        cmp     ebx, 'HTTP'
+        jne     .parse
+        mov     bl, byte [eax+4]
+        and     bl, 0xDF                  ; convert to uppercase      
+        cmp     bl, 'S'
+        jne     .parse
+        cmp     byte [eax+5], ':'
+        jne     .parse
+        cmp     byte [eax+6], '/'
+        jne     .parse
+        cmp     byte [eax+7], '/'
+        jne     .parse
+
+; It's HTTPS
+        call    http_tls_init
+        test    eax, eax
+        jz      .error                 
+        
+        mov     [is_secure], 1
+        mov     eax, [flags_ptr]
+        or      dword [eax], FLAG_HTTPS   ; set the HTTPS flag
+
+  .parse:
+        xor     eax, eax
+        cmp     [is_secure], 1
+        je      @f
+        cmp     [proxyAddr], 0
+        je      @f
+        mov     eax, 1
+  @@:
+        mov     [use_proxy], eax
+
+; split the URL into hostname and pageaddr
+        stdcall parse_url, [URL]
+        test    eax, eax
+        jz      .error
+        mov     [hostname], eax
+        mov     [pageaddr], ebx
+
+        test    ecx, ecx
+        jnz     @f
+        mov     ecx, 80
+        cmp     [is_secure], 1             
+        jne     @f
+        mov     ecx, 443            ; default HTTPS port         
+  @@:   
+        mov     [port], ecx
+
+        DEBUGF  1, "hostname: %s\n", [hostname]
+        DEBUGF  1, "pageaddr: %s\n", [pageaddr]
+        DEBUGF  1, "port: %u\n", [port]
+
+; check if we can reuse an open connection
+        mov     eax, [identifier]
+        test    eax, eax
+        jz      .open_new
+        test    [eax + http_msg.flags], FLAG_CONNECTED
+        jz      .error
+
+; check if the connection is for the same protocol
+        mov     ebx, [eax + http_msg.flags]
+        and     ebx, FLAG_HTTPS
+        mov     ecx, [is_secure]
+        shl     ecx, 6
+        cmp     ebx, ecx
+        jne     .reuse_scheme_mismatch
+
+; look up what URL the socket was opened for
+        mov     ebx, [eax + http_msg.socket]
+        stdcall url_map_get, ebx
+        test    eax, eax
+        jz      .reuse_no_entry
+
+        mov     ebx, eax            ; save pointer to the URL entry
+
+; compare hostname
+        lea     edi, [eax + 4]
+        mov     esi, [hostname]
+
+  .reuse_cmp_host:
+        lodsb
+        cmp     al, [edi]
+        jne     .reuse_hostname_mismatch
+        inc     edi
+        test    al, al
+        jnz     .reuse_cmp_host
+
+; compare port
+        mov     ecx, [port]
+        cmp     [ebx + 260], ecx
+        jne     .reuse_port_mismatch
+
+; everything checks out
+        mov     eax, [identifier]
+        mov     eax, [eax + http_msg.socket]
+        mov     [socketnum], eax
+        jmp     .done
+
+; Connect to the other side
+  .open_new:
+        stdcall open_connection, [hostname], [port]
+        test    eax, eax
+        jz      .error
+        mov     [socketnum], eax
+
+        stdcall url_map_add, [socketnum], [hostname], [port]
+        test    eax, eax
+        jz      .url_map_full
+
+; TLS handshake routing
+        cmp     [is_secure], 1
+        jne     .done
+        
+; allocate contexts
+        invoke  mem.alloc, TOTAL_TLS_SIZE
+        test    eax, eax
+        jz      .tls_error
+        
+        mov     [net_ctx], eax
+        add     eax, sizeof.mbedtls_net_context
+        mov     [ssl_ctx], eax
+        add     eax, sizeof.mbedtls_ssl_context
+        mov     [conf_ctx], eax
+
+; initialize structures
+        cinvoke mbedtls_net_init, [net_ctx]
+        cinvoke mbedtls_ssl_init, [ssl_ctx]
+        cinvoke mbedtls_ssl_config_init, [conf_ctx]
+
+; setup the network context with the socket number
+        mov     eax, [net_ctx]
+        mov     ebx, [socketnum]
+        mov     [eax], ebx
+
+; setup config
+        cinvoke mbedtls_ssl_config_defaults, [conf_ctx], MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT
+        test    eax, eax
+        jnz     .tls_error
+
+; configure TLS settings
+        cinvoke mbedtls_ssl_conf_session_tickets, [conf_ctx], MBEDTLS_SSL_SESSION_TICKETS_DISABLED
+        cinvoke mbedtls_ssl_conf_tls13_key_exchange_modes, [conf_ctx], MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_EPHEMERAL
+        cinvoke mbedtls_ssl_conf_authmode, [conf_ctx], MBEDTLS_SSL_VERIFY_REQUIRED
+        cinvoke mbedtls_ssl_conf_ca_chain, [conf_ctx], [global_cacert], 0
+
+; setup SSL context
+        cinvoke mbedtls_ssl_setup, [ssl_ctx], [conf_ctx]
+        test    eax, eax
+        jnz     .tls_error
+
+; set hostname for SNI
+        cinvoke mbedtls_ssl_set_hostname, [ssl_ctx], [hostname]
+        test    eax, eax
+        jnz     .tls_error
+
+; set BIO streams
+        cinvoke mbedtls_ssl_set_bio, [ssl_ctx], [net_ctx], [mbedtls_net_send], [mbedtls_net_recv], 0
+
+        DEBUGF  1, "HTTP library: Starting TLS handshake...\n"
+
+        mov     edi, 1000           ; set a 10 seconds timeout for the handshake
+
+  .handshake_loop:
+        cinvoke mbedtls_ssl_handshake, [ssl_ctx]
+        cmp     eax, MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET
+        je      .handshake_yield
+        cmp     eax, MBEDTLS_ERR_SSL_WANT_READ
+        je      .handshake_yield
+        cmp     eax, MBEDTLS_ERR_SSL_WANT_WRITE
+        jne     .handshake_check
+
+  .handshake_yield:
+        dec     edi
+        jz      .tls_error
+
+        mcall   5, 1    ; yield 10ms to prevent tight-polling crash
+        jmp     .handshake_loop
+
+  .handshake_check:
+        test    eax, eax
+        jnz     .tls_error
+
+        DEBUGF  1, "HTTP library: Handshake successful.\n"
+
+; add the TLS connection to the mapping table
+        stdcall tls_map_add, [socketnum], [net_ctx], [ssl_ctx], [conf_ctx]
+        test    eax, eax
+        jz      .tls_not_added
+
+  .done:
+        mov     eax, [socketnum]
+        mov     ebx, [hostname]
+        mov     ecx, [pageaddr]
+        ret
+
+  .tls_not_added:
+        DEBUGF  1, "failed to add TLS connection for socket %d to mapping table!\n", [socketnum]
+
+  .tls_error:
+        DEBUGF  2, "HTTP library: TLS Handshake/Setup failed (Error: %d)\n", eax
+        stdcall url_map_remove, [socketnum]
+        mcall   close, [socketnum]
+        
+        cmp     [net_ctx], 0
+        je      .error
+
+; Free TLS contexts (order matters)
+        cinvoke mbedtls_ssl_free, [ssl_ctx]
+        cinvoke mbedtls_ssl_config_free, [conf_ctx]
+        invoke  mem.free, [net_ctx]
+        jmp     .error
+
+  .url_map_full:
+        DEBUGF  2, "HTTP library: URL tracking table full, cannot open new connection\n"
+        mcall   close, [socketnum]
+        jmp     .error
+
+  
+  .reuse_scheme_mismatch:
+        DEBUGF  2, "HTTP library: refusing to reuse connection with different scheme\n"
+        jmp     .error
+
+  .reuse_hostname_mismatch:
+        DEBUGF  2, "HTTP library: refusing to reuse connection with different hostname\n"
+        jmp     .error
+
+  .reuse_port_mismatch:
+        DEBUGF  2, "HTTP library: refusing to reuse connection with different port\n"
+        jmp     .error
+
+  .reuse_no_entry:
+        DEBUGF  2, "HTTP library: refusing to reuse socket %u with no URL entry\n", ebx
+        jmp     .error
+
+  .error:
+        cmp     [hostname], 0
+        je      @f
+        invoke  mem.free, [hostname]
+        invoke  mem.free, [pageaddr]
+  @@:
+        xor     eax, eax
+        ret
+endp
+
+
+
+;;================================================================================================================================;;
+proc http_format_request_string method_str, has_payload, hostname, pageaddr, flags, add_header, content_type, content_length ;////;;
+;;--------------------------------------------------------------------------------------------------------------------------------;;
+;? Allocates memory and sequentially builds the raw HTTP request string, handling all proxy rules.                                ;;
+;;--------------------------------------------------------------------------------------------------------------------------------;;
+;> method_str                 = pointer to method string (ASCIIZ)                                                                 ;;
+;> has_payload                = flag indicating if the request has a payload                                                      ;;
+;> hostname                   = pointer to hostname string (ASCIIZ)                                                               ;;
+;> pageaddr                   = pointer to page address string (ASCIIZ)                                                           ;;
+;> flags                      = Flags indicating how to threat the connection.                                                    ;;
+;> add_header                 = pointer to additional header parameters (ASCIIZ), or NULL for none.                               ;;
+;> content_type               = pointer to ASCIIZ string containing content type                                                  ;;
+;> content_length             = length of content (in bytes)                                                                      ;;
+;;--------------------------------------------------------------------------------------------------------------------------------;;
+;< eax = 0 (error) / ptr to allocated buffer containing request string                                                            ;;
+;< ecx = calculated length of the HTTP request string                                                                             ;;
+;;================================================================================================================================;;
+
+        invoke  mem.alloc, [buffersize]
+        test    eax, eax
+        jz      .error
+        
+        push    eax             ; save the buffer pointer
+        push    edi esi 
+        mov     edi, eax
+        
+; Write Method
+        mov     esi, [method_str]
+        copy_till_zero
+
+; If we are using a proxy, send complete URL, otherwise send only page address.
+        cmp     [use_proxy], 0
+        je      .no_proxy
+        mov     esi, str_http           ; prepend 'http://'
+        copy_till_zero
+        mov     esi, [hostname]
+        copy_till_zero
+  .no_proxy:
+        mov     esi, [pageaddr]
+        copy_till_zero
+
+; Write Protocol and Host header
+        mov     esi, str_http11
+        mov     ecx, str_http11.length
+        rep     movsb
+
+        mov     esi, [hostname]
+        copy_till_zero
+
+; Write Payload headers
+        cmp     [has_payload], 0
+        je      .proxy_auth
+
+        mov     esi, str_post_cl
+        mov     ecx, str_post_cl.length
+        rep     movsb
+
+        mov     eax, [content_length]
+        call    eax_ascii_dec
+
+        mov     esi, str_post_ct
+        mov     ecx, str_post_ct.length
+        rep     movsb
+
+        mov     esi, [content_type]
+        copy_till_zero
+
+; Write Proxy Authentication (if required)
+  .proxy_auth:
+        cmp     [use_proxy], 0
+        je      .custom_headers
+        cmp     byte[proxyUser], 0
+        je      .custom_headers
+        call    append_proxy_auth_header
+
+; Write Custom User Headers
+  .custom_headers:
+        mov     ax, 0x0a0d
+        stosw
+
+        mov     esi, [add_header]
+        test    esi, esi
+        jz      .connection_close
+        copy_till_zero
+
+; Write Connection State & Terminate
+  .connection_close:
+        mov     esi, str_close
+        mov     ecx, str_close.length
+        test    [flags], FLAG_KEEPALIVE
+        jz      @f
+        mov     esi, str_keep
+        mov     ecx, str_keep.length
+  @@:
+        rep     movsb
+
+        mov     byte[edi], 0
+        
+        mov     ecx, edi
+        
+        pop     esi edi
+        pop     eax             ; restore the buffer pointer
+        
+        sub     ecx, eax        ; end address - start address
+        ret
+
+  .error:
+        xor     eax, eax
+        ret
+endp
+
+
+
+;;================================================================================================;;
+proc http_send_and_init socketnum, buffer, req_length, identifier, flags ;////////////////////////;;
+;;------------------------------------------------------------------------------------------------;;
+;? Transmits the buffer, frees old structures, and initializes the tracking http_msg.             ;;
+;;------------------------------------------------------------------------------------------------;;
+;> socketnum            = Active TCP socket number                                                ;;
+;> buffer               = ptr to allocated and formatted HTTP request string                      ;;
+;> req_length           = length of the HTTP request string to send                               ;;
+;> identifier           = pointer to existing http_msg struct, or 0 to open new connection        ;;
+;> flags                = Connection flags                                                        ;;
+;;------------------------------------------------------------------------------------------------;;
+;< eax = 0 (error) / buffer ptr (Identifier)                                                      ;;
+;;================================================================================================;;
+
+        push    ebx ecx edx esi edi
+        
+        mov     esi, [req_length]
+        mov     edi, [buffer]
+        
+; Send the request
+        test    [flags], FLAG_HTTPS
+        jnz     .https_send
+
+        mcall   send, [socketnum], edi, esi, 0
+        test    eax, eax
+        jz      .error
+        jmp     .done
+
+  .https_send:
+        stdcall tls_map_get, [socketnum]        ; get the TLS contexts for this socket
+        test    eax, eax
+        jz      .error
+        mov     edx, 1000                       ; 10 second timeout counter
+
+  .tls_write_loop:
+        push    edx
+        cinvoke mbedtls_ssl_write, ebx, edi, esi
+        pop     edx
+        
+        cmp     eax, MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET
+        je      .yield
+        cmp     eax, MBEDTLS_ERR_SSL_WANT_READ
+        je      .yield
+        cmp     eax, MBEDTLS_ERR_SSL_WANT_WRITE
+        je      .yield
+        
+        cmp     eax, 0
+        jle     .error
+
+        mov     edx, 1000       ; reset timeout counter on successful write
+        add     edi, eax        ; advance the buffer pointer
+        sub     esi, eax        ; decrease the remaining length
+        jz      .done
+        jmp     .tls_write_loop
+
+  .yield:
+        dec     edx
+        jz      .error
+
+        mcall   5, 1            ; yield 10ms
+        jmp     .tls_write_loop
+
+
+; Handle old identifier memory
+  .done:
+        cmp     [identifier], 0
+        je      .new_connection
+        invoke  mem.free, [buffer]
+        mov     eax, [identifier]
+        mov     [buffer], eax
+
+; Free the old content buffer
+        mov     edx, [eax + http_msg.content_ptr]
+        test    edx, edx
+        jz      .new_connection
+        invoke  mem.free, edx
+        mov     eax, [buffer]
+        mov     dword [eax + http_msg.content_ptr], 0
+
+  .new_connection:
+        HTTP_init_buffer [buffer], [socketnum], [flags]
+        
+        pop     edi esi edx ecx ebx
+        mov     eax, [buffer]   ; return buffer ptr
+        ret
+        
+  .error:
+        pop     edi esi edx ecx ebx
+        xor     eax, eax
+        ret
+endp
+
+
+
+;;================================================================================================;;
+proc http_close_socket socketnum, flags ;/////////////////////////////////////////////////////////;;
+;;------------------------------------------------------------------------------------------------;;
+;? Close a socket, tearing down its TLS state if FLAG_HTTPS is set in flags.                      ;;
+;;------------------------------------------------------------------------------------------------;;
+;> socketnum   = socket to close                                                                  ;;
+;> flags       = connection flags (FLAG_HTTPS matters; other bits ignored)                        ;;
+;;------------------------------------------------------------------------------------------------;;
+;< none                                                                                           ;;
+;;================================================================================================;;
+
+        pusha
+
+; HTTPS?
+        test    [flags], FLAG_HTTPS
+        jz      .close_socket
+
+; Get the TLS contexts for this socket
+        stdcall tls_map_get, [socketnum]
+        test    eax, eax
+        jz      .close_socket
+
+; Free the TLS contexts
+        push    eax ecx
+
+        cinvoke mbedtls_ssl_close_notify, ebx
+        cinvoke mbedtls_ssl_free, ebx
+
+        pop     ecx
+        cinvoke mbedtls_ssl_config_free, ecx
+
+        pop     eax
+        invoke  mem.free, eax
+
+; Remove the TLS mapping for this socket
+        stdcall tls_map_remove, [socketnum]
+
+  .close_socket:
+        stdcall url_map_remove, [socketnum]
+        mcall   close, [socketnum]
+
+        popa
+        ret
+endp
+
+
+
+;;================================================================================================;;
+proc http_close_connection identifier ;///////////////////////////////////////////////////////////;;
+;;------------------------------------------------------------------------------------------------;;
+;? Close the socket and, if it's an HTTPS connection, terminate the TLS session.                  ;;
+;;------------------------------------------------------------------------------------------------;;
+;> identifier   = pointer to http_msg struct                                                      ;;
+;;------------------------------------------------------------------------------------------------;;
+;< none                                                                                           ;;
+;;================================================================================================;;
+
+        pusha
+        mov     ebp, [identifier]
+
+; Already closed?
+        test    [ebp + http_msg.flags], FLAG_CONNECTED
+        jz      .done
+
+        stdcall http_close_socket, [ebp + http_msg.socket], [ebp + http_msg.flags]
+        and     [ebp + http_msg.flags], not FLAG_CONNECTED
+
+  .done:
+        popa
+        ret
+
+endp
+
+
+
 ;;================================================================================================;;
 proc open_connection hostname, port ;/////////////////////////////////////////////////////////////;;
 ;;------------------------------------------------------------------------------------------------;;
@@ -1582,7 +2459,7 @@ locals
         socketnum       dd ?
 endl
 
-        cmp     [proxyAddr], 0
+        cmp     [use_proxy], 0
         je      .no_proxy
 
         mov     [hostname], proxyAddr
@@ -1734,7 +2611,7 @@ endl
 
 ; Check if user provided a port, and convert it if so.
         mov     esi, [hostname]
-        mov     [port], 80              ; default port if user didnt provide one
+        mov     [port], 0               ; 0 = unspecified; caller picks a default
   .portloop:
         lodsb
         test    al, al
@@ -1747,7 +2624,7 @@ endl
         pop     edi
         cmp     byte[esi-1], 0
         jne     .invalid
-        cmp     [proxyAddr], 0          ; remove port number from hostname
+        cmp     [use_proxy], 0          ; remove port number from hostname
         jne     @f                      ; unless when we are using proxy
         mov     byte[edi-1], 0
   @@:
@@ -1782,10 +2659,6 @@ endl
         mov     eax, [hostname]
         mov     ebx, [pageaddr]
         mov     ecx, [port]
-
-        DEBUGF  1, "hostname: %s\n", eax
-        DEBUGF  1, "pageaddr: %s\n", ebx
-        DEBUGF  1, "port: %u\n", ecx
 
         ret
 
@@ -2000,9 +2873,9 @@ export  \
         HTTP_free               , 'free'                , \
         HTTP_stop               , 'stop'                , \    ; To be removed
         HTTP_escape             , 'escape'              , \
-        HTTP_unescape           , 'unescape'
-;        HTTP_put                , 'put'                 , \
-;        HTTP_delete             , 'delete'              , \
+        HTTP_unescape           , 'unescape'            , \
+        HTTP_put                , 'put'                 , \
+        HTTP_delete             , 'delete'
 ;        HTTP_trace              , 'trace'               , \
 ;        HTTP_connect            , 'connect'             , \
 
@@ -2017,6 +2890,13 @@ key_proxy       db 'proxy', 0
 key_proxyport   db 'port', 0
 key_user        db 'user', 0
 key_password    db 'password', 0
+
+sec_https:
+key_https       db 'https', 0
+key_mbedtls     db 'mbedtls_path', 0
+key_capath      db 'ca_path', 0
+def_mbedtls     db '/kolibrios/lib/mbedtls.obj', 0
+def_capath      db '/kolibrios/certs/cacert.pem', 0
 
 str_http11      db ' HTTP/1.1', 13, 10, 'Host: '
   .length       = $ - str_http11
@@ -2042,6 +2922,8 @@ str_te          db 'transfer-encoding', 0
 str_get         db 'GET ', 0
 str_head        db 'HEAD ', 0
 str_post        db 'POST ', 0
+str_put         db 'PUT ', 0
+str_delete      db 'DELETE ', 0
 
 bits_must_escape:
 ;       bit 31 <========   ========> bit 0      ; bit 0 ===> bit 31
@@ -2071,3 +2953,92 @@ proxyAddr       rb 256
 proxyUser       rb 256
 proxyPassword   rb 256
 proxyPort       dd ?
+use_proxy       dd ?
+
+mbedtls_path    rb 256
+ca_path         rb 256
+
+
+
+;;===========================================================================;;
+;;///////////////////////////////////////////////////////////////////////////;;
+;;===========================================================================;;
+;! Mbed TLS Imports & Data section                                           ;;
+;;===========================================================================;;
+;;///////////////////////////////////////////////////////////////////////////;;
+;;===========================================================================;;
+
+; -------------------------------------------------------------------------
+; Mbed TLS Imports
+; -------------------------------------------------------------------------
+align 4
+mbedtls_imports:
+library lib_mbedtls, '/kolibrios/lib/mbedtls.obj'           ; overridden at runtimeby network.ini setting
+import  lib_mbedtls,                                                                            \
+        mbedtls_init,                              'mbedtls_init',                              \
+        psa_crypto_init,                           'psa_crypto_init',                           \
+        mbedtls_x509_crt_init,                     'mbedtls_x509_crt_init',                     \
+        mbedtls_x509_crt_parse,                    'mbedtls_x509_crt_parse',                    \
+        mbedtls_x509_crt_free,                     'mbedtls_x509_crt_free',                     \
+        mbedtls_net_init,                          'mbedtls_net_init',                          \
+        mbedtls_net_recv,                          'mbedtls_net_recv',                          \
+        mbedtls_net_send,                          'mbedtls_net_send',                          \
+        mbedtls_ssl_close_notify,                  'mbedtls_ssl_close_notify',                  \
+        mbedtls_ssl_init,                          'mbedtls_ssl_init',                          \
+        mbedtls_ssl_config_free,                   'mbedtls_ssl_config_free',                   \
+        mbedtls_ssl_config_init,                   'mbedtls_ssl_config_init',                   \
+        mbedtls_ssl_config_defaults,               'mbedtls_ssl_config_defaults',               \
+        mbedtls_ssl_conf_authmode,                 'mbedtls_ssl_conf_authmode',                 \
+        mbedtls_ssl_conf_ca_chain,                 'mbedtls_ssl_conf_ca_chain',                 \
+        mbedtls_ssl_conf_session_tickets,          'mbedtls_ssl_conf_session_tickets',          \
+        mbedtls_ssl_conf_tls13_key_exchange_modes, 'mbedtls_ssl_conf_tls13_key_exchange_modes', \
+        mbedtls_ssl_free,                          'mbedtls_ssl_free',                          \
+        mbedtls_ssl_handshake,                     'mbedtls_ssl_handshake',                     \
+        mbedtls_ssl_read,                          'mbedtls_ssl_read',                          \
+        mbedtls_ssl_set_bio,                       'mbedtls_ssl_set_bio',                       \
+        mbedtls_ssl_set_hostname,                  'mbedtls_ssl_set_hostname',                  \
+        mbedtls_ssl_setup,                         'mbedtls_ssl_setup',                         \
+        mbedtls_ssl_write,                         'mbedtls_ssl_write'
+
+
+; -------------------------------------------------------------------------
+; Mbed TLS Data
+; -------------------------------------------------------------------------
+
+; TLS Global Data
+tls_available   dd 0
+global_cacert   dd 0
+tls_lock        dd 0
+tls_init_done   dd 0
+url_lock        dd 0
+
+CA_MAX_SIZE     = 512 * 1024
+
+file_info_ca:
+        dd 0                    ; subfunction 0: read file
+        dd 0, 0                 ; offset
+        dd CA_MAX_SIZE          ; bytes to read max
+        dd 0                    ; destination buffer
+        db 0                    ; flags
+        dd ca_path
+
+; -------------------------------------------------------------------------
+; TLS Connection Tracking Table
+; -------------------------------------------------------------------------
+align 4
+MAX_TLS_CONNECTIONS = 32
+
+; each entry is 16 bytes: [socketnum] [net_ctx_ptr] [ssl_ctx_ptr] [conf_ctx_ptr]
+tls_session_table   rd MAX_TLS_CONNECTIONS * 4
+
+
+; -------------------------------------------------------------------------
+; URL Connection Tracking Table
+; -------------------------------------------------------------------------
+; Tracks the (hostname, port) each open socket was opened for, so that a
+; reused connection can be validated against the new URL.
+;
+; entry format: [socketnum] [hostname] [port]
+align 4
+MAX_URL_CONNECTIONS = 64
+url_session_table   rb MAX_URL_CONNECTIONS * 264

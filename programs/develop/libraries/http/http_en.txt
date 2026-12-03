@@ -26,8 +26,28 @@ post(*url, identifier, flags, *add_header, *content-type, content-length);
 	*content-type = pointer to ASCIIZ string containing content type.
 	content-length = length of the content (in bytes).
 Initiate a HTTP connection, using 'POST' method.
-The content itself must be send to the socket (which you can find in the structure),
-using system function 75, 6.
+The content itself must be sent to the socket using the send() function.
+ - returns 0 on error, identifier otherwise
+
+put(*url, identifier, flags, *add_header, *content-type, content-length);
+	*url = pointer to ASCIIZ URL
+	identifier = identifier of previously opened connection (keep-alive), or 0 to open a new one.
+	flags = bit flags (see end of this document).
+	*add_header = pointer to ASCIIZ additional header parameters, or null for none.
+			Every additional parameter must end with CR LF bytes, including the last line.
+	*content-type = pointer to ASCIIZ string containing content type.
+	content-length = length of the content (in bytes).
+Initiates a HTTP connection, using 'PUT' method.
+The content itself must be sent to the socket using the send() function.
+ - returns 0 on error, identifier otherwise
+
+delete(*url, identifier, flags, *add_header);
+	*url = pointer to ASCIIZ URL
+	identifier = identifier of previously opened connection (keep-alive), or 0 to open a new one.
+	flags = bit flags (see end of this document).
+	*add_header = pointer to ASCIIZ additional header parameters, or null for none.
+			Every additional parameter must end with CR LF bytes, including the last line.
+Initiates a HTTP connection, using 'DELETE' method.
  - returns 0 on error, identifier otherwise
 
 receive(identifier);
@@ -55,7 +75,14 @@ send(identifier, *dataptr, datalength);
 	datalength = length of the data to send (in bytes)
 This procedure can be used to send data to the server (POST)
  - returns number of bytes sent, -1 on error
- 
+
+
+HTTPS:
+
+All request methods accept both http:// and https:// URLs. HTTPS requires mbedtls.obj to be present;
+if it is not, HTTPS requests fail and only HTTP works. The path to mbedtls.obj and to the CA trust store
+are read from /sys/settings/network.ini ([https] section, mbedtls_path and ca_path keys).
+
  
 User flags:
 

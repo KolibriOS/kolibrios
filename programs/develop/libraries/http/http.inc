@@ -22,6 +22,7 @@ FLAG_GOT_ALL_DATA       = 1 shl 2
 FLAG_CONTENT_LENGTH     = 1 shl 3
 FLAG_CHUNKED            = 1 shl 4
 FLAG_CONNECTED          = 1 shl 5
+FLAG_HTTPS              = 1 shl 6
 
 ; user options
 FLAG_KEEPALIVE          = 1 shl 8
