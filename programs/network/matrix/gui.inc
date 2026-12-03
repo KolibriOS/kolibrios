@@ -638,6 +638,9 @@ draw_room_status_strip:
 draw_chat_header:
         push    ebx esi edx ecx edi eax
 
+; drop the previous Leave button
+        mcall   SF_DEFINE_BUTTON, , , BTN_LEAVE_ID or BT_DEL
+
         mov     ebx, [active_room_ptr]
         test    ebx, ebx
         jz      .done
@@ -726,6 +729,15 @@ draw_chat_header:
 ;;============================================================================;;
 draw_sidebar_rooms:
         push     ebx ecx edx esi edi ebp
+
+; drop every previous room button
+        mov      edx, ROOM_BUTTON_ID_BASE or BT_DEL
+
+  @@:
+        mcall    SF_DEFINE_BUTTON, , , edx
+        inc      edx
+        cmp      edx, (ROOM_BUTTON_ID_BASE + ROOM_ARRAY_CAPACITY) or BT_DEL
+        jb       @b
 
         mov      ebx, room_array
         mov      ecx, [room_count]
