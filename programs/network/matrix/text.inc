@@ -23,10 +23,11 @@ ends
 ;?                                                                            ;;
 ;? Prefers to break at a space so words stay intact. Falls back to a          ;;
 ;? mid-word break only when a single unbroken token is wider than the line.   ;;
+;? Counts UTF-8 characters and never splits one.                              ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : esi = text ptr                                                        ;;
 ;>      ecx = remaining byte count (trailing NUL excluded)                    ;;
-;>      edx = max chars per line                                              ;;
+;>      edx = max characters per line                                         ;;
 ;< OUT: [wrap_line_len]   = bytes belonging to this line (0 if skipping only) ;;
 ;<      [wrap_line_next]  = bytes to skip to reach start of next line         ;;
 ;;============================================================================;;
@@ -45,13 +46,20 @@ wrap_next_line:
         ret
 
 .no_lead:
+; bytes taken by the first edx characters
+        push    edx esi
+        mov     eax, edx
+        mov     edx, esi
+        mov     esi, ecx
+        call    utf8_prefix
+        pop     esi edx
 
 ; whole remainder fits on one line?
-        cmp     ecx, edx
-        jbe     .whole_rest
+        cmp     eax, ecx
+        jae     .whole_rest
 
-; scan backward from edx-1 looking for a space
-        mov     ebx, edx
+; scan backward from the last byte that fits, looking for a space
+        mov     ebx, eax
         dec     ebx
 
 .find_space:
@@ -82,8 +90,8 @@ wrap_next_line:
         ret
 
 .hard_break:
-        mov     [wrap_line_len], edx
-        mov     [wrap_line_next], edx
+        mov     [wrap_line_len], eax
+        mov     [wrap_line_next], eax
         pop     ebx
         ret
 
