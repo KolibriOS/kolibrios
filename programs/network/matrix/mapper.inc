@@ -1412,6 +1412,23 @@ apply_matrix_event:
 
         push    ebx                                     ; save target Message*
 
+; only the original sender may edit a message
+        mov     ebx, [aev_event]
+        mov     eax, key_sender
+        call    get_json_string
+        test    edx, edx
+        jz      .edit_drop
+        mov     ebx, [esp]                              ; target Message*
+        mov     ecx, [edx + json_value.u_length]
+        inc     ecx                                     ; sender_len includes the NUL
+        cmp     ecx, [ebx + Message.sender_len]
+        jne     .edit_drop
+        dec     ecx
+        mov     esi, [edx + json_value.u_ptr]
+        mov     edi, [ebx + Message.sender_ptr]
+        repe    cmpsb
+        jne     .edit_drop
+
 ; extract the edit's origin_server_ts
         mov     ebx, [aev_event]
         mov     eax, key_origin_server_ts
