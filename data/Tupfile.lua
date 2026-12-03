@@ -639,6 +639,7 @@ tup.append_table(extra_files, {
  {"kolibrios/media/zsea/plugins/convert.obj", VAR_PROGS .. "/media/zsea/plugins/convert/convert.obj"},
  {"kolibrios/media/zsea/plugins/rotate.obj", VAR_PROGS .. "/media/zsea/plugins/rotate/rotate.obj"},
  {"kolibrios/media/zsea/plugins/scaling.obj", VAR_PROGS .. "/media/zsea/plugins/scaling/scaling.obj"},
+ {"kolibrios/network/matrix", VAR_PROGS .. "/network/matrix/matrix"},
  {"kolibrios/utils/AMDtemp", VAR_PROGS .. "/system/amd_temp_view/AMDtemp"},
  {"kolibrios/utils/fspeed", VAR_PROGS .. "/testing/fspeed/fspeed"},
  {"kolibrios/utils/mgb", VAR_PROGS .. "/testing/mgb/mgb"},
