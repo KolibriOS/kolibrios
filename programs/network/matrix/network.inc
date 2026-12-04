@@ -15,7 +15,7 @@ virtual at 0
     http_msg http_msg
 end virtual
 
-RESPONSE_SIZE_SYNC                      equ 4 * 1024 * 1024
+RESPONSE_SIZE_SYNC                      equ 16 * 1024 * 1024
 RESPONSE_SIZE_SEND                      equ 16 * 1024
 RESPONSE_SIZE_PAG                       equ 512 * 1024
 SYNC_RELEASE_MIN                        equ 1024 * 1024         ; arena use that makes a sync give its memory back
