@@ -21,6 +21,12 @@ struct Message
         txn_id          dd ?                    ; transaction ID while MESSAGE_FLAG_PENDING
 ends
 
+struct MsgHit                                   ; where a message was drawn
+        body_ptr        dd ?                    ; identifies the message
+        top             dd ?
+        bottom          dd ?
+ends
+
 struct Room
         id              rb ROOM_ID_MAX_LEN
         id_len          dd ?

@@ -349,3 +349,141 @@ send_clicked:
         cld
         rep      movsb
         jmp      redraw
+
+
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; message_menu_open ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Opens the system menu (/sys/develop/menu) for the message under the mouse. ;;
+;? The click comes back through the LMENU shared area, see message_menu_poll. ;;
+;;============================================================================;;
+message_menu_open:
+; one menu at a time
+        cmp      dword [menu_pid], 0
+        je       @f
+        call     message_menu_poll
+        cmp      dword [menu_pid], 0
+        jne      .done
+
+  @@:
+        call     message_at_mouse
+        test     eax, eax
+        jz       .done
+        mov      [menu_body_ptr], eax
+
+; the menu reads its position from LMENU, shared by every app that uses it
+        cmp      dword [menu_shm], 0
+        jne      @f
+        mcall    SF_SYS_MISC, SSF_MEM_OPEN, str_lmenu, LMENU_SIZE, SHM_OPEN_ALWAYS or SHM_WRITE
+        test     eax, eax
+        jz       .done
+        mov      [menu_shm], eax
+
+  @@:
+        mov      edi, [menu_shm]
+        mcall    SF_MOUSE_GET, SSF_SCREEN_POSITION
+        movzx    edx, ax
+        shr      eax, 16
+        mov      dword [edi], 0                                 ; no item marked
+        mov      [edi + 4], eax                                 ; screen x
+        mov      [edi + 8], edx                                 ; screen y
+        mov      dword [edi + 12], 0                            ; open down and right
+
+        mcall    SF_FILE, menu_run
+        test     eax, eax
+        jle      .failed
+        mov      [menu_pid], eax
+        ret
+
+.failed:
+        DEBUGF   1, " !Error: can't start /sys/develop/menu\n"
+
+.done:
+        ret
+
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; message_menu_poll ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Once the menu process has ended, reads its click and runs the action.      ;;
+;;============================================================================;;
+message_menu_poll:
+        mcall    SF_SYSTEM, SSF_GET_THREAD_SLOT, [menu_pid]
+        test     eax, eax
+        jnz      .done                                          ; still open
+
+        mov      dword [menu_pid], 0
+        mov      esi, [menu_shm]
+        xor      eax, eax
+        xchg     eax, [esi]                                     ; clicked item
+        cmp      eax, MENU_ITEM_COPY
+        jne      @f
+        call     copy_message
+
+  @@:
+; the highlight goes back to following the mouse
+        call     update_hover
+
+.done:
+        ret
+
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; copy_message ;//////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Copies the text of the message the menu was opened on to the clipboard,    ;;
+;? as cp866 text so edit boxes can paste it.                                  ;;
+;;============================================================================;;
+copy_message:
+; find the message again: sync may have moved it since the menu opened
+        call     acquire_state_lock
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       .unlock
+        mov      eax, [menu_body_ptr]
+        mov      ecx, [ebx + Room.msg_count]
+        mov      esi, [ebx + Room.msg_array]
+
+.find:
+        test     ecx, ecx
+        jz       .unlock
+        cmp      [esi + Message.body_ptr], eax
+        je       .found
+        add      esi, sizeof.Message
+        dec      ecx
+        jmp      .find
+
+.found:
+        mov      ecx, [esi + Message.body_len]
+        mov      esi, [esi + Message.body_ptr]
+        dec      ecx                                            ; drop the NUL
+        jle      .unlock
+
+; slot: header, then one cp866 byte per character at most
+        push     ecx esi
+        add      ecx, CLIP_HEADER_SIZE
+        mcall    SF_SYS_MISC, SSF_MEM_ALLOC, ecx
+        pop      esi ecx
+        test     eax, eax
+        jz       .unlock
+
+        mov      dword [eax + 4], CLIP_TYPE_TEXT
+        mov      dword [eax + 8], CLIP_ENCODING_CP866
+        lea      edi, [eax + CLIP_HEADER_SIZE]
+        call     utf8_to_cp866
+        call     release_state_lock
+
+        mov      edx, eax
+        sub      edi, eax
+        mov      [edx], edi                                     ; slot size
+        mcall    SF_CLIPBOARD, SSF_WRITE_CB, edi, edx
+        mcall    SF_SYS_MISC, SSF_MEM_FREE, edx
+        ret
+
+.unlock:
+        call     release_state_lock
+        ret

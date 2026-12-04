@@ -74,6 +74,18 @@ MEMBER_CAPACITY                         equ 200
 MD_HTML_BUF_SIZE                        equ 8192
 SEND_INPUT_MAX                          equ 400
 
+; message menu
+MSG_HIT_MAX                             equ 64          ; drawn messages kept for right-click hit-testing
+MENU_ITEM_COPY                          equ 1           ; the menu reports items 1-based, 0 if closed
+LMENU_SIZE                              equ 16          ; dd selected/clicked, x, y, position
+SHM_WRITE                               equ 0x01        ; sysfn 68.22 flags
+SHM_OPEN_ALWAYS                         equ 0x04
+CLIP_TYPE_TEXT                          equ 0           ; clipboard slot: dd size, type, encoding, data
+CLIP_ENCODING_CP866                     equ 1
+CLIP_HEADER_SIZE                        equ 12
+MOUSE_RIGHT_HELD                        equ 1 shl 1     ; sysfn 37.3 state bit
+MOUSE_RIGHT_PRESSED                     equ 1 shl 9     ; sysfn 37.3 event bit
+
 
 ; for debugging purposes
 ; macro b ID {
@@ -218,6 +230,12 @@ redraw:
         jmp      mainloop
 
 mainloop:
+; the message menu reports its click when it closes
+        cmp      dword [menu_pid], 0
+        je       .no_menu
+        call     message_menu_poll
+
+.no_menu:
         cmp      dword [dialog_kind], DLG_NONE
         jne      .mainloop_dialog
 
@@ -353,6 +371,25 @@ mouse:
         call     [edit_box_mouse]
 
 .no_input_box:
+; right click on a message opens its menu
+; the press event bit lasts only until the next mouse packet, so also catch the held state turning on
+        mcall    SF_MOUSE_GET, SSF_BUTTON_EXT
+        mov      edx, eax
+        and      edx, MOUSE_RIGHT_HELD
+        xchg     edx, [mouse_right_held]
+        test     eax, MOUSE_RIGHT_PRESSED
+        jnz      .right_click
+        test     eax, MOUSE_RIGHT_HELD
+        jz       .no_right_click
+        test     edx, edx
+        jnz      .no_right_click
+
+.right_click:
+        call     message_menu_open
+        jmp      mainloop
+
+.no_right_click:
+        call     update_hover
 
 ; position & delta
         mcall    SF_MOUSE_GET, SSF_WINDOW_POSITION
@@ -635,6 +672,7 @@ mouse_dd                        dd 0
 mouse_prev_scroll               dd 0
 mouse_prev_scroll_sidebar       dd 0
 mouse_x                         dd 0
+mouse_right_held                dd 0
 user_mouse_dd                   dd 0
 pass_mouse_dd                   dd 0
 login_button_top                dd 0
@@ -736,6 +774,7 @@ color_bg_status                 dd ?
 color_bg_loading                dd ?
 color_bg_sync_error             dd ?
 color_bg_warning                dd ?
+color_bg_hover                  dd ?
 color_line                      dd ?
 color_btn                       dd ?
 color_btn_text                  dd ?
@@ -746,6 +785,27 @@ color_txt_edited                dd ?
 color_txt_warning               dd ?
 theme_dark                      dd ?        ; 1 if the background is dark
 sender_colors                   rd NUM_SENDER_COLORS
+
+msg_hit_count                   dd 0
+msg_box_left                    dd 0        ; hover and hit box, x range
+msg_box_right                   dd 0
+msg_box_top                     dd 0        ; box of the message being drawn
+msg_box_bottom                  dd 0
+msg_draw_partial                dd 0        ; 1: repaint only the old and new hovered message
+hover_body_ptr                  dd 0        ; message drawn highlighted, 0 if none
+hover_prev                      dd 0
+hover_mouse_y                   dd -1
+drawn_room                      dd 0        ; what the last full draw showed, checked before a partial repaint
+drawn_count                     dd 0
+drawn_offset                    dd 0
+
+menu_pid                        dd 0        ; message menu process, 0 when closed
+menu_shm                        dd 0        ; LMENU shared area
+menu_body_ptr                   dd 0        ; message the menu was opened on
+menu_run                        dd SSF_START_APP, 0, str_menu_items, 0, 0
+                                db '/sys/develop/menu', 0
+str_menu_items                  db 'Copy', 0
+str_lmenu                       db 'LMENU', 0
 
 status_len                      dd 0
 status_bg                       dd 0
@@ -1055,6 +1115,7 @@ receipt_room_id                 rb ROOM_ID_MAX_LEN
 send_room_id                    rb ROOM_ID_MAX_LEN
 receipt_event_id                rb EVENT_ID_MAX_LEN
 badge_text                      rb 4                            ; "99+" and a NUL
+msg_hits                        rb MSG_HIT_MAX * sizeof.MsgHit
 encrypted_room_ids              rb ROOM_ID_MAX_LEN * ENCRYPTED_ROOM_CAPACITY
 
 md_plain_buf                    rb SEND_INPUT_MAX * 3 + 1

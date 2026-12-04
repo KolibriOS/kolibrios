@@ -108,6 +108,14 @@ layout_compute:
         add      eax, BUTTON_LABEL_INSET_Y
         mov      [send_btn_lbl_y], eax
 
+; message box x range, for hovering and right clicks
+        mov      eax, [chat_text_x]
+        sub      eax, MSG_BOX_PAD_X
+        mov      [msg_box_left], eax
+        mov      eax, [xsize]
+        sub      eax, WIN_MARGIN + SCROLLBAR_WIDTH + SCROLLBAR_GAP + MSG_BOX_GAP_RIGHT
+        mov      [msg_box_right], eax
+
 ; input box position and width
         mov      eax, [chat_text_x]
         mov      [chat_input_left], eax
@@ -360,6 +368,7 @@ theme_init:
         call     mix_color
         mov      [color_bg_sidebar], eax
         mov      [color_bg_status], eax
+        mov      [color_bg_hover], eax
 
         mov      eax, [color_bg]
         mov      ecx, THEME_MIX_ROOM
@@ -1540,6 +1549,22 @@ redraw_chat:
 ;? Clobbers eax, ebx, ecx, edx, esi, edi, ebp.                                ;;
 ;;============================================================================;;
 draw_message_list:
+        mov      dword [msg_hit_count], 0
+        xor      eax, eax
+        xchg     eax, [hover_body_ptr]
+        mov      [hover_prev], eax
+        call     chat_mouse_y
+        mov      [hover_mouse_y], eax
+
+; a full draw remembers what it showed
+        cmp      dword [msg_draw_partial], 0
+        jne      @f
+        call     drawn_state
+        mov      [drawn_room], eax
+        mov      [drawn_count], ecx
+        mov      [drawn_offset], edx
+
+  @@:
         mov      ebx, [active_room_ptr]
         test     ebx, ebx
         jz       .done
@@ -1611,6 +1636,90 @@ draw_message_list:
         cmp      eax, [separator_send_y]
         ja       .done
 
+; its box: the message and half the gap on each side, clipped above the send row
+        mov      eax, edi
+        sub      eax, MESSAGE_GAP / 2
+        mov      [msg_box_top], eax
+        mov      eax, edi
+        add      eax, [msg_loop_h]
+        sub      eax, MESSAGE_GAP / 2
+        cmp      eax, [separator_send_y]
+        jbe      .box_clipped
+        mov      eax, [separator_send_y]
+
+.box_clipped:
+        mov      [msg_box_bottom], eax
+
+; highlighted: the menu's message while it is open, otherwise the one under the mouse
+        xor      ecx, ecx
+        mov      eax, [ebx + Message.body_ptr]
+        cmp      dword [menu_pid], 0
+        je       .hover_by_mouse
+        cmp      eax, [menu_body_ptr]
+        jne      .hover_known
+        inc      ecx
+        jmp      .hover_known
+
+.hover_by_mouse:
+        mov      edx, [hover_mouse_y]
+        cmp      edx, [msg_box_top]
+        jl       .hover_known
+        cmp      edx, [msg_box_bottom]
+        jge      .hover_known
+        inc      ecx
+
+.hover_known:
+        test     ecx, ecx
+        jz       .record_hit
+        mov      [hover_body_ptr], eax
+
+; remember the box, for hovering and right clicks
+.record_hit:
+        mov      edx, [msg_hit_count]
+        cmp      edx, MSG_HIT_MAX
+        jae      .hit_done
+        imul     edx, sizeof.MsgHit
+        add      edx, msg_hits
+        mov      [edx + MsgHit.body_ptr], eax
+        mov      esi, [msg_box_top]
+        mov      [edx + MsgHit.top], esi
+        mov      esi, [msg_box_bottom]
+        mov      [edx + MsgHit.bottom], esi
+        inc      dword [msg_hit_count]
+
+.hit_done:
+; a partial repaint draws only the old and the new hovered message
+        cmp      dword [msg_draw_partial], 0
+        je       .background
+        test     ecx, ecx
+        jnz      .background
+        cmp      eax, [hover_prev]
+        jne      .advance
+
+.background:
+        mov      edx, [color_bg_hover]
+        test     ecx, ecx
+        jnz      .fill
+        cmp      dword [msg_draw_partial], 0
+        je       .draw_sender                                   ; already cleared
+        mov      edx, [color_bg]
+
+.fill:
+        push     ebx edi
+        mov      eax, [msg_box_left]
+        mov      ebx, [msg_box_right]
+        sub      ebx, eax
+        shl      eax, 16
+        add      ebx, eax                                       ; <x, w>
+        mov      ecx, [msg_box_top]
+        mov      eax, [msg_box_bottom]
+        sub      eax, ecx
+        shl      ecx, 16
+        add      ecx, eax                                       ; <y, h>
+        mcall    SF_DRAW_RECT, ebx, ecx, edx
+        pop      edi ebx
+
+.draw_sender:
 ; draw sender name
         call     draw_sender
         call     draw_timestamp
@@ -1717,7 +1826,136 @@ draw_message_list:
 
 
 ;;============================================================================;;
-; draw_text_bold ;///////////////////////////////////////////////////////////;;
+; chat_mouse_y ;//////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Mouse y, if the mouse is over the message column.                          ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: eax = mouse y in the client area, or -1                               ;;
+;;============================================================================;;
+chat_mouse_y:
+        push     ebx ecx
+        mcall    SF_MOUSE_GET, SSF_WINDOW_POSITION
+        movsx    ecx, ax                                        ; y
+        sar      eax, 16                                        ; x
+        cmp      eax, [msg_box_left]
+        jl       .outside
+        cmp      eax, [msg_box_right]
+        jge      .outside
+        mov      eax, ecx
+        pop      ecx ebx
+        ret
+
+.outside:
+        or       eax, -1
+        pop      ecx ebx
+        ret
+
+
+;;============================================================================;;
+; message_at_mouse ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Finds the drawn message under the mouse, from msg_hits.                    ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: eax = its body_ptr, or 0                                              ;;
+;;============================================================================;;
+message_at_mouse:
+        push     ecx esi
+        call     chat_mouse_y
+        mov      esi, msg_hits
+        mov      ecx, [msg_hit_count]
+
+.find:
+        test     ecx, ecx
+        jz       .none
+        cmp      eax, [esi + MsgHit.top]
+        jl       .next
+        cmp      eax, [esi + MsgHit.bottom]
+        jl       .found
+
+.next:
+        add      esi, sizeof.MsgHit
+        dec      ecx
+        jmp      .find
+
+.found:
+        mov      eax, [esi + MsgHit.body_ptr]
+        pop      esi ecx
+        ret
+
+.none:
+        xor      eax, eax
+        pop      esi ecx
+        ret
+
+
+;;============================================================================;;
+; update_hover ;//////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Moves the hover highlight when the mouse is over another message, by       ;;
+;? repainting just the two messages. Not while the message menu is open.      ;;
+;;============================================================================;;
+update_hover:
+        pushad
+        cmp      dword [menu_pid], 0
+        jne      .done
+        cmp      dword [sync_dirty], 0                          ; a full redraw is coming anyway
+        jne      .done
+        call     message_at_mouse
+        cmp      eax, [hover_body_ptr]
+        je       .done
+
+        call     acquire_state_lock
+
+; repaint in place only if the messages are where the last full draw put them
+        call     drawn_state
+        cmp      eax, [drawn_room]
+        jne      .stale
+        cmp      ecx, [drawn_count]
+        jne      .stale
+        cmp      edx, [drawn_offset]
+        jne      .stale
+
+        mov      dword [msg_draw_partial], 1
+        call     draw_message_list
+        mov      dword [msg_draw_partial], 0
+        call     release_state_lock
+        jmp      .done
+
+.stale:
+        mov      dword [sync_dirty], 1                          ; the main loop redraws the chat
+        call     release_state_lock
+
+.done:
+        popad
+        ret
+
+
+;;============================================================================;;
+; drawn_state ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? What draw_message_list would show. The caller holds state_lock.            ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: eax = active room                                                     ;;
+;<      ecx = its message count                                               ;;
+;<      edx = chat_scroll_offset                                              ;;
+;;============================================================================;;
+drawn_state:
+        mov      eax, [active_room_ptr]
+        xor      ecx, ecx
+        test     eax, eax
+        jz       @f
+        mov      ecx, [eax + Room.msg_count]
+
+  @@:
+        mov      edx, [chat_scroll_offset]
+        ret
+
+
+;;============================================================================;;
+; draw_text_bold ;////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Draws a string twice, the second time offset by BOLD_X_OFFSET px to the    ;;
 ;? right, creating a bold effect.                                             ;;

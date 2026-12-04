@@ -28,7 +28,7 @@ EDIT_FONT_ATTR                          equ 0x10000000      ; edit boxes: 8x16 c
 
 ;; --- mixing with the system colours, in sixteenths ---
 THEME_MIX_SECONDARY                     equ 5       ; secondary text
-THEME_MIX_SHADE                         equ 1       ; sidebar, status strip
+THEME_MIX_SHADE                         equ 1       ; sidebar, status strip, hovered message
 THEME_MIX_ROOM                          equ 2       ; room buttons, scrollbar track
 THEME_MIX_SELECTION                     equ 4       ; selected text in edit boxes
 THEME_MIX_TINT                          equ 2       ; loading and sync error strips
@@ -171,6 +171,8 @@ SENDER_LINE_H                           equ 16
 SENDER_BODY_GAP                         equ 6
 BODY_LINE_H                             equ 18
 MESSAGE_GAP                             equ 16
+MSG_BOX_PAD_X                           equ 8       ; hover box: left of the text
+MSG_BOX_GAP_RIGHT                       equ 4       ; hover box: right end before the scrollbar
 
 ;; --- sidebar room limit notice ---
 SIDEBAR_NOTICE_GAP                      equ 6

@@ -309,6 +309,91 @@ cp866_to_utf8:
 
 
 ;;============================================================================;;
+; utf8_to_cp866 ;/////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Converts UTF-8 text to cp866. Characters cp866 doesn't have become '?'.    ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = UTF-8 text                                                      ;;
+;>      ecx = length in bytes                                                 ;;
+;>      edi = destination, room for ecx bytes                                 ;;
+;< OUT: edi = advanced past the written bytes                                 ;;
+;;============================================================================;;
+utf8_to_cp866:
+        push     eax ebx ecx edx esi
+        cld
+        test     ecx, ecx
+        jz       .done
+
+.loop:
+        movzx    eax, byte [esi]
+        inc      esi
+        dec      ecx
+        cmp      al, 0x80
+        jb       .store
+
+; lead byte: payload bits and the number of continuation bytes
+        cmp      al, 0xC0
+        jb       .bad                                           ; stray continuation byte
+        mov      edx, 1
+        and      al, 0x1F
+        cmp      byte [esi - 1], 0xE0
+        jb       .continuation
+        mov      edx, 2
+        and      al, 0x0F
+        cmp      byte [esi - 1], 0xF0
+        jb       .continuation
+        mov      edx, 3
+        and      al, 0x07
+        cmp      byte [esi - 1], 0xF8
+        jae      .bad
+
+.continuation:
+        test     ecx, ecx
+        jz       .bad                                           ; cut off
+        movzx    ebx, byte [esi]
+        mov      bh, bl
+        and      bh, 0xC0
+        cmp      bh, 0x80
+        jne      .bad                                           ; left for the next character
+        inc      esi
+        dec      ecx
+        shl      eax, 6
+        and      ebx, 0x3F
+        or       eax, ebx
+        dec      edx
+        jnz      .continuation
+
+; code point -> cp866 0x80..0xFF
+        cmp      eax, 0xFFFF
+        ja       .bad
+        xor      ebx, ebx
+
+.lookup:
+        cmp      ax, [cp866_unicode + ebx * 2]
+        je       .mapped
+        inc      ebx
+        cmp      ebx, 128
+        jb       .lookup
+        jmp      .bad
+
+.mapped:
+        lea      eax, [ebx + 0x80]
+        jmp      .store
+
+.bad:
+        mov      al, '?'
+
+.store:
+        stosb
+        test     ecx, ecx
+        jnz      .loop
+
+.done:
+        pop      esi edx ecx ebx eax
+        ret
+
+
+;;============================================================================;;
 ; json_cmp_asciiz ;///////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Compares a json_string value's characters against an ASCIIZ string.        ;;
