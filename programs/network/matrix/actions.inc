@@ -501,36 +501,12 @@ copy_message:
 ;;============================================================================;;
 link_open_at_mouse:
         push     ebx ecx edx esi edi
-        mcall    SF_MOUSE_GET, SSF_WINDOW_POSITION
-        movsx    edx, ax                                        ; y
-        sar      eax, 16                                        ; x
-
-; the link piece drawn there
-        mov      esi, link_hits
-        mov      ecx, [link_hit_count]
-
-.find:
-        test     ecx, ecx
+        call     link_at_mouse
+        test     eax, eax
         jz       .none
-        cmp      eax, [esi + LinkHit.left]
-        jl       .next
-        cmp      eax, [esi + LinkHit.right]
-        jge      .next
-        mov      ebx, [esi + LinkHit.top]
-        cmp      edx, ebx
-        jl       .next
-        add      ebx, BODY_LINE_H
-        cmp      edx, ebx
-        jl       .found
 
-.next:
-        add      esi, sizeof.LinkHit
-        dec      ecx
-        jmp      .find
-
-.found:
 ; copy the URL out, from the message as it is now
-        mov      edi, esi
+        mov      edi, eax
         call     acquire_state_lock
         mov      ebx, [active_room_ptr]
         test     ebx, ebx

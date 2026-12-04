@@ -1903,6 +1903,12 @@ draw_message_list:
         jnz      .msg_loop
 
 .done:
+; links may have moved under a still mouse
+        cmp      dword [msg_draw_partial], 0
+        jne      @f
+        call     update_link_cursor
+
+  @@:
         ret
 
 
@@ -1968,6 +1974,81 @@ message_at_mouse:
 .none:
         xor      eax, eax
         pop      esi ecx
+        ret
+
+
+;;============================================================================;;
+; link_at_mouse ;/////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Finds the drawn link piece under the mouse, from link_hits.                ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: eax = its LinkHit, or 0                                               ;;
+;;============================================================================;;
+link_at_mouse:
+        push     ebx ecx edx esi
+        mcall    SF_MOUSE_GET, SSF_WINDOW_POSITION
+        movsx    edx, ax                                        ; y
+        sar      eax, 16                                        ; x
+        mov      esi, link_hits
+        mov      ecx, [link_hit_count]
+
+.find:
+        test     ecx, ecx
+        jz       .none
+        cmp      eax, [esi + LinkHit.left]
+        jl       .next
+        cmp      eax, [esi + LinkHit.right]
+        jge      .next
+        mov      ebx, [esi + LinkHit.top]
+        cmp      edx, ebx
+        jl       .next
+        add      ebx, BODY_LINE_H
+        cmp      edx, ebx
+        jl       .found
+
+.next:
+        add      esi, sizeof.LinkHit
+        dec      ecx
+        jmp      .find
+
+.found:
+        mov      eax, esi
+        pop      esi edx ecx ebx
+        ret
+
+.none:
+        xor      eax, eax
+        pop      esi edx ecx ebx
+        ret
+
+
+;;============================================================================;;
+; update_link_cursor ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Shows the hand cursor while the mouse is over a link, the arrow otherwise. ;;
+;? The arrow while a dialog is open, it covers the chat.                      ;;
+;;============================================================================;;
+update_link_cursor:
+        pushad
+        xor      eax, eax
+        cmp      dword [dialog_kind], DLG_NONE
+        jne      @f
+        call     link_at_mouse
+        test     eax, eax
+        jz       @f
+        mov      eax, [cursor_hand]
+
+  @@:
+; only call the kernel when it changes: setting redraws the pointer
+        cmp      eax, [cursor_shown]
+        je       .done
+        mov      [cursor_shown], eax
+        mov      ecx, eax
+        mcall    SF_MOUSE_GET, SSF_SET_CURSOR
+
+.done:
+        popad
         ret
 
 

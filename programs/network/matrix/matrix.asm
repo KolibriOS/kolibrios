@@ -91,6 +91,7 @@ MOUSE_RIGHT_PRESSED                     equ 1 shl 9
 ; links
 LINK_HIT_MAX                            equ 64          ; drawn link pieces kept for clicking
 LINK_URL_MAX                            equ 255         ; longest program parameter (sysfn 70.7)
+CURSOR_LOAD_FROM_MEM                    equ 1           ; sysfn 37.4: .cur file data in memory
 
 
 ; for debugging purposes
@@ -172,6 +173,10 @@ START:
                 
         call     theme_init
         call     window_fit_screen
+
+; the hand cursor shown over links, WebView's; 0 if it fails, then links keep the arrow
+        mcall    SF_MOUSE_GET, SSF_LOAD_CURSOR, cursor_hand_file, CURSOR_LOAD_FROM_MEM
+        mov      [cursor_hand], eax
 
         mov      eax, sync_context
         mov      ecx, JSON_ARENA_SIZE_SYNC
@@ -417,6 +422,7 @@ mouse:
 
 .no_left_click:
         call     update_hover
+        call     update_link_cursor
 
 ; position & delta
         mcall    SF_MOUSE_GET, SSF_WINDOW_POSITION
@@ -819,6 +825,10 @@ msg_hit_count                   dd 0
 link_hit_count                  dd 0
 link_run                        dd SSF_START_APP, 0, link_url, 0, 0
                                 db '/sys/network/webview', 0
+cursor_hand                     dd 0        ; handle from sysfn 37.4
+cursor_shown                    dd 0        ; cursor_hand while over a link, else 0 (the arrow)
+cursor_hand_file                file '../../cmm/browser/TWB/pointer.cur'
+align 4
 msg_box_left                    dd 0        ; hover and hit box, x range
 msg_box_right                   dd 0
 msg_box_top                     dd 0        ; box of the message being drawn
