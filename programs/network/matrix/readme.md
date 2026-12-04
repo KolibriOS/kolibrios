@@ -39,6 +39,7 @@ The current version of Matrix Client application (v0.1b) is using the Matrix Cli
 **Text**
 - Incoming text (UTF-8) is drawn with the kernel's UTF-8 font: Latin, Greek, Cyrillic and Armenian. Characters outside the font (emoji, CJK, curly quotes, long dashes) show as a box.
 - Typed text (CP866 from the keyboard) is converted to UTF-8 when sending messages, logging in and joining rooms.
+- Line breaks in received messages are kept.
 
 **Formatting**
 - Inbound: plain `body` scanned for markdown -  bold, code, strikethrough, bare URLs. Word wrap respects styles.
