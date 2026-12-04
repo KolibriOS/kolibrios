@@ -1047,5 +1047,6 @@ ysize                           dd ?
 thread_info                     process_information
 
 room_array                      rb sizeof.Room * ROOM_ARRAY_CAPACITY
+room_swap_tmp                   rb sizeof.Room
 member_table                    rb sizeof.Member * MEMBER_CAPACITY
    

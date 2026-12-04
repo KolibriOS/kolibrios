@@ -1561,6 +1561,13 @@ matrix_sync:
         call     acquire_state_lock
         pop      eax
         call     map_rooms_from_sync
+
+; the first sync puts the most recently active rooms first
+        cmp      dword [initial_sync_done], 0
+        jne      @f
+        call     sort_rooms_by_activity
+
+  @@:
         call     release_state_lock
         test     eax, eax
         jnz      .map_failed

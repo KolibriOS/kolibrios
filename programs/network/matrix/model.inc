@@ -42,6 +42,7 @@ struct Room
         receipt_pending dd ?                    ; 1 if the sync worker should send a read receipt
         last_event_id   rb EVENT_ID_MAX_LEN     ; newest timeline event, the receipt target
         read_event_id   rb EVENT_ID_MAX_LEN     ; event of the last receipt sent
+        last_event_ts   dd ?                    ; time of the newest timeline event, seconds
 ends
 
 struct Member

@@ -15,7 +15,7 @@ The current version of Matrix Client application (v0.1b) is using the Matrix Cli
 - Logout (invalidates access token) on exit.
 
 **Rooms**
-- Displays all joined rooms.
+- Displays all joined rooms, most recently active first (sorted once at login).
 - Join a room; accepts room IDs and aliases.
 - Leave a room.
 - Unread count per room (red when mentioned); opening a room marks it as read.

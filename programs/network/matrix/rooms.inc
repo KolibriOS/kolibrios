@@ -924,3 +924,127 @@ message_prefix:
 
 .done:
         ret
+
+
+;;============================================================================;;
+; room_activity ;/////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Time of a room's newest timeline event, else of its newest message.        ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Room*                                                           ;;
+;< OUT: eax = Unix time in seconds                                            ;;
+;;============================================================================;;
+room_activity:
+        mov      eax, [ebx + Room.last_event_ts]
+        test     eax, eax
+        jnz      .done
+
+        mov      eax, [ebx + Room.msg_count]
+        test     eax, eax
+        jz       .done
+        dec      eax
+        imul     eax, sizeof.Message
+        add      eax, [ebx + Room.msg_array]
+        mov      eax, [eax + Message.origin_ts]
+
+.done:
+        ret
+
+
+;;============================================================================;;
+; sort_rooms_by_activity ;////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Orders room_array by latest activity, most recent first. Rooms with equal  ;;
+;? activity keep their order. The active room stays selected. The caller      ;;
+;? must hold state_lock.                                                      ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+; the swaps below copy whole dwords
+if sizeof.Room mod 4 <> 0
+        display 'Room size must be a multiple of 4', 13, 10
+        err
+end if
+
+sort_rooms_by_activity:
+        pusha
+        cmp      dword [room_count], 2
+        jb       .done
+
+; insertion sort: move each room up past older ones
+        mov      esi, 1                             ; i
+
+.outer:
+        cmp      esi, [room_count]
+        jae      .reselect
+        mov      edi, esi                           ; j
+
+.inner:
+        test     edi, edi
+        jz       .next
+        mov      ebx, edi
+        imul     ebx, sizeof.Room
+        add      ebx, room_array                    ; room j
+        lea      edx, [ebx - sizeof.Room]           ; room j-1
+        call     room_activity
+        mov      ecx, eax
+        push     ebx
+        mov      ebx, edx
+        call     room_activity
+        pop      ebx
+        cmp      eax, ecx
+        jae      .next                              ; j-1 is at least as recent
+
+; swap rooms j-1 and j
+        push     esi edi
+        mov      esi, edx
+        mov      edi, room_swap_tmp
+        mov      ecx, sizeof.Room / 4
+        cld
+        rep      movsd
+        mov      esi, ebx
+        mov      edi, edx
+        mov      ecx, sizeof.Room / 4
+        rep      movsd
+        mov      esi, room_swap_tmp
+        mov      edi, ebx
+        mov      ecx, sizeof.Room / 4
+        rep      movsd
+        pop      edi esi
+
+; the active room moves with its slot (if one is open yet)
+        cmp      dword [active_room_ptr], 0
+        je       .swapped
+        mov      eax, [active_room]
+        cmp      eax, edi
+        jne      @f
+        dec      dword [active_room]
+        jmp      .swapped
+
+  @@:
+        lea      ecx, [edi - 1]
+        cmp      eax, ecx
+        jne      .swapped
+        inc      dword [active_room]
+
+.swapped:
+        dec      edi
+        jmp      .inner
+
+.next:
+        inc      esi
+        jmp      .outer
+
+.reselect:
+; no room selected yet: the first draw picks room 0, now the most recent
+        cmp      dword [active_room_ptr], 0
+        je       .done
+        mov      eax, [active_room]
+        imul     eax, sizeof.Room
+        add      eax, room_array
+        mov      [active_room_ptr], eax
+
+.done:
+        popa
+        ret

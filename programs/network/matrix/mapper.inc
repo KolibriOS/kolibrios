@@ -1082,6 +1082,24 @@ map_room_unread:
         jecxz    .counts
         mov      ebx, [edx + json_value.u_ptr]
         mov      ebx, [ebx + ecx*4 - 4]
+
+; its time is the room's latest activity, whatever kind of event it is
+        mov      eax, key_origin_server_ts
+        call     get_json_integer
+        test     edx, edx
+        jz       @f
+        mov      eax, [edx + json_value.u_length]   ; low 32 bits of ms
+        mov      ecx, [edx + json_value.u_ptr]      ; high 32 bits
+        push     eax
+        mov      eax, ecx
+        xor      edx, edx
+        mov      ecx, 1000
+        div      ecx
+        pop      eax
+        div      ecx                                ; seconds
+        mov      [ebp + Room.last_event_ts], eax
+
+  @@:
         mov      eax, key_event_id
         call     get_json_string
         test     edx, edx
@@ -1759,6 +1777,7 @@ map_rooms_from_sync:
         mov      dword [ebp + Room.receipt_pending], 0
         mov      byte  [ebp + Room.last_event_id], 0
         mov      byte  [ebp + Room.read_event_id], 0
+        mov      dword [ebp + Room.last_event_ts], 0
         jmp      .name_lookup
 
 .have_room:
