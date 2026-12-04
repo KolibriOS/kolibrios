@@ -93,6 +93,10 @@ LINK_HIT_MAX                            equ 64          ; drawn link pieces kept
 LINK_URL_MAX                            equ 255         ; longest program parameter (sysfn 70.7)
 CURSOR_LOAD_FROM_MEM                    equ 1           ; sysfn 37.4: .cur file data in memory
 
+; mention notifications
+NOTIFY_TITLE_CHARS                      equ 40          ; @notify widens to its longest line
+NOTIFY_LINE_CHARS                       equ 60
+
 
 ; for debugging purposes
 ; macro b ID {
@@ -251,6 +255,14 @@ mainloop:
         call     message_menu_poll
 
 .no_menu:
+; a sync found new mentions
+        xor      eax, eax
+        xchg     eax, [notify_dirty]
+        test     eax, eax
+        jz       @f
+        call     notify_mentions
+
+  @@:
         cmp      dword [dialog_kind], DLG_NONE
         jne      .mainloop_dialog
 
@@ -829,6 +841,9 @@ cursor_hand                     dd 0        ; handle from sysfn 37.4
 cursor_shown                    dd 0        ; cursor_hand while over a link, else 0 (the arrow)
 cursor_hand_file                file '../../cmm/browser/TWB/pointer.cur'
 align 4
+notify_dirty                    dd 0        ; 1: some room has notify_pending set
+notify_run                      dd SSF_START_APP, 0, notify_param, 0, 0
+                                db '/sys/@notify', 0
 msg_box_left                    dd 0        ; hover and hit box, x range
 msg_box_right                   dd 0
 msg_box_top                     dd 0        ; box of the message being drawn
@@ -876,6 +891,8 @@ szZ str_message_edited,         ' (edited)'
 szZ str_prefix_emote,           '* '
 szZ str_prefix_file,            '[file] '
 szZ str_ellipsis,               '...'
+szZ str_notify_mention,         'You were mentioned'
+szZ str_notify_flags,           '" -tM'           ; closes the text; title, mail icon
 szZ str_plus,                   '+'
 szZ str_question_mark,          '?'
 
@@ -1160,6 +1177,8 @@ badge_text                      rb 4                            ; "99+" and a NU
 msg_hits                        rb MSG_HIT_MAX * sizeof.MsgHit
 link_hits                       rb LINK_HIT_MAX * sizeof.LinkHit
 link_url                        rb LINK_URL_MAX + 1
+notify_param                    rb 256
+notify_scratch                  rb NOTIFY_LINE_CHARS            ; one line in cp866
 encrypted_room_ids              rb ROOM_ID_MAX_LEN * ENCRYPTED_ROOM_CAPACITY
 
 md_plain_buf                    rb SEND_INPUT_MAX * 3 + 1

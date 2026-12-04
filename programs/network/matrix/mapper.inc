@@ -1129,6 +1129,16 @@ map_room_unread:
         mov      eax, key_highlight_count
         call     get_json_integer
         call     json_level
+
+; more mentions than before: announce them, but not old ones the first sync finds
+        cmp      eax, [ebp + Room.highlight_count]
+        jbe      @f
+        cmp      dword [initial_sync_done], 0
+        je       @f
+        mov      dword [ebp + Room.notify_pending], 1
+        mov      dword [notify_dirty], 1
+
+  @@:
         mov      [ebp + Room.highlight_count], eax
 
 .done:
@@ -1774,6 +1784,7 @@ map_rooms_from_sync:
         mov      dword [ebp + Room.is_creator], 0
         mov      dword [ebp + Room.unread_count], 0
         mov      dword [ebp + Room.highlight_count], 0
+        mov      dword [ebp + Room.notify_pending], 0
         mov      dword [ebp + Room.receipt_pending], 0
         mov      byte  [ebp + Room.last_event_id], 0
         mov      byte  [ebp + Room.read_event_id], 0

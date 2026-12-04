@@ -561,3 +561,174 @@ link_open_at_mouse:
         xor      eax, eax
         pop      edi esi edx ecx ebx
         ret
+
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; notify_mentions ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Announces each room with new mentions (Room.notify_pending) through        ;;
+;? @notify, if our window is inactive. When it is active the red badge is     ;;
+;? enough, so the flags are just cleared.                                     ;;
+;;============================================================================;;
+notify_mentions:
+        pushad
+        call     window_is_active
+        mov      ebp, eax
+
+.next_room:
+        call     acquire_state_lock
+        mov      ebx, room_array
+        mov      ecx, [room_count]
+
+.scan:
+        test     ecx, ecx
+        jz       .done
+        xor      eax, eax
+        xchg     eax, [ebx + Room.notify_pending]
+        test     eax, eax
+        jz       .skip
+        test     ebp, ebp
+        jz       .announce
+
+.skip:
+        add      ebx, sizeof.Room
+        dec      ecx
+        jmp      .scan
+
+.announce:
+; one at a time: the lock isn't held while @notify starts
+        call     notify_build_param
+        call     release_state_lock
+        mcall    SF_FILE, notify_run
+        test     eax, eax
+        jg       .next_room
+        DEBUGF   1, " !Error: can't start /sys/@notify\n"
+        jmp      .next_room
+
+.done:
+        call     release_state_lock
+        popad
+        ret
+
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; notify_build_param ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Writes the @notify parameter for a room's mention: the room name as the    ;;
+;? title, then the text.                                                      ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Room*                                                           ;;
+;< OUT: notify_param                                                          ;;
+;;============================================================================;;
+notify_build_param:
+        push     eax ecx esi edi
+        mov      edi, notify_param
+        mov      byte [edi], '"'
+        inc      edi
+
+; title: the room name, or its ID if it has none
+        lea      esi, [ebx + Room.name]
+        mov      ecx, [ebx + Room.name_len]
+        dec      ecx                                            ; drop NUL
+        jg       @f
+        lea      esi, [ebx + Room.id]
+        mov      ecx, [ebx + Room.id_len]
+
+  @@:
+        mov      eax, NOTIFY_TITLE_CHARS
+        call     notify_append_text
+        mov      byte [edi], 10                                 ; ends the title line
+        inc      edi
+
+        mov      esi, str_notify_mention
+        mov      ecx, str_notify_mention.size
+        mov      eax, NOTIFY_LINE_CHARS
+        call     notify_append_text
+
+; closing quote and flags, with the NUL
+        mov      esi, str_notify_flags
+        mov      ecx, str_notify_flags.size + 1
+        rep      movsb
+        pop      edi esi ecx eax
+        ret
+
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; notify_append_text ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Appends text to the @notify parameter: in cp866, shortened with "...",     ;;
+;? quotes escaped, line breaks and tabs as spaces.                            ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = UTF-8 text                                                      ;;
+;>      ecx = length in bytes                                                 ;;
+;>      eax = most characters, ELLIPSIS_CHARS .. NOTIFY_LINE_CHARS            ;;
+;>      edi = destination                                                     ;;
+;< OUT: edi = advanced past the written bytes                                 ;;
+;;============================================================================;;
+notify_append_text:
+        push     eax ebx ecx edx esi ebp
+        mov      ebp, eax
+        xor      ebx, ebx                                       ; 1 if shortened
+        mov      edx, esi
+        mov      esi, ecx
+        call     utf8_length
+        cmp      eax, ebp
+        jbe      .convert
+
+; too long: keep room for "..."
+        mov      eax, ebp
+        sub      eax, ELLIPSIS_CHARS
+        call     utf8_prefix
+        mov      esi, eax
+        inc      ebx
+
+.convert:
+; cp866 has one byte per character, so it fits notify_scratch
+        push     edi
+        mov      ecx, esi
+        mov      esi, edx
+        mov      edi, notify_scratch
+        call     utf8_to_cp866
+        mov      ecx, edi
+        sub      ecx, notify_scratch
+        pop      edi
+        mov      esi, notify_scratch
+        jecxz    .dots
+
+.copy:
+        lodsb
+        cmp      al, '"'
+        jne      @f
+        mov      byte [edi], '\'                                ; \" is a quote in the text
+        inc      edi
+        jmp      .store
+
+  @@:
+; a backslash could escape the closing quote
+        cmp      al, '\'
+        jne      @f
+        mov      al, '/'
+
+  @@:
+        cmp      al, ' '
+        jae      .store
+        mov      al, ' '                                        ; line breaks, tabs
+
+.store:
+        stosb
+        loop     .copy
+
+.dots:
+        test     ebx, ebx
+        jz       .done
+        mov      al, '.'
+        mov      ecx, ELLIPSIS_CHARS
+        rep      stosb
+
+.done:
+        pop      ebp esi edx ecx ebx eax
+        ret
+
