@@ -1,6 +1,8 @@
 @echo off
 cls
 
+cd /d "%~dp0"
+
 call :Target_kernel
 
 if ERRORLEVEL 0 goto Exit_OK
@@ -17,9 +19,7 @@ goto :eof
    echo *** building kernel with language '%lang%' ...
 
    echo lang fix %lang% > lang.inc
-   fasm -m 65536 bootbios.asm bootbios.bin
    fasm -m 65536 kernel.asm kernel.mnt
-   fasm -m 65536 kernel.asm kernel.bin -dUEFI=1
    if not %errorlevel%==0 goto :Error_FasmFailed
 goto :eof
 
