@@ -269,10 +269,10 @@ draw_styled_run:
         mov     [drl.chars], eax
 
 ; pick color (URL > code > plain)
-        mov     ecx, COLOR_TXT_PRIMARY
+        mov     ecx, [color_txt]
         test    [drl.style], STYLE_CODE
         jz      @f
-        mov     ecx, COLOR_TXT_SECONDARY
+        mov     ecx, [color_txt_secondary]
 
 @@:
         test    [drl.style], STYLE_URL
@@ -283,7 +283,7 @@ draw_styled_run:
 ; a message still being sent is drawn dimmed
         cmp     dword [draw_dimmed], 0
         je      @f
-        mov     ecx, COLOR_TXT_SECONDARY
+        mov     ecx, [color_txt_secondary]
 
 @@:
 ; position
@@ -305,10 +305,10 @@ draw_styled_run:
         add     ebx, BOLD_X_OFFSET
         shl     ebx, 16
         add     ebx, [drl.y]
-        mov     ecx, COLOR_TXT_PRIMARY
+        mov     ecx, [color_txt]
         cmp     dword [draw_dimmed], 0
         je      @f
-        mov     ecx, COLOR_TXT_SECONDARY
+        mov     ecx, [color_txt_secondary]
 
   @@:
         mov     edx, [drl.textptr]
@@ -333,7 +333,8 @@ draw_styled_run:
         add     ecx, [drl.y]
         add     ecx, STRIKE_Y_OFFSET
 
-        mov     edx, COLOR_RAW_PRIMARY
+        mov     edx, [color_txt]
+        and     edx, 0x00FFFFFF                         ; drop the font bits
         mcall   SF_DRAW_LINE, ebx, ecx, edx
 
 .no_strike:

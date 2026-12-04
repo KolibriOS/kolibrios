@@ -136,7 +136,7 @@ dialog_draw_frame:
         add      eax, 2
         add      ecx, eax
 
-        mov      edx, COLOR_LINE
+        mov      edx, [color_line]
         mcall    SF_DRAW_RECT, ebx, ecx, edx
 
 ; card
@@ -150,7 +150,7 @@ dialog_draw_frame:
         mov      eax, [dialog_h]
         add      ecx, eax
 
-        mov      edx, COLOR_BG_WINDOW
+        mov      edx, [color_bg]
         mcall    SF_DRAW_RECT, ebx, ecx, edx
 
 ; title text
@@ -168,7 +168,7 @@ dialog_draw_frame:
         mov      eax, [dialog_top]
         add      eax, DIALOG_TITLE_TOP
         add      ecx, eax
-        mov      ebp, COLOR_TXT_PRIMARY
+        mov      ebp, [color_txt]
         call     draw_text_bold
 
         pop      ebp esi edx ecx ebx eax
@@ -192,7 +192,7 @@ dialog_draw_leave_body:
         mov      eax, [dialog_top]
         add      eax, DIALOG_BODY_TOP
         add      ecx, eax
-        mov      ebp, COLOR_TXT_SECONDARY
+        mov      ebp, [color_txt_secondary]
         mcall    SF_DRAW_TEXT, ecx, ebp, edx, esi
 
 ; room name
@@ -227,7 +227,7 @@ dialog_draw_leave_body:
         add      edi, BOLD_X_OFFSET
         shl      edi, 16
         add      ecx, edi
-        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_SECONDARY, str_question_mark, str_question_mark.size
+        mcall    SF_DRAW_TEXT, ecx, [color_txt_secondary], str_question_mark, str_question_mark.size
 
 .done:
         pop      ebp edi esi edx ecx ebx eax
@@ -251,7 +251,7 @@ dialog_draw_join_body:
         mov      eax, [dialog_top]
         add      eax, DIALOG_BODY_TOP
         add      ecx, eax
-        mov      ebp, COLOR_TXT_SECONDARY
+        mov      ebp, [color_txt_secondary]
         mcall    SF_DRAW_TEXT, ecx, ebp, edx, esi
 
 ; input box
@@ -294,7 +294,7 @@ dialog_draw_buttons:
         mov      edx, [dialog_cancel_y]
         shl      edx, 16
         add      edx, DIALOG_BTN_H
-        mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_DIALOG_CANCEL_ID, COLOR_BTN_FACE
+        mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_DIALOG_CANCEL_ID, [color_btn]
 
         mov      eax, str_dg_cancel.size
         imul     eax, FONT_CHAR_W
@@ -306,7 +306,7 @@ dialog_draw_buttons:
         mov      eax, [dialog_cancel_y]
         add      eax, (DIALOG_BTN_H - 16) / 2
         add      ecx, eax
-        mcall    SF_DRAW_TEXT, ecx, COLOR_BTN_TEXT, str_dg_cancel, str_dg_cancel.size
+        mcall    SF_DRAW_TEXT, ecx, [color_btn_text], str_dg_cancel, str_dg_cancel.size
 
 ; primary button (leave or join)
         mov      ebx, COLOR_BTN_LEAVE

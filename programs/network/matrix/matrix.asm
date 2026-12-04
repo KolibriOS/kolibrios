@@ -619,12 +619,12 @@ include_debug_strings
 
 ; --- UI components & states ---
 align 4
-send_input_box                  edit_box 0, 0, INPUTBOX_TOP, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_BG, COLOR_INPUT_BG, 0x10000000, SEND_INPUT_MAX, input_text, mouse_dd, 0, 0, 0
-user_input_box                  edit_box LOGIN_FIELD_WIDTH, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000000, 255, user_input_text, user_mouse_dd, ed_focus, 0, 0
-pass_input_box                  edit_box LOGIN_FIELD_WIDTH, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000000, 255, pass_input_text, pass_mouse_dd, ed_pass, 0, 0
-dialog_join_box                 edit_box 0, 0, 0, COLOR_INPUT_BG, COLOR_INPUT_BORDER, COLOR_INPUT_SEL, COLOR_INPUT_TEXT, 0x10000000, DIALOG_JOIN_BOX_MAXLEN, dialog_join_input, dialog_join_mouse_dd, 0, 0, 0
-chat_scrollbar                  scrollbar SCROLLBAR_WIDTH, 0, 0, TOP_Y, SCROLLBAR_WIDTH, 0, 0, 0, COLOR_SCROLLBAR_BG, COLOR_SCROLLBAR_FRONT, COLOR_SCROLLBAR_LINE, 1
-sidebar_scrollbar               scrollbar SIDEBAR_SCROLLBAR_W, 0, 0, TOP_Y, SIDEBAR_SCROLLBAR_W, 0, 0, 0, COLOR_SCROLLBAR_BG, COLOR_SCROLLBAR_FRONT, COLOR_SCROLLBAR_LINE, SIDEBAR_SCROLLBAR_AR_OFFSET
+send_input_box                  edit_box 0, 0, INPUTBOX_TOP, 0, 0, 0, 0, 0, SEND_INPUT_MAX, input_text, mouse_dd, 0, 0, 0
+user_input_box                  edit_box LOGIN_FIELD_WIDTH, 0, 0, 0, 0, 0, 0, 0, 255, user_input_text, user_mouse_dd, ed_focus, 0, 0
+pass_input_box                  edit_box LOGIN_FIELD_WIDTH, 0, 0, 0, 0, 0, 0, 0, 255, pass_input_text, pass_mouse_dd, ed_pass, 0, 0
+dialog_join_box                 edit_box 0, 0, 0, 0, 0, 0, 0, 0, DIALOG_JOIN_BOX_MAXLEN, dialog_join_input, dialog_join_mouse_dd, 0, 0, 0
+chat_scrollbar                  scrollbar SCROLLBAR_WIDTH, 0, 0, TOP_Y, SCROLLBAR_WIDTH, 0, 0, 0, 0, 0, 0, 1
+sidebar_scrollbar               scrollbar SIDEBAR_SCROLLBAR_W, 0, 0, TOP_Y, SIDEBAR_SCROLLBAR_W, 0, 0, 0, 0, 0, 0, SIDEBAR_SCROLLBAR_AR_OFFSET
 
 sys_colors                      system_colors
 sender_palette                  dd 0x001565C0, 0x00C62828, 0x002E7D32, 0x006A1B9A
@@ -725,6 +725,22 @@ bold_esi                        dd 0
 
 dte_bold                        dd 0
 theme_border_color              dd ?
+
+; theme colours, set by theme_init
+color_bg                        dd ?        ; window, chat, inputs, active room
+color_bg_sidebar                dd ?
+color_bg_status                 dd ?
+color_bg_loading                dd ?
+color_bg_sync_error             dd ?
+color_bg_warning                dd ?
+color_line                      dd ?
+color_btn                       dd ?
+color_btn_text                  dd ?
+color_btn_room                  dd ?
+color_txt                       dd ?        ; with the font bits
+color_txt_secondary             dd ?
+color_txt_edited                dd ?
+color_txt_warning               dd ?
 
 status_len                      dd 0
 status_bg                       dd 0
