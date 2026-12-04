@@ -210,6 +210,10 @@ START:
         mov      ah, 0                  ; select first room by default
         jmp      room_clicked
 
+; the kernel's redraw: it may only be about losing the focus, see define_window
+redraw_event:
+        mov      dword [redraw_from_event], 1
+
 redraw:
         mov      eax, [current_window]
 
@@ -269,7 +273,7 @@ mainloop:
         mcall    SF_WAIT_EVENT_TIMEOUT, SYNC_UI_TIMEOUT
         
         cmp      eax, EV_REDRAW
-        je       redraw
+        je       redraw_event
         cmp      eax, EV_KEY
         je       key_pressed
         cmp      eax, EV_BUTTON
@@ -282,7 +286,7 @@ mainloop:
         mcall    SF_WAIT_EVENT_TIMEOUT, SYNC_UI_TIMEOUT
 
         cmp      eax, EV_REDRAW
-        je       redraw
+        je       redraw_event
         cmp      eax, EV_KEY
         je       key_pressed
         cmp      eax, EV_BUTTON
@@ -1128,6 +1132,8 @@ win_x                           dd ?        ; initial window position and size (
 win_y                           dd ?
 win_w                           dd ?
 win_h                           dd ?
+redraw_from_event               dd ?
+window_was_active               dd ?        ; at the last define_window
 xsize                           dd ?
 ysize                           dd ?
 thread_info                     process_information

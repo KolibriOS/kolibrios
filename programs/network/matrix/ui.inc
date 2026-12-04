@@ -66,7 +66,7 @@ NUM_SENDER_COLORS                       equ 8
 ;;============================================================
 
 ;; --- window ---
-WIN_STYLE                               equ 0x33000000  ; skinned, resizable, caption, client-relative
+WIN_STYLE                               equ 0x73000000  ; skinned, resizable, caption, client-relative, no fill
 WIN_W                                   equ 800
 WIN_H                                   equ 640
 WIN_OFFSET                              equ 50          ; from the top-left of the screen work area

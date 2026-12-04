@@ -291,17 +291,94 @@ define_window:
         jmp      .skip
 
 .size_ok:
+; losing the focus only redraws the frame: what we drew is still intact
+        call     window_is_active
+        mov      edx, [window_was_active]
+        mov      [window_was_active], eax
+        xor      ecx, ecx
+        xchg     ecx, [redraw_from_event]
+        test     ecx, ecx
+        jz       .content
+        test     eax, eax
+        jnz      .content
+        test     edx, edx
+        jz       .content
+        mov      eax, [thread_info.client_box.width]
+        cmp      eax, [xsize]
+        jne      .content
+        mov      eax, [thread_info.client_box.height]
+        cmp      eax, [ysize]
+        je       .skip
+
+.content:
         mov      eax, [thread_info.client_box.width]
         mov      [xsize], eax
         mov      eax, [thread_info.client_box.height]
         mov      [ysize], eax
+        call     draw_window_margins
         xor      eax, eax
         pop      edi esi edx ecx ebx
         ret
 
 .skip:
+        mov      dword [redraw_from_event], 0
         mov      eax, 1
         pop      edi esi edx ecx ebx
+        ret
+
+
+;;============================================================================;;
+; window_is_active ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Tells whether our window is the active one (sysfn 18.7).                   ;;
+;;----------------------------------------------------------------------------;;
+;> IN : thread_info, read by define_window                                    ;;
+;< OUT: eax = 1 if active, 0 if not                                           ;;
+;;============================================================================;;
+window_is_active:
+        push     ebx ecx edx
+        mcall    SF_SYSTEM, SSF_GET_THREAD_SLOT, [thread_info.PID]
+        mov      edx, eax                                       ; our slot
+        mcall    SF_SYSTEM, SSF_GET_ACTIVE_WINDOW
+        cmp      eax, edx
+        sete     al
+        movzx    eax, al
+        pop      edx ecx ebx
+        ret
+
+
+;;============================================================================;;
+; draw_window_margins ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Fills the WIN_MARGIN strips around the content, which the kernel no longer ;;
+;? fills for us (WIN_STYLE has "don't fill the work area").                   ;;
+;;============================================================================;;
+draw_window_margins:
+        pushad
+        mov      edx, [color_bg]
+
+; top and bottom
+        mov      ebx, [xsize]                                   ; <0, xsize>
+        mcall    SF_DRAW_RECT, ebx, WIN_MARGIN, edx
+        mov      ecx, [ysize]
+        sub      ecx, WIN_MARGIN
+        shl      ecx, 16
+        add      ecx, WIN_MARGIN
+        mcall    SF_DRAW_RECT, ebx, ecx, edx
+
+; left and right
+        mov      ecx, WIN_MARGIN shl 16
+        mov      eax, [ysize]
+        sub      eax, WIN_MARGIN * 2
+        add      ecx, eax                                       ; <WIN_MARGIN, ysize - 2 * WIN_MARGIN>
+        mcall    SF_DRAW_RECT, WIN_MARGIN, ecx, edx
+        mov      ebx, [xsize]
+        sub      ebx, WIN_MARGIN
+        shl      ebx, 16
+        add      ebx, WIN_MARGIN
+        mcall    SF_DRAW_RECT, ebx, ecx, edx
+
+        popad
         ret
 
 
