@@ -247,6 +247,12 @@ draw_styled_run:
         mov     ecx, COLOR_TXT_ACCENT
 
 @@:
+; a message still being sent is drawn dimmed
+        cmp     dword [draw_dimmed], 0
+        je      @f
+        mov     ecx, COLOR_TXT_SECONDARY
+
+@@:
 ; position
         mov     ebx, [drl.x]
         shl     ebx, 16
@@ -267,6 +273,11 @@ draw_styled_run:
         shl     ebx, 16
         add     ebx, [drl.y]
         mov     ecx, COLOR_TXT_PRIMARY
+        cmp     dword [draw_dimmed], 0
+        je      @f
+        mov     ecx, COLOR_TXT_SECONDARY
+
+  @@:
         mov     edx, [drl.textptr]
         mov     esi, [drl.chars]
         mcall   SF_DRAW_TEXT, ebx, ecx, edx, esi

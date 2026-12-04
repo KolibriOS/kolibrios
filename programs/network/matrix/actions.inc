@@ -198,9 +198,16 @@ send_clicked:
         test     ecx, ecx                       ; input empty?
         jz       .clear_and_draw
 
+; work on a copy of the room ID
+; the sync worker may move or remove the room while the message is sent
+        call     acquire_state_lock
         mov      ebx, [active_room_ptr]
         test     ebx, ebx
-        jz      .clear_and_draw
+        jz       .no_room
+        lea      esi, [ebx + Room.id]
+        mov      edi, send_room_id
+        call     copy_asciiz
+        call     release_state_lock
 
 ; typed text is cp866, the server wants UTF-8
         mov      esi, input_text
@@ -212,57 +219,84 @@ send_clicked:
 
         mov      esi, input_utf8
         mov      ecx, edi
-        call     matrix_send_message
-        test     eax, eax
-        jz       @f
-        DEBUGF   1, " !Error: failed to send message\n"
-        jmp      .send_failed
+        call     choose_send_txn
+        mov      [send_txn], eax
 
-  @@:
-        mov      dword [send_retry_len], 0
-        mov      ebx, [active_room_ptr]
-        test     ebx, ebx
-        jz       .clear_and_draw
-
-; add the message to the room's own history
+; show the message at once, as a pending local echo
         sub      esp, sizeof.Message
-        mov      dword [esp + Message.origin_ts], 0                             ; refreshed on next sync
-        mov      dword [esp + Message.flags], 0
+        mov      dword [esp + Message.origin_ts], 0                             ; set when the server confirms it
+        mov      dword [esp + Message.flags], MESSAGE_FLAG_PENDING
         mov      dword [esp + Message.edit_ts], 0
+        mov      [esp + Message.txn_id], eax
+        mov      byte  [esp + Message.event_id], 0
         mov      dword [esp + Message.sender_ptr], user_id_buf
         mov      eax, [user_id_len]
         mov      [esp + Message.sender_len], eax
         mov      dword [esp + Message.body_ptr], input_utf8
         mov      eax, [input_utf8_len]
         mov      [esp + Message.body_len], eax
-        lea      esi, [send_context + network_context.ctx_event_id]
-        lea      edi, [esp + Message.event_id]
-        call     copy_asciiz
 
-; if sync already added this event, skip the local echo
         call     acquire_state_lock
-
-        mov      ebx, [active_room_ptr]
-        lea      eax, [esp + Message.event_id]
-        test     byte [eax], byte 0xFF
-        jz       .skip_local_echo            ; empty event_id
-        call     find_message_by_event_id
+        mov      eax, send_room_id
+        call     find_room_by_id
         test     ebx, ebx
-        jnz      .skip_local_echo
-
-        mov      esi, esp
-        mov      ebx, [active_room_ptr]
-        call     append_message_to_room
-
-.skip_local_echo:
-        add      esp, sizeof.Message
-        test     eax, eax
         jz       @f
-        DEBUGF   1, " !Error: could not append sent message\n"
+        mov      esi, esp
+        call     append_message_to_room
+        mov      dword [chat_scroll_offset], CHAT_SCROLL_BOTTOM
 
   @@:
-; scroll to the newest message, the redraw clamps it
-        mov      dword [chat_scroll_offset], CHAT_SCROLL_BOTTOM
+        call     release_state_lock
+        add      esp, sizeof.Message
+
+; clear the input and draw, then send
+        mov      eax, [send_input_box.size]
+        mov      [send_typed_len], eax
+        mov      [send_input_box.size], 0
+        mov      [send_input_box.pos], 0
+        call     draw_main_window
+
+        mov      ebx, send_room_id
+        mov      esi, input_utf8
+        mov      ecx, [input_utf8_len]
+        call     matrix_send_message
+        test     eax, eax
+        jnz      .send_failed
+        mov      dword [send_retry_len], 0
+
+; sent: the echo takes the event ID, unless sync already brought the message
+        call     acquire_state_lock
+        mov      eax, send_room_id
+        call     find_room_by_id
+        test     ebx, ebx
+        jz       .sent_unlock
+        mov      edi, ebx                       ; room
+        mov      eax, [send_txn]
+        call     find_pending_message
+        test     ebx, ebx
+        jz       .sent_unlock                   ; sync already confirmed it
+        mov      esi, ebx                       ; the echo
+
+        mov      ebx, edi
+        lea      eax, [send_context + network_context.ctx_event_id]
+        call     find_message_by_event_id
+        test     ebx, ebx
+        mov      ebx, edi
+        jnz      .drop_echo                     ; sync added its own copy
+
+        push     esi
+        lea      edi, [esi + Message.event_id]
+        lea      esi, [send_context + network_context.ctx_event_id]
+        call     copy_asciiz
+        pop      esi
+        and      dword [esi + Message.flags], not MESSAGE_FLAG_PENDING
+        mov      dword [esi + Message.txn_id], 0
+        jmp      .sent_unlock
+
+.drop_echo:
+        call     remove_message
+
+.sent_unlock:
         call     release_state_lock
 
 .clear_and_draw:
@@ -273,8 +307,41 @@ send_clicked:
         call     [edit_box_draw]
         jmp      redraw
 
+.no_room:
+        call     release_state_lock
+        jmp      .clear_and_draw
+
 .send_failed:
-; remember the failed message for a retry
+        DEBUGF   1, " !Error: failed to send message\n"
+
+; if sync already confirmed the echo, the message did get through
+        call     acquire_state_lock
+        mov      eax, send_room_id
+        call     find_room_by_id
+        test     ebx, ebx
+        jz       .restore
+        mov      edi, ebx
+        mov      eax, [send_txn]
+        call     find_pending_message
+        test     ebx, ebx
+        jnz      .remove_echo
+
+        call     release_state_lock
+        mov      dword [send_retry_len], 0
+        jmp      .clear_and_draw
+
+.remove_echo:
+        mov      esi, ebx
+        mov      ebx, edi
+        call     remove_message
+
+.restore:
+        call     release_state_lock
+
+; put the text back for a retry, and remember it
+        mov      eax, [send_typed_len]
+        mov      [send_input_box.size], eax
+        mov      [send_input_box.pos], eax
         mov      ecx, [input_utf8_len]
         mov      [send_retry_len], ecx
         mov      esi, input_utf8

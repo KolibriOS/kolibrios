@@ -1119,6 +1119,70 @@ map_room_unread:
 
 
 ;;============================================================================;;
+; confirm_local_echo ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? If the event being applied is one this client sent (its                    ;;
+;? unsigned.transaction_id matches a pending local echo in the room), gives   ;;
+;? the echo the event's ID and time and marks it as sent.                     ;;
+;;----------------------------------------------------------------------------;;
+;> IN : [aev_event], [aev_room], [aev_scratch] (event ID), [msg_origin_ts]    ;;
+;< OUT: eax = 1 if an echo was confirmed, 0 if not                            ;;
+;;============================================================================;;
+confirm_local_echo:
+        push     ebx ecx edx esi edi
+
+        mov      ebx, [aev_event]
+        mov      eax, key_unsigned
+        call     get_json_key_value
+        test     edx, edx
+        jz       .no
+        mov      ebx, edx
+        mov      eax, key_transaction_id
+        call     get_json_string
+        test     edx, edx
+        jz       .no
+
+; our transaction IDs are decimal numbers
+        mov      esi, [edx + json_value.u_ptr]
+        mov      ecx, [edx + json_value.u_length]
+        xor      eax, eax
+        jecxz    .no
+
+.digit:
+        movzx    edx, byte [esi]
+        sub      edx, '0'
+        cmp      edx, 9
+        ja       .no
+        imul     eax, 10
+        add      eax, edx
+        inc      esi
+        dec      ecx
+        jnz      .digit
+
+        mov      ebx, [aev_room]
+        call     find_pending_message
+        test     ebx, ebx
+        jz       .no
+
+        mov      esi, [aev_scratch]
+        lea      edi, [ebx + Message.event_id]
+        call     copy_asciiz
+        mov      eax, [msg_origin_ts]
+        mov      [ebx + Message.origin_ts], eax
+        and      dword [ebx + Message.flags], not MESSAGE_FLAG_PENDING
+        mov      dword [ebx + Message.txn_id], 0
+        mov      eax, 1
+        jmp      .done
+
+.no:
+        xor      eax, eax
+
+.done:
+        pop      edi esi edx ecx ebx
+        ret
+
+
+;;============================================================================;;
 ; apply_matrix_event ;////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Applies one Matrix event to a room's message list. Handles redactions,     ;;
@@ -1390,7 +1454,14 @@ apply_matrix_event:
         call    tz_detect
 
 .skip_tz:
-; dedup
+; our own message coming back: confirm the local echo instead of adding it
+        cmp     dword [aev_mode], 0
+        jne     .dedup
+        call    confirm_local_echo
+        test    eax, eax
+        jnz     .done
+
+.dedup:
         mov     ebx, [aev_room]
         mov     eax, [aev_scratch]
         call    find_message_by_event_id
@@ -1414,6 +1485,7 @@ apply_matrix_event:
         mov     [esp + Message.origin_ts], eax
         
         mov     dword [esp + Message.edit_ts], 0
+        mov     dword [esp + Message.txn_id], 0
 
         mov     ebx, [aev_event]
         mov     eax, key_sender

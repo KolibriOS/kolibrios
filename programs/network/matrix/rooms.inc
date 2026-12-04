@@ -555,6 +555,10 @@ append_message_to_room:
         mov      esi, [esi + Message.edit_ts]
         mov      [eax + Message.edit_ts], esi
 
+        mov      esi, [append_frame.src]
+        mov      esi, [esi + Message.txn_id]
+        mov      [eax + Message.txn_id], esi
+
         inc      dword [ebx + Room.msg_count]
 
         xor      eax, eax
@@ -706,6 +710,10 @@ prepend_message_to_room:
         mov      esi, [esi + Message.edit_ts]
         mov      [eax + Message.edit_ts], esi
 
+        mov      esi, [prepend_frame.src]
+        mov      esi, [esi + Message.txn_id]
+        mov      [eax + Message.txn_id], esi
+
         inc      dword [ebx + Room.msg_count]
 
         xor      eax, eax
@@ -766,4 +774,80 @@ mark_room_read:
         mov      dword [sync_dirty_sidebar], 1
 
 .done:
+        ret
+
+
+;;============================================================================;;
+; find_pending_message ;//////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Finds the local echo (MESSAGE_FLAG_PENDING) with a transaction ID.         ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Room*                                                           ;;
+;>      eax = transaction ID                                                  ;;
+;< OUT: ebx = Message*, or 0 if none                                          ;;
+;;============================================================================;;
+find_pending_message:
+        push     ecx esi
+        mov      esi, [ebx + Room.msg_array]
+        mov      ecx, [ebx + Room.msg_count]
+        xor      ebx, ebx
+        test     ecx, ecx
+        jz       .done
+
+.scan:
+        test     dword [esi + Message.flags], MESSAGE_FLAG_PENDING
+        jz       .next
+        cmp      [esi + Message.txn_id], eax
+        je       .found
+
+.next:
+        add      esi, sizeof.Message
+        dec      ecx
+        jnz      .scan
+        jmp      .done
+
+.found:
+        mov      ebx, esi
+
+.done:
+        pop      esi ecx
+        ret
+
+
+;;============================================================================;;
+; remove_message ;////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Removes a message from a room and frees its text. The caller must hold     ;;
+;? state_lock.                                                                ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Room*                                                           ;;
+;>      esi = Message* (in that room)                                         ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+remove_message:
+        pusha
+
+; end of the message array
+        mov      edx, [ebx + Room.msg_count]
+        imul     edx, sizeof.Message
+        add      edx, [ebx + Room.msg_array]
+        dec      dword [ebx + Room.msg_count]
+
+        mov      ecx, [esi + Message.sender_ptr]
+        test     ecx, ecx
+        jz       @f
+        push     edx esi
+        mcall    SF_SYS_MISC, SSF_MEM_FREE, ecx
+        pop      esi edx
+
+  @@:
+; close the gap
+        mov      edi, esi
+        add      esi, sizeof.Message
+        mov      ecx, edx
+        sub      ecx, esi
+        cld
+        rep      movsb
+
+        popa
         ret

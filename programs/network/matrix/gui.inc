@@ -1311,7 +1311,10 @@ draw_message_list:
         mov      eax, [chat_text_x]
         mov      edx, [chat_visible_h]
         add      edx, CHAT_CONTENT_TOP
+        test     dword [ebx + Message.flags], MESSAGE_FLAG_PENDING
+        setnz    byte [draw_dimmed]
         call     draw_wrapped_text
+        mov      dword [draw_dimmed], 0
         jmp      .body_drawn
 
 .no_body:

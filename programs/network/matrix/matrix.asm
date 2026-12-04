@@ -58,6 +58,7 @@ EVENT_ID_MAX_LEN                        equ 64
 
 MESSAGE_FLAG_DELETED                    equ 1
 MESSAGE_FLAG_EDITED                     equ 2
+MESSAGE_FLAG_PENDING                    equ 4       ; local echo
 MSG_ARRAY_INITIAL_CAPACITY              equ 16
 
 ; pagination limits
@@ -898,6 +899,7 @@ szZ key_additional_creators,    'additional_creators'
 szZ key_unread_notifications,   'unread_notifications'
 szZ key_notification_count,     'notification_count'
 szZ key_highlight_count,        'highlight_count'
+szZ key_transaction_id,         'transaction_id'
 
 ; --- Auth states ---
 szZ str_auth_prefix,            'Authorization: Bearer '
@@ -981,6 +983,9 @@ user_id_len                     dd 0
 send_body_len                   dd 0
 send_txn_counter                dd 0
 input_utf8_len                  dd 0
+send_txn                        dd 0        ; transaction ID of the message being sent
+send_typed_len                  dd 0
+draw_dimmed                     dd 0
 send_retry_len                  dd 0
 
 ;------------------------------
@@ -1015,6 +1020,7 @@ login_error_text                rb 256
 dialog_join_input               rb DIALOG_JOIN_BOX_MAXLEN + 1
 leave_room_id                   rb ROOM_ID_MAX_LEN
 receipt_room_id                 rb ROOM_ID_MAX_LEN
+send_room_id                    rb ROOM_ID_MAX_LEN
 receipt_event_id                rb EVENT_ID_MAX_LEN
 badge_text                      rb 4                            ; "99+" and a NUL
 encrypted_room_ids              rb ROOM_ID_MAX_LEN * ENCRYPTED_ROOM_CAPACITY

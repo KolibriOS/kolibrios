@@ -1675,11 +1675,41 @@ matrix_send_receipt:
 
 
 ;;============================================================================;;
+; choose_send_txn ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Picks the transaction ID for a message. Sending the text that failed last  ;;
+;? time reuses its ID, so the server drops the retry if the first attempt     ;;
+;? actually got through.                                                      ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = message text                                                    ;;
+;>      ecx = length in bytes                                                 ;;
+;< OUT: eax = transaction ID                                                  ;;
+;;============================================================================;;
+choose_send_txn:
+        push     ecx esi edi
+        cmp      ecx, [send_retry_len]
+        jne      .new_txn
+
+        mov      edi, send_retry_text
+        cld
+        repe     cmpsb
+        je       .have_txn
+
+.new_txn:
+        inc      dword [send_txn_counter]
+
+.have_txn:
+        mov      eax, [send_txn_counter]
+        pop      edi esi ecx
+        ret
+
+
+;;============================================================================;;
 ; matrix_send_message ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Sends a text message to a room.                                            ;;
+;? Sends a text message to a room, with transaction ID send_txn.              ;;
 ;;----------------------------------------------------------------------------;;
-;> IN : ebx = Room* (the room to send to)                                     ;;
+;> IN : ebx = pointer to ASCIIZ room ID                                       ;;
 ;>      esi = pointer to the message text (not necessarily NUL-terminated)    ;;
 ;>      ecx = length of the message text, in bytes                            ;;
 ;< OUT: eax = 0 on success, -1 on failure                                     ;;
@@ -1694,30 +1724,13 @@ matrix_send_message:
         mov      esi, str_send_path_p1
         call     copy_asciiz
 
-        lea      esi, [ebx + Room.id]
+        mov      esi, ebx
         call     copy_asciiz
 
         mov      esi, str_send_path_p2
         call     copy_asciiz
 
-; check if this is a retry of the last message
-        mov      ecx, [esp]                   ; message text length
-        cmp      ecx, [send_retry_len]
-        jne      .new_txn
-
-        push     esi edi
-        mov      esi, [esp + 12]              ; message text pointer
-        mov      edi, send_retry_text
-        cld
-        repe     cmpsb
-        pop      edi esi
-        je       .have_txn
-
-.new_txn:
-        inc      dword [send_txn_counter]
-
-.have_txn:
-        mov      eax, [send_txn_counter]
+        mov      eax, [send_txn]
         call     itoa_decimal
 
 ; convert the raw input into plain-text and HTML versions

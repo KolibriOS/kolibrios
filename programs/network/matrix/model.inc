@@ -18,6 +18,7 @@ struct Message
         flags           dd ?
         origin_ts       dd ?                    ; Unix ms, low 32 bits (UTC)
         edit_ts         dd ?
+        txn_id          dd ?                    ; transaction ID while MESSAGE_FLAG_PENDING
 ends
 
 struct Room
