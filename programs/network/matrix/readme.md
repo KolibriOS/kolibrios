@@ -31,8 +31,9 @@ The current version of Matrix Client application (v0.1b) is using the Matrix Cli
 - Attachments are shown as "[file] name", emotes as "* text".
 - A message that fails to send stays in the input for a retry.
 
-**Look**
+**UI**
 - Follows the system colour theme, light or dark.
+- Resizable window.
 
 **Keyboard Shortcuts**
 - Enter key to perform primary action.

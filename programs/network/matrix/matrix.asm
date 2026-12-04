@@ -153,6 +153,7 @@ START:
         mcall    SF_SET_EVENTS_MASK, EVM_REDRAW or EVM_KEY or EVM_BUTTON or EVM_MOUSE
                 
         call     theme_init
+        call     window_fit_screen
 
         mov      eax, sync_context
         mov      ecx, JSON_ARENA_SIZE_SYNC
@@ -619,7 +620,7 @@ include_debug_strings
 
 ; --- UI components & states ---
 align 4
-send_input_box                  edit_box 0, 0, INPUTBOX_TOP, 0, 0, 0, 0, 0, SEND_INPUT_MAX, input_text, mouse_dd, 0, 0, 0
+send_input_box                  edit_box 0, 0, 0, 0, 0, 0, 0, 0, SEND_INPUT_MAX, input_text, mouse_dd, 0, 0, 0
 user_input_box                  edit_box LOGIN_FIELD_WIDTH, 0, 0, 0, 0, 0, 0, 0, 255, user_input_text, user_mouse_dd, ed_focus, 0, 0
 pass_input_box                  edit_box LOGIN_FIELD_WIDTH, 0, 0, 0, 0, 0, 0, 0, 255, pass_input_text, pass_mouse_dd, ed_pass, 0, 0
 dialog_join_box                 edit_box 0, 0, 0, 0, 0, 0, 0, 0, DIALOG_JOIN_BOX_MAXLEN, dialog_join_input, dialog_join_mouse_dd, 0, 0, 0
@@ -642,6 +643,8 @@ sidebar_list_bottom             dd 0
 chat_scroll_offset              dd 0
 chat_text_x                     dd 0
 send_btn_x                      dd 0
+send_btn_y                      dd 0
+separator_send_y                dd 0
 send_btn_lbl_x                  dd 0
 send_btn_lbl_y                  dd 0
 chat_input_left                 dd 0
@@ -1060,6 +1063,10 @@ md_html_buf                     rb MD_HTML_BUF_SIZE
 ts_buf                          rb 8                          ; "HH:MM" + null terminator
 
 ; system info   
+win_x                           dd ?        ; initial window position and size (sysfn 0)
+win_y                           dd ?
+win_w                           dd ?
+win_h                           dd ?
 xsize                           dd ?
 ysize                           dd ?
 thread_info                     process_information

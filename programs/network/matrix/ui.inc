@@ -66,10 +66,13 @@ NUM_SENDER_COLORS                       equ 8
 ;;============================================================
 
 ;; --- window ---
+WIN_STYLE                               equ 0x33000000  ; skinned, resizable, caption, client-relative
 WIN_W                                   equ 800
 WIN_H                                   equ 640
-WINDOW_SPAWN_X                          equ 50
-WINDOW_SPAWN_Y                          equ 50
+WIN_OFFSET                              equ 50          ; from the top-left of the screen work area
+WIN_MIN_CLIENT_W                        equ 600
+WIN_MIN_CLIENT_H                        equ 380
+WIN_STATE_ROLLED_UP                     equ 4           ; thread_info.wnd_state bit
 
 
 ;; --- outer frame ---
@@ -154,11 +157,11 @@ SCROLL_SLACK_MESSAGES                   equ 12
 ; send button
 CHAT_SEND_BTN_W                         equ 60
 CHAT_SEND_BTN_H                         equ BUTTON_H
-CHAT_SEND_BTN_Y                         equ 573
 CHAT_SEND_BTN_GAP                       equ 8       ; gap between send button and chat scrollbar
 CHAT_INPUT_SEND_GAP                     equ 8       ; gap between input box and send button
-INPUTBOX_TOP                            equ 575
-SEPARATOR_SEND_Y                        equ 568
+SEND_ROW_H                              equ 44      ; send row separator to the bottom of the client area
+SEND_BTN_DY                             equ 5       ; send button below the separator
+INPUTBOX_DY                             equ 7       ; input box below the separator
 
 ;; --- message typography ---
 FONT_CHAR_W                             equ 8

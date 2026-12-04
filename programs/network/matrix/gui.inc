@@ -16,6 +16,16 @@
 ;;============================================================================;;
 layout_compute:
 
+; send row, from the bottom of the window
+        mov     eax, [ysize]
+        sub     eax, SEND_ROW_H
+        mov     [separator_send_y], eax
+        add     eax, SEND_BTN_DY
+        mov     [send_btn_y], eax
+        mov     eax, [separator_send_y]
+        add     eax, INPUTBOX_DY
+        mov     [send_input_box.top], eax
+
 ; chat text X
         mov     eax, WIN_MARGIN
         add     eax, SIDEBAR_WIDTH
@@ -69,7 +79,7 @@ layout_compute:
         mov     [chat_header_wrap_chars], eax
 
 ; visible chat height in pixels
-        mov     eax, SEPARATOR_SEND_Y
+        mov     eax, [separator_send_y]
         sub     eax, WIN_MARGIN
         sub     eax, CHAT_TOP_MARGIN
         sub     eax, CHAT_HEADER_H
@@ -94,7 +104,7 @@ layout_compute:
         add      eax, BUTTON_LABEL_INSET_X
         mov      [send_btn_lbl_x], eax
 
-        mov      eax, CHAT_SEND_BTN_Y
+        mov      eax, [send_btn_y]
         add      eax, BUTTON_LABEL_INSET_Y
         mov      [send_btn_lbl_y], eax
 
@@ -155,6 +165,135 @@ layout_compute:
         imul    eax, SIDEBAR_BUTTON_H
         mov     [sidebar_scrollbar.max_area], eax
 
+; keep the scroll position in range, e.g. after the window grew
+        sub     eax, [sidebar_scrollbar.cur_area]
+        jns     @f
+        xor     eax, eax
+  @@:
+        cmp     [sidebar_scrollbar.position], eax
+        jbe     @f
+        mov     [sidebar_scrollbar.position], eax
+  @@:
+        ret
+
+
+;;============================================================================;;
+; window_fit_screen ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Picks the initial window position and size: WIN_W x WIN_H, made smaller    ;;
+;? and moved up/left if the screen work area (sysfn 48.5) is smaller.         ;;
+;;============================================================================;;
+window_fit_screen:
+        push     ebx ecx edx
+        mcall    SF_STYLE_SETTINGS, SSF_GET_SCREEN_AREA
+
+; x: eax = left << 16 + right
+        movzx    ecx, ax
+        shr      eax, 16
+        sub      ecx, eax                                       ; largest size (sysfn 0 sizes are 1 less)
+        mov      edx, WIN_W
+        call     fit_window_span
+        mov      [win_x], eax
+        mov      [win_w], edx
+
+; y: ebx = top << 16 + bottom
+        movzx    ecx, bx
+        shr      ebx, 16
+        mov      eax, ebx
+        sub      ecx, eax
+        mov      edx, WIN_H
+        call     fit_window_span
+        mov      [win_y], eax
+        mov      [win_h], edx
+
+        pop      edx ecx ebx
+        ret
+
+
+;;============================================================================;;
+; fit_window_span ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Fits the window on one axis: the wanted size, capped at the largest, and   ;;
+;? WIN_OFFSET from the area start, or less if there isn't room.               ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = work area start                                                 ;;
+;>      ecx = largest size                                                    ;;
+;>      edx = wanted size                                                     ;;
+;< OUT: eax = position                                                        ;;
+;<      edx = size                                                            ;;
+;? Clobbers ecx.                                                              ;;
+;;============================================================================;;
+fit_window_span:
+        cmp      edx, ecx
+        jbe      @f
+        mov      edx, ecx
+  @@:
+        sub      ecx, edx                                       ; room left over
+        cmp      ecx, WIN_OFFSET
+        jbe      @f
+        mov      ecx, WIN_OFFSET
+  @@:
+        add      eax, ecx
+        ret
+
+
+;;============================================================================;;
+; define_window ;/////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Defines the window and reads its client size into xsize / ysize. Call it   ;;
+;? between SSF_BEGIN_DRAW and SSF_END_DRAW.                                   ;;
+;;----------------------------------------------------------------------------;;
+;< OUT: eax = 0 to draw the content                                           ;;
+;<      eax = 1 to skip it: rolled up, or just grown to the minimum size      ;;
+;?      (that sends a new redraw)                                             ;;
+;;============================================================================;;
+define_window:
+        push     ebx ecx edx esi edi
+        mov      edx, WIN_STYLE
+        add      edx, [sys_colors.work]
+        mcall    SF_CREATE_WINDOW, <[win_x], [win_w]>, <[win_y], [win_h]>, edx, 0, str_title
+        mcall    SF_THREAD_INFO, thread_info, -1
+
+; nothing to draw while rolled up
+        test     [thread_info.wnd_state], WIN_STATE_ROLLED_UP
+        jnz      .skip
+
+; grow the window if the client area is below the minimum
+        mov      edx, -1
+        mov      eax, [thread_info.client_box.width]
+        cmp      eax, WIN_MIN_CLIENT_W
+        jge      @f
+        mov      edx, WIN_MIN_CLIENT_W
+        sub      edx, eax
+        add      edx, [thread_info.box.width]
+  @@:
+        mov      esi, -1
+        mov      eax, [thread_info.client_box.height]
+        cmp      eax, WIN_MIN_CLIENT_H
+        jge      @f
+        mov      esi, WIN_MIN_CLIENT_H
+        sub      esi, eax
+        add      esi, [thread_info.box.height]
+  @@:
+        mov      eax, edx
+        and      eax, esi
+        cmp      eax, -1                                        ; both -1: big enough
+        je       .size_ok
+        mcall    SF_CHANGE_WINDOW, -1, -1, edx, esi
+        jmp      .skip
+
+.size_ok:
+        mov      eax, [thread_info.client_box.width]
+        mov      [xsize], eax
+        mov      eax, [thread_info.client_box.height]
+        mov      [ysize], eax
+        xor      eax, eax
+        pop      edi esi edx ecx ebx
+        ret
+
+.skip:
+        mov      eax, 1
+        pop      edi esi edx ecx ebx
         ret
 
 
@@ -681,8 +820,9 @@ draw_inner_separators:
         mov      eax, [xsize]
         sub      eax, WIN_MARGIN
         add      ebx, eax
-        mov      ecx, SEPARATOR_SEND_Y shl 16
-        add      ecx, SEPARATOR_SEND_Y
+        mov      ecx, [separator_send_y]
+        shl      ecx, 16
+        add      ecx, [separator_send_y]
         mcall    SF_DRAW_LINE, ebx, ecx, edx
 
         pop      edx ecx ebx eax
@@ -1351,7 +1491,7 @@ redraw_chat:
 
         mov      ecx, WIN_MARGIN + CHAT_HEADER_H
         shl      ecx, 16
-        mov      eax, SEPARATOR_SEND_Y
+        mov      eax, [separator_send_y]
         sub      eax, WIN_MARGIN
         sub      eax, CHAT_HEADER_H
         add      ecx, eax
@@ -1468,7 +1608,7 @@ draw_message_list:
 ; a message crossing the bottom is drawn clipped
         mov      eax, edi
         add      eax, SENDER_LINE_H
-        cmp      eax, SEPARATOR_SEND_Y
+        cmp      eax, [separator_send_y]
         ja       .done
 
 ; draw sender name
@@ -1512,7 +1652,7 @@ draw_message_list:
         mov      eax, [msg_loop_y]
         add      eax, [msg_loop_h]
         sub      eax, MESSAGE_GAP
-        cmp      eax, SEPARATOR_SEND_Y
+        cmp      eax, [separator_send_y]
         ja       .advance
 
 ; Y of the top of the last body line
@@ -1695,17 +1835,9 @@ draw_login_window:
         
         call     theme_init
 
-; draw login window (frame color as window background)
-        mov      edx, 0x34000000
-        add      edx, [sys_colors.work]
-        mcall    SF_CREATE_WINDOW, <WINDOW_SPAWN_X, WIN_W>, <WINDOW_SPAWN_Y, WIN_H>, edx, 0, str_title
-
-; get current window dimensions
-        mcall    SF_THREAD_INFO, thread_info, -1
-        mov      eax, [thread_info.client_box.width]
-        mov      [xsize], eax
-        mov      eax, [thread_info.client_box.height]
-        mov      [ysize], eax
+        call     define_window
+        test     eax, eax
+        jnz      .end_draw
 
 ; draw the inner card
         mov      ebx, WIN_MARGIN
@@ -1862,6 +1994,8 @@ draw_login_window:
 
 .no_status:
         call     draw_outer_frame
+
+.end_draw:
         mcall    SF_REDRAW, SSF_END_DRAW
         ret
 
@@ -1901,17 +2035,9 @@ draw_main_window:
 
         call     theme_init
 
-; draw main window
-        mov      edx, 0x34000000
-        add      edx, [sys_colors.work]
-        mcall    SF_CREATE_WINDOW, <WINDOW_SPAWN_X, WIN_W>, <WINDOW_SPAWN_Y, WIN_H>, edx, 0, str_title
-
-; get current window dimensions (drawable area)
-        mcall    SF_THREAD_INFO, thread_info, -1
-        mov      eax, [thread_info.client_box.width]
-        mov      [xsize], eax
-        mov      eax, [thread_info.client_box.height]
-        mov      [ysize], eax
+        call     define_window
+        test     eax, eax
+        jnz      .end_draw
 
 ; paint chat background
         mov      ebx, WIN_MARGIN + SIDEBAR_WIDTH + PANEL_GAP
@@ -2125,7 +2251,7 @@ draw_main_window:
         mov      ecx, [send_btn_x]
         shl      ecx, 16
         add      ecx, CHAT_SEND_BTN_W
-        mov      edx, CHAT_SEND_BTN_Y
+        mov      edx, [send_btn_y]
         shl      edx, 16
         add      edx, CHAT_SEND_BTN_H
         mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_SEND_ID, [color_btn]
@@ -2161,6 +2287,7 @@ draw_main_window:
 ; dialog on top of everything
         call     dialog_draw
 
+.end_draw:
         mcall    SF_REDRAW, SSF_END_DRAW
         call     release_state_lock
         ret
