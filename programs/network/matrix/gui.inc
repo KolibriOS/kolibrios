@@ -1807,6 +1807,14 @@ draw_message_list:
         add      edi, SENDER_LINE_H
         add      edi, SENDER_BODY_GAP
 
+; a reply shows what it answers first
+        cmp      byte [ebx + Message.reply_to], 0
+        je       @f
+        call     draw_reply_context
+        add      edi, BODY_LINE_H
+
+  @@:
+
 ; draw wrapped body
         mov      esi, [ebx + Message.body_ptr]
         mov      ecx, [ebx + Message.body_len]
@@ -2147,6 +2155,66 @@ draw_text_bold:
 
 
 ;;============================================================================;;
+; message_sender_name ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? The name shown for a message's sender: "You" for our own, else the         ;;
+;? member's display name, else the MXID.                                      ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Message*                                                        ;;
+;< OUT: edx = name pointer                                                    ;;
+;<      esi = name length in bytes, 0 if the message has no sender            ;;
+;<      eax = 1 if it is our own message, 0 if not                            ;;
+;;============================================================================;;
+message_sender_name:
+        push     ecx edi
+        xor      eax, eax
+        mov      edx, [ebx + Message.sender_ptr]
+        mov      esi, [ebx + Message.sender_len]
+        dec      esi                                            ; drop NUL
+        jg       @f
+        xor      esi, esi
+        jmp      .done
+
+  @@:
+; ours?
+        cmp      esi, [user_id_len]
+        jne      .lookup
+        mov      ecx, esi
+        push     esi
+        mov      esi, edx
+        mov      edi, user_id_buf
+        cld
+        repe     cmpsb
+        pop      esi
+        jne      .lookup
+        mov      edx, str_you
+        mov      esi, str_you.size
+        inc      eax
+        jmp      .done
+
+.lookup:
+        mov      ecx, esi
+        mov      esi, edx
+        call     find_member
+        test     eax, eax
+        jz       .mxid
+        cmp      dword [eax + Member.name_len], 0
+        je       .mxid
+        lea      edx, [eax + Member.name]
+        mov      esi, [eax + Member.name_len]
+        xor      eax, eax
+        jmp      .done
+
+.mxid:
+        mov      esi, ecx                                       ; edx is still the MXID
+        xor      eax, eax
+
+.done:
+        pop      edi ecx
+        ret
+
+
+;;============================================================================;;
 ; draw_sender ;///////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Draws a message's sender name.                                             ;;
@@ -2158,50 +2226,19 @@ draw_text_bold:
 draw_sender:
         push    ebx esi edx ecx edi eax
 
-        mov     edx, [ebx + Message.sender_ptr]
-        mov     esi, [ebx + Message.sender_len]
-        test    esi, esi
-        jz      .done
-        dec     esi                                         ; drop trailing NUL
-        test    esi, esi
-        jz      .done
-
-        mov     [ds_sender_ptr], edx
-        mov     [ds_sender_len], esi
-
-; is this user's own message?
-        cmp     esi, [user_id_len]
-        jne     .try_lookup
-
-        push    edi edx esi
-        mov     edi, edx
-        mov     esi, user_id_buf
-        mov     ecx, [ds_sender_len]
-        cld
-        repe    cmpsb
-        pop     esi edx edi
-        jne     .try_lookup
-
-        mov     edx, str_you
-        mov     esi, str_you.size
-        mov     ebp, COLOR_TXT_ACCENT
-        jmp     .have_name
-
-.try_lookup:
+; colour from the MXID, the accent for our own
+        mov     eax, [ebx + Message.sender_ptr]
+        mov     [ds_sender_ptr], eax
+        mov     eax, [ebx + Message.sender_len]
+        dec     eax                                         ; drop trailing NUL
+        jle     .done
+        mov     [ds_sender_len], eax
         call    hash_sender_color
-        mov     esi, [ds_sender_ptr]
-        mov     ecx, [ds_sender_len]
-        call    find_member
+
+        call    message_sender_name
         test    eax, eax
-        jz      .no_match
-
-        lea     edx, [eax + Member.name]
-        mov     esi, [eax + Member.name_len]
-        jmp     .have_name
-
-.no_match:
-        mov     edx, [ds_sender_ptr]
-        mov     esi, [ds_sender_len]
+        jz      .have_name
+        mov     ebp, COLOR_TXT_ACCENT
 
 .have_name:
 ; leave room for the timestamp on the same line
@@ -2222,6 +2259,97 @@ draw_sender:
 
 .done:
         pop     eax edi ecx edx esi ebx
+        ret
+
+
+;;============================================================================;;
+; draw_reply_context ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws "> name: start of the original" for a reply, one line, shortened to  ;;
+;? fit. The original is looked up now, so it shows once pagination loads it.  ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Message* (the reply)                                            ;;
+;>      edi = Y pixel                                                         ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+draw_reply_context:
+        pushad
+
+; clipped at the bottom like body lines
+        mov      eax, edi
+        add      eax, BODY_LINE_H
+        mov      edx, [chat_visible_h]
+        add      edx, CHAT_CONTENT_TOP
+        cmp      eax, edx
+        ja       .done
+        mov      ebp, edi
+
+        lea      eax, [ebx + Message.reply_to]
+        mov      ebx, [active_room_ptr]
+        call     find_message_by_event_id
+        mov      edi, reply_line
+        mov      word [edi], '> '
+        add      edi, 2
+        test     ebx, ebx
+        jz       .not_loaded
+
+; the original's sender (at most 255 bytes, an MXID)
+        call     message_sender_name
+        mov      ecx, esi
+        mov      esi, edx
+        cld
+        rep      movsb
+        mov      word [edi], ': '
+        add      edi, 2
+
+; its first line, one character more than fits so a longer one gets "..."
+        mov      edx, [ebx + Message.body_ptr]
+        mov      esi, [ebx + Message.body_len]
+        dec      esi                                            ; drop NUL
+        jle      .draw
+        push     edi
+        mov      edi, edx
+        mov      ecx, esi
+        mov      al, 10
+        repne    scasb
+        jne      @f
+        sub      esi, ecx
+        dec      esi                                            ; up to the line feed
+
+  @@:
+        pop      edi
+        mov      eax, [chat_wrap_chars]
+        inc      eax
+        cmp      eax, REPLY_TEXT_CHARS_MAX
+        jbe      @f
+        mov      eax, REPLY_TEXT_CHARS_MAX
+
+  @@:
+        call     utf8_prefix
+        mov      ecx, eax
+        mov      esi, edx
+        rep      movsb
+        jmp      .draw
+
+.not_loaded:
+        mov      esi, str_reply_not_loaded
+        mov      ecx, str_reply_not_loaded.size
+        cld
+        rep      movsb
+
+.draw:
+        mov      esi, edi
+        sub      esi, reply_line
+        mov      edx, reply_line
+        mov      ecx, [chat_text_x]
+        shl      ecx, 16
+        add      ecx, ebp
+        mov      eax, [chat_wrap_chars]
+        mov      ebx, [color_txt_secondary]
+        call     draw_text_ellipsized
+
+.done:
+        popad
         ret
 
 

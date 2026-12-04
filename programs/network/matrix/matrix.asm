@@ -98,6 +98,10 @@ NOTIFY_TITLE_CHARS                      equ 40          ; @notify widens to its 
 NOTIFY_LINE_CHARS                       equ 60          ; "sender: message"
 NOTIFY_SENDER_CHARS                     equ 20
 
+; reply context
+REPLY_TEXT_CHARS_MAX                    equ 256
+REPLY_LINE_MAX                          equ 2 + 256 + 2 + 4 * REPLY_TEXT_CHARS_MAX
+
 
 ; for debugging purposes
 ; macro b ID {
@@ -878,6 +882,7 @@ bundled_replace_obj             dd 0
 szZ str_title,                  'Matrix Client', ' - ', 'v', version
 szZ str_send,                   'Send'
 szZ str_you,                    'You'
+szZ str_reply_not_loaded,       'In reply to an earlier message'
 szZ str_login,                  'Login'
 szZ str_login_heading,          'Matrix Login'
 szZ str_username_label,         'Username'
@@ -1020,6 +1025,7 @@ szZ key_redacts,                'redacts'
 szZ key_relates_to,             'm.relates_to'
 szZ key_rel_type,               'rel_type'
 szZ key_new_content,            'm.new_content'
+szZ key_in_reply_to,            'm.in_reply_to'
 szZ key_state,                  'state'
 szZ key_timeline,               'timeline'
 szZ key_events,                 'events'
@@ -1180,6 +1186,7 @@ link_hits                       rb LINK_HIT_MAX * sizeof.LinkHit
 link_url                        rb LINK_URL_MAX + 1
 notify_param                    rb 256
 notify_scratch                  rb NOTIFY_LINE_CHARS            ; one line in cp866
+reply_line                      rb REPLY_LINE_MAX
 encrypted_room_ids              rb ROOM_ID_MAX_LEN * ENCRYPTED_ROOM_CAPACITY
 
 md_plain_buf                    rb SEND_INPUT_MAX * 3 + 1

@@ -157,6 +157,13 @@ measure_message:
         add     edi, MESSAGE_GAP
         add     edi, SENDER_BODY_GAP
 
+; a reply has its context line above the body
+        cmp     byte [ebx + Message.reply_to], 0
+        je      @f
+        add     edi, BODY_LINE_H
+
+  @@:
+
         mov     dword [mm_last_line_len], 0
 
         mov     esi, [ebx + Message.body_ptr]

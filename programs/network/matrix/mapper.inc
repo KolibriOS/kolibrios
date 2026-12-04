@@ -1583,6 +1583,11 @@ apply_matrix_event:
         call    message_kind
         mov     [esp + Message.flags], eax
 
+; the event it replies to
+        mov     ebx, [aev_event]
+        lea     edi, [esp + Message.reply_to]
+        call    map_reply_target
+
 ; try server-bundled edit first
         mov     ebx, [aev_event]
         call    get_bundled_edit_body
@@ -1636,6 +1641,54 @@ apply_matrix_event:
         pop     edi esi edx ecx ebx
         ret
 
+
+
+;;============================================================================;;
+; map_reply_target ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Copies the event ID a message replies to, from                             ;;
+;? content.m.relates_to.m.in_reply_to.event_id. Thread messages carry one too ;;
+;? (the message they follow), so they show as replies.                        ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = json_value* (the event object)                                  ;;
+;>      edi = destination, EVENT_ID_MAX_LEN bytes                             ;;
+;< OUT: the destination holds the event ID, or "" if not a reply              ;;
+;? Clobbers eax, ebx, ecx, edx, esi.                                          ;;
+;;============================================================================;;
+map_reply_target:
+        mov      byte [edi], 0
+        mov      eax, key_content
+        call     get_json_key_value
+        test     edx, edx
+        jz       .done
+        mov      ebx, edx
+        mov      eax, key_relates_to
+        call     get_json_key_value
+        test     edx, edx
+        jz       .done
+        mov      ebx, edx
+        mov      eax, key_in_reply_to
+        call     get_json_key_value
+        test     edx, edx
+        jz       .done
+        mov      ebx, edx
+        mov      eax, key_event_id
+        call     get_json_string
+        test     edx, edx
+        jz       .done
+
+        mov      ecx, [edx + json_value.u_length]
+        cmp      ecx, EVENT_ID_MAX_LEN - 1
+        ja       .done
+        mov      esi, [edx + json_value.u_ptr]
+        push     edi
+        cld
+        rep      movsb
+        mov      byte [edi], 0
+        pop      edi
+
+.done:
+        ret
 
 
 ;;============================================================================;;

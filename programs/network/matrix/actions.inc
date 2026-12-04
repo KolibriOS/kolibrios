@@ -229,6 +229,7 @@ send_clicked:
         mov      dword [esp + Message.edit_ts], 0
         mov      [esp + Message.txn_id], eax
         mov      byte  [esp + Message.event_id], 0
+        mov      byte  [esp + Message.reply_to], 0
         mov      dword [esp + Message.sender_ptr], user_id_buf
         mov      eax, [user_id_len]
         mov      [esp + Message.sender_len], eax
@@ -656,19 +657,11 @@ notify_build_param:
 
 .sender:
 ; display name, else the MXID
-        mov      edx, eax
-        mov      esi, [edx + Message.sender_ptr]
-        mov      ecx, [edx + Message.sender_len]
-        dec      ecx                                            ; drop NUL
-        call     find_member
-        test     eax, eax
-        jz       @f
-        cmp      dword [eax + Member.name_len], 0
-        je       @f
-        lea      esi, [eax + Member.name]
-        mov      ecx, [eax + Member.name_len]
-
-  @@:
+        push     ebx
+        mov      ebx, eax
+        call     message_sender_name
+        mov      ecx, esi
+        mov      esi, edx
         mov      eax, NOTIFY_SENDER_CHARS
         call     notify_append_text
         mov      word [edi], ': '
@@ -677,10 +670,11 @@ notify_build_param:
 ; the message, in what is left of the line
         neg      eax
         add      eax, NOTIFY_LINE_CHARS - 2
-        mov      esi, [edx + Message.body_ptr]
-        mov      ecx, [edx + Message.body_len]
+        mov      esi, [ebx + Message.body_ptr]
+        mov      ecx, [ebx + Message.body_len]
         dec      ecx                                            ; drop NUL
         call     notify_append_text
+        pop      ebx
 
 .flags:
 ; closing quote and flags, with the NUL

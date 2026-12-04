@@ -19,6 +19,7 @@ struct Message
         origin_ts       dd ?                    ; Unix ms, low 32 bits (UTC)
         edit_ts         dd ?
         txn_id          dd ?                    ; transaction ID while MESSAGE_FLAG_PENDING
+        reply_to        rb EVENT_ID_MAX_LEN     ; event it replies to, "" if none
 ends
 
 struct MsgHit                                   ; where a message was drawn

@@ -588,6 +588,11 @@ append_message_to_room:
         mov      esi, [esi + Message.txn_id]
         mov      [eax + Message.txn_id], esi
 
+        mov      esi, [append_frame.src]
+        lea      esi, [esi + Message.reply_to]
+        lea      edi, [eax + Message.reply_to]
+        call     copy_asciiz
+
         inc      dword [ebx + Room.msg_count]
 
         xor      eax, eax
@@ -756,6 +761,11 @@ prepend_message_to_room:
         mov      esi, [prepend_frame.src]
         mov      esi, [esi + Message.txn_id]
         mov      [eax + Message.txn_id], esi
+
+        mov      esi, [prepend_frame.src]
+        lea      esi, [esi + Message.reply_to]
+        lea      edi, [eax + Message.reply_to]
+        call     copy_asciiz
 
         inc      dword [ebx + Room.msg_count]
 
