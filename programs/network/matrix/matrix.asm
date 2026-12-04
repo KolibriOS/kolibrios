@@ -653,6 +653,7 @@ chat_total_h                    dd 0
 chat_slice_h                    dd 0
 wrap_line_len                   dd 0
 wrap_line_next                  dd 0
+wrap_line_used                  dd 0
 dwt_ptr                         dd 0
 dwt_len                         dd 0
 dwt_x                           dd 0

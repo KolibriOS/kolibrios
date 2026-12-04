@@ -23,13 +23,15 @@ ends
 ;?                                                                            ;;
 ;? Prefers to break at a space so words stay intact. Falls back to a          ;;
 ;? mid-word break only when a single unbroken token is wider than the line.   ;;
-;? Counts UTF-8 characters and never splits one.                              ;;
+;? Counts UTF-8 characters and never splits one. A line feed ends the line.   ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : esi = text ptr                                                        ;;
 ;>      ecx = remaining byte count (trailing NUL excluded)                    ;;
 ;>      edx = max characters per line                                         ;;
 ;< OUT: [wrap_line_len]   = bytes belonging to this line (0 if skipping only) ;;
 ;<      [wrap_line_next]  = bytes to skip to reach start of next line         ;;
+;<      [wrap_line_used]  = 1 if this is a line (even an empty one), 0 if     ;;
+;<                          only a leading space was skipped                  ;;
 ;;============================================================================;;
 wrap_next_line:
         push    ebx
@@ -42,10 +44,12 @@ wrap_next_line:
         jne     .no_lead
         mov     dword [wrap_line_len], 0
         mov     dword [wrap_line_next], 1
+        mov     dword [wrap_line_used], 0
         pop     ebx
         ret
 
 .no_lead:
+        mov     dword [wrap_line_used], 1
 ; bytes taken by the first edx characters
         push    edx esi
         mov     eax, edx
@@ -54,6 +58,34 @@ wrap_next_line:
         call    utf8_prefix
         pop     esi edx
 
+; a line feed within the line, or right after it, ends the line there
+        xor     ebx, ebx
+
+.find_lf:
+        cmp     ebx, ecx
+        jae     .no_lf
+        cmp     ebx, eax
+        ja      .no_lf
+        cmp     byte [esi + ebx], 10
+        je      .found_lf
+        inc     ebx
+        jmp     .find_lf
+
+.found_lf:
+        lea     eax, [ebx + 1]                          ; skip the line feed
+        mov     [wrap_line_next], eax
+        test    ebx, ebx
+        jz      @f
+        cmp     byte [esi + ebx - 1], 13
+        jne     @f
+        dec     ebx                                     ; and the CR of a CRLF
+
+  @@:
+        mov     [wrap_line_len], ebx
+        pop     ebx
+        ret
+
+.no_lf:
 ; whole remainder fits on one line?
         cmp     eax, ecx
         jae     .whole_rest
@@ -104,6 +136,7 @@ wrap_next_line:
 .empty:
         mov     dword [wrap_line_len], 0
         mov     dword [wrap_line_next], 0
+        mov     dword [wrap_line_used], 0
         pop     ebx
         ret
 
@@ -140,7 +173,7 @@ measure_message:
 .line_loop:
         call    wrap_next_line
 
-        cmp     dword [wrap_line_len], 0
+        cmp     dword [wrap_line_used], 0
         je      .no_line
         push    edx esi
         mov     edx, esi
@@ -372,9 +405,17 @@ draw_wrapped_text:
         mov     edx, [chat_wrap_chars]
         call    wrap_next_line
 
+        cmp     dword [wrap_line_used], 0
+        je      .next_line                              ; skipped space, no line used
+
+; an empty line (from a line feed) just takes the height
         mov     eax, [wrap_line_len]
         test    eax, eax
-        jz      .next_line                              ; skipped space, no line used
+        jnz     @f
+        mov     dword [dwt_last_line_len], 0
+        jmp     .line_drawn
+
+  @@:
 
 ; no runs? draw the whole line as plain
         cmp     dword [style_run_count], 0
