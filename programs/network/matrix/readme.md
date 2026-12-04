@@ -18,6 +18,9 @@ The current version of Matrix Client application (v0.1b) is using the Matrix Cli
 - Displays all joined rooms.
 - Join a room; accepts room IDs and aliases.
 - Leave a room.
+- Unread count per room (red when mentioned); opening a room marks it as read.
+- Users are unable to post in rooms without permission
+- Up to 100 rooms; a notice is shown when the limit is reached.
 
 **Messages**
 - Read history; browse old messages via pagination.
@@ -25,6 +28,7 @@ The current version of Matrix Client application (v0.1b) is using the Matrix Cli
 - Display Sender names, if available ( fallback to MXID ).
 - Sender colour is deterministic per MXID.
 - Metadata: Timestamps, " (edited)" markers, "[message deleted]" for redactions.
+- A message that fails to send stays in the input for a retry.
 
 **Keyboard Shortcuts**
 - Enter key to perform primary action.
@@ -43,6 +47,7 @@ The current version of Matrix Client application (v0.1b) is using the Matrix Cli
 **Threads**
 - Sync worker and pagination worker; UI never blocks on network.
 - Both workers shut down cleanly on exit.
+- Sync errors are shown above the chat and retried with backoff.
 
 ---
 
@@ -52,7 +57,6 @@ The current version of Matrix Client application (v0.1b) is using the Matrix Cli
 - Inbound `formatted_body` HTML parser is needed to show other clients's rich formatting.
 
 **Messages**
-- Unread indicators
 - UI for editing or deleting your own messages.
 - Show replies, or attachments ( Currently, non-text `msgtype` is dropped ).
 - E2EE support (Currently, this app supports unencrypted rooms only; encrypted rooms are not shown ).
