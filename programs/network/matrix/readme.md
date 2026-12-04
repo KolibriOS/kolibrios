@@ -28,6 +28,7 @@ The current version of Matrix Client application (v0.1b) is using the Matrix Cli
 - Display Sender names, if available ( fallback to MXID ).
 - Sender colour is deterministic per MXID.
 - Metadata: Timestamps, " (edited)" markers, "[message deleted]" for redactions.
+- Attachments are shown as "[file] name", emotes as "* text".
 - A message that fails to send stays in the input for a retry.
 
 **Keyboard Shortcuts**
@@ -58,7 +59,7 @@ The current version of Matrix Client application (v0.1b) is using the Matrix Cli
 
 **Messages**
 - UI for editing or deleting your own messages.
-- Show replies, or attachments ( Currently, non-text `msgtype` is dropped ).
+- Show replies, and open or download attachments.
 - E2EE support (Currently, this app supports unencrypted rooms only; encrypted rooms are not shown ).
 
 **Scrolling & timing**
