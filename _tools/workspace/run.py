@@ -47,7 +47,7 @@ if __name__ == "__main__":
     os.makedirs("workspace", exist_ok = True)
 
     # Create a copy of IMG
-    kolibri_img = builds_get("eng/data/data/kolibri.img", "workspace/kolibri.img")
+    kolibri_img = builds_get("latest", "data/data/kolibri.img", "workspace/kolibri.img")
 
     # Open the IMG
     with open(kolibri_img, "rb") as img:
@@ -61,7 +61,7 @@ if __name__ == "__main__":
 
     # Insert faster kernel if no --compressed-kernel flag passed
     if "--compressed-kernel" not in sys.argv:
-        new_kernel = builds_get_contents("eng/data/kernel/trunk/kernel.mnt.pretest")
+        new_kernel = builds_get_contents("latest", "data/kernel/trunk/kernel.mnt.pretest")
         img.add_file_path("KERNEL.MNT", new_kernel)
 
     log("Moving program into kolibri image... ", end = "")
