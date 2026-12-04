@@ -161,7 +161,7 @@ layout_compute:
 ;;============================================================================;;
 ; theme_init ;////////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Initializes the theme colors from system settings.                         ;;
+;? Derives the UI colours from the system theme.                              ;;
 ;;============================================================================;;
 theme_init:
         push     ebx ecx edx esi edi
@@ -169,27 +169,124 @@ theme_init:
         mov      eax, [sys_colors.frame]
         mov      [theme_border_color], eax
 
-        mov      [color_bg], COLOR_BG_WINDOW
-        mov      [color_bg_sidebar], COLOR_BG_SIDEBAR
-        mov      [color_bg_status], COLOR_STATUS_BG
-        mov      [color_bg_loading], COLOR_LOADING_BG
-        mov      [color_bg_sync_error], COLOR_SYNC_ERROR_BG
-        mov      [color_bg_warning], COLOR_WARNING_BG
-        mov      [color_line], COLOR_LINE
-        mov      [color_btn], COLOR_BTN_FACE
-        mov      [color_btn_text], COLOR_BTN_TEXT
-        mov      [color_btn_room], COLOR_BTN_ROOM
-        mov      [color_txt], COLOR_TXT_PRIMARY
-        mov      [color_txt_secondary], COLOR_TXT_SECONDARY
-        mov      [color_txt_edited], COLOR_TXT_EDITED
-        mov      [color_txt_warning], COLOR_TXT_WARNING
+; system colours, without the top byte
+        mov      eax, [sys_colors.work]
+        and      eax, 0x00FFFFFF
+        mov      [color_bg], eax
+        mov      eax, [sys_colors.work_graph]
+        and      eax, 0x00FFFFFF
+        mov      [color_line], eax
+        mov      eax, [sys_colors.work_button]
+        and      eax, 0x00FFFFFF
+        mov      [color_btn], eax
+        mov      eax, [sys_colors.work_button_text]
+        and      eax, 0x00FFFFFF
+        or       eax, FONT_ATTR
+        mov      [color_btn_text], eax
+        mov      esi, [sys_colors.work_text]
+        and      esi, 0x00FFFFFF                                ; esi = text
+        mov      eax, esi
+        or       eax, FONT_ATTR
+        mov      [color_txt], eax
+
+; dark theme: background luma, (2R + 5G + B) / 8
+        mov      eax, [color_bg]
+        movzx    ecx, ah                                        ; G
+        movzx    edx, al                                        ; B
+        shr      eax, 16                                        ; R
+        lea      eax, [eax * 2 + edx]
+        lea      ecx, [ecx * 4 + ecx]
+        add      eax, ecx
+        xor      ecx, ecx
+        cmp      eax, THEME_DARK_LUMA * 8
+        setb     cl
+        mov      [theme_dark], ecx
+
+; secondary text
+        mov      eax, esi
+        mov      ebx, [color_bg]
+        mov      ecx, THEME_MIX_SECONDARY
+        call     mix_color
+        mov      edi, eax                                       ; edi = raw secondary
+        or       eax, FONT_ATTR
+        mov      [color_txt_secondary], eax
+        mov      eax, edi
+        or       eax, FONT_ATTR_SMALL
+        mov      [color_txt_edited], eax
+
+; shades of the background
+        mov      ebx, esi
+        mov      eax, [color_bg]
+        mov      ecx, THEME_MIX_SHADE
+        call     mix_color
+        mov      [color_bg_sidebar], eax
+        mov      [color_bg_status], eax
+
+        mov      eax, [color_bg]
+        mov      ecx, THEME_MIX_ROOM
+        call     mix_color
+        mov      [color_btn_room], eax
+        mov      [chat_scrollbar.bg_color], eax
+        mov      [sidebar_scrollbar.bg_color], eax
+
+; tints
+        mov      eax, [color_bg]
+        mov      ebx, COLOR_RAW_ACCENT
+        mov      ecx, THEME_MIX_TINT
+        call     mix_color
+        mov      [color_bg_loading], eax
+
+        mov      eax, [color_bg]
+        mov      ebx, COLOR_RAW_ERROR
+        call     mix_color
+        mov      [color_bg_sync_error], eax
+
+        mov      eax, [color_bg]
+        mov      ebx, COLOR_RAW_AMBER
+        mov      ecx, THEME_MIX_WARNING
+        call     mix_color
+        mov      [color_bg_warning], eax
+
+        mov      eax, FONT_ATTR or COLOR_RAW_WARNING
+        cmp      [theme_dark], 0
+        je       @f
+        mov      eax, FONT_ATTR or COLOR_RAW_WARNING_LIGHT
+  @@:
+        mov      [color_txt_warning], eax
+
+; scrollbars
+        mov      eax, [color_bg]
+        mov      [chat_scrollbar.front_color], eax
+        mov      [sidebar_scrollbar.front_color], eax
+        mov      [chat_scrollbar.line_color], edi
+        mov      [sidebar_scrollbar.line_color], edi
+
+; sender names: lightened on a dark theme
+        xor      edx, edx
+  @@:
+        mov      eax, [sender_palette + edx * 4]
+        cmp      [theme_dark], 0
+        je       .sender_set
+        mov      ebx, 0x00FFFFFF
+        mov      ecx, THEME_MIX_SENDER
+        call     mix_color
+  .sender_set:
+        or       eax, FONT_ATTR
+        mov      [sender_colors + edx * 4], eax
+        inc      edx
+        cmp      edx, NUM_SENDER_COLORS
+        jb       @b
 
 ; edit boxes
         mov      eax, [color_bg]
-        mov      ebx, COLOR_INPUT_BORDER                        ; selection
-        mov      ecx, COLOR_INPUT_SEL                           ; focused border
-        mov      edx, COLOR_INPUT_TEXT                          ; blurred border
-        mov      esi, 0x10000000                                ; text: 8x16 cp866, black
+        mov      ebx, esi
+        mov      ecx, THEME_MIX_SELECTION
+        call     mix_color
+        mov      ebx, eax                                       ; selection
+        mov      eax, [color_bg]
+        mov      ecx, COLOR_RAW_ACCENT                          ; focused border
+        mov      edx, [color_line]                              ; blurred border
+        or       esi, EDIT_FONT_ATTR                            ; text
         mov      edi, user_input_box
         call     .set_edit_box
         mov      edi, pass_input_box
@@ -202,17 +299,6 @@ theme_init:
         mov      edx, eax
         mov      edi, send_input_box
         call     .set_edit_box
-
-; scrollbars
-        mov      eax, COLOR_SCROLLBAR_BG
-        mov      ebx, COLOR_SCROLLBAR_FRONT
-        mov      ecx, COLOR_SCROLLBAR_LINE
-        mov      [chat_scrollbar.bg_color], eax
-        mov      [chat_scrollbar.front_color], ebx
-        mov      [chat_scrollbar.line_color], ecx
-        mov      [sidebar_scrollbar.bg_color], eax
-        mov      [sidebar_scrollbar.front_color], ebx
-        mov      [sidebar_scrollbar.line_color], ecx
 
         pop      edi esi edx ecx ebx
         ret
@@ -227,6 +313,45 @@ theme_init:
 
 
 ;;============================================================================;;
+; mix_color ;/////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Mixes two colours, channel by channel.                                     ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = colour A (0x00RRGGBB)                                           ;;
+;>      ebx = colour B (0x00RRGGBB)                                           ;;
+;>      ecx = share of B, in sixteenths (0..16)                               ;;
+;< OUT: eax = A + (B - A) * ecx / 16                                          ;;
+;;============================================================================;;
+mix_color:
+        push     ebx ecx edx esi edi ebp
+        mov      ebp, ecx
+        mov      esi, eax
+        mov      edi, ebx
+        xor      ebx, ebx                                       ; result
+        xor      ecx, ecx                                       ; channel shift
+.channel:
+        mov      eax, edi
+        shr      eax, cl
+        movzx    eax, al
+        mov      edx, esi
+        shr      edx, cl
+        movzx    edx, dl
+        sub      eax, edx
+        imul     eax, ebp
+        sar      eax, 4
+        add      eax, edx
+        shl      eax, cl
+        or       ebx, eax
+        add      cl, 8
+        cmp      cl, 24
+        jb       .channel
+
+        mov      eax, ebx
+        pop      ebp edi esi edx ecx ebx
+        ret
+
+
+;;============================================================================;;
 ; hash_sender_color ;/////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Deterministically maps the sender MXID to one of NUM_SENDER_COLORS colors. ;;
@@ -234,7 +359,7 @@ theme_init:
 ;? different indices.                                                         ;;
 ;-----------------------------------------------------------------------------;;
 ;> IN : [ds_sender_ptr], [ds_sender_len]                                      ;;
-;< OUT: ebp = raw color (no FONT_ATTR)                                        ;;
+;< OUT: ebp = color, with FONT_ATTR                                           ;;
 ;? Clobbers eax, edx, esi, ecx.                                               ;;
 ;;============================================================================;;
 hash_sender_color:
@@ -253,8 +378,7 @@ hash_sender_color:
         jnz      .hash_loop
 
         and      eax, NUM_SENDER_COLORS - 1
-        mov      ebp, [sender_palette + eax * 4]
-        or       ebp, FONT_ATTR
+        mov      ebp, [sender_colors + eax * 4]
         ret
 
 .empty:

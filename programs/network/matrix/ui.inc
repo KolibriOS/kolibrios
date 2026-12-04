@@ -11,7 +11,7 @@
 
 
 ;;============================================================
-;; THEME — Kolibri Chat Light
+;; THEME
 ;;============================================================
 ;; Format: 0x00RRGGBB
 
@@ -24,75 +24,37 @@ FONT_NUM_SMALL                          equ 0
 FONT_MULT_SMALL                         equ 1
 FONT_ATTR_SMALL                         equ (FONT_NUM_SMALL shl 28) or ((FONT_MULT_SMALL - 1) shl 24)
 
-;; --- raw text  ---
-COLOR_RAW_PRIMARY                       equ 0x001A1D1F
-COLOR_RAW_SECONDARY                     equ 0x005E6E80
+EDIT_FONT_ATTR                          equ 0x10000000      ; edit boxes: 8x16 cp866
+
+;; --- mixing with the system colours, in sixteenths ---
+THEME_MIX_SECONDARY                     equ 5       ; secondary text
+THEME_MIX_SHADE                         equ 1       ; sidebar, status strip
+THEME_MIX_ROOM                          equ 2       ; room buttons, scrollbar track
+THEME_MIX_SELECTION                     equ 4       ; selected text in edit boxes
+THEME_MIX_TINT                          equ 2       ; loading and sync error strips
+THEME_MIX_WARNING                       equ 3       ; room limit notice
+THEME_MIX_SENDER                        equ 7       ; sender names, toward white on dark themes
+THEME_DARK_LUMA                         equ 128
+
+;; --- fixed colours ---
 COLOR_RAW_ACCENT                        equ 0x003596FC
 COLOR_RAW_ERROR                         equ 0x00D14848
-COLOR_RAW_WARNING                       equ 0x007A5A00
+COLOR_RAW_AMBER                         equ 0x00FFC107
+COLOR_RAW_WARNING                       equ 0x007A5A00      ; on a light theme
+COLOR_RAW_WARNING_LIGHT                 equ 0x00FFD54F      ; on a dark theme
 
-;; --- text colors (with font bits) ---
-COLOR_TXT_PRIMARY                       equ FONT_ATTR or COLOR_RAW_PRIMARY
-COLOR_TXT_SECONDARY                     equ FONT_ATTR or COLOR_RAW_SECONDARY
 COLOR_TXT_ACCENT                        equ FONT_ATTR or COLOR_RAW_ACCENT
 COLOR_TXT_ERROR                         equ FONT_ATTR or COLOR_RAW_ERROR
-COLOR_TXT_WARNING                       equ FONT_ATTR or COLOR_RAW_WARNING
-COLOR_TXT_EDITED                        equ FONT_ATTR_SMALL or COLOR_RAW_SECONDARY
-COLOR_TXT_HEADING                       equ COLOR_TXT_PRIMARY
 
-;; --- surfaces ---
-COLOR_BG_FRAME                          equ 0x00A0A5B0
-COLOR_BG_WINDOW                         equ 0x00FFFFFF
-COLOR_BG_SIDEBAR                        equ 0x00F2F5F8
-COLOR_BG_CHAT                           equ 0x00FFFFFF
-COLOR_LINE                              equ 0x00B0B0B0
-COLOR_LOADING_BG                        equ 0x00E0EEFF
-COLOR_STATUS_BG                         equ 0x00F0F0F0
-COLOR_SYNC_ERROR_BG                     equ 0x00FBE3E3
-COLOR_WARNING_BG                        equ 0x00FFF4CE
 COLOR_BADGE_BG                          equ COLOR_RAW_ACCENT
 COLOR_BADGE_MENTION_BG                  equ COLOR_RAW_ERROR
 COLOR_BADGE_TEXT                        equ FONT_ATTR or 0x00FFFFFF
 
-;; --- buttons ---
-COLOR_BTN_FACE                          equ 0x00E4E9EE
-COLOR_BTN_FACE_ACTIVE                   equ 0x00FFFFFF
-COLOR_BTN_TEXT                          equ COLOR_TXT_PRIMARY
-
-;; --- scrollbars ---
-COLOR_SCROLLBAR_BG                      equ 0x00E0E6EC
-COLOR_SCROLLBAR_FRONT                   equ 0x00FFFFFF
-COLOR_SCROLLBAR_LINE                    equ 0x005E6E80
-
-;; --- edit boxes ---
-COLOR_INPUT_BG                          equ 0x00FFFFFF
-COLOR_INPUT_BORDER                      equ 0x00C8D0D8
-COLOR_INPUT_TEXT                        equ 0x001A1D1F
-COLOR_INPUT_SEL                         equ 0x003596FC
-
-
-;;============================================================
-;; PER-BUTTON COLORS
-;;============================================================
-
-COLOR_BTN_LOGIN                         equ COLOR_BTN_FACE
-COLOR_BTN_LOGIN_TEXT                    equ COLOR_BTN_TEXT
-
-COLOR_BTN_SEND                          equ COLOR_BTN_FACE
-COLOR_BTN_SEND_TEXT                     equ COLOR_BTN_TEXT
-
-COLOR_BTN_JOIN                          equ COLOR_BTN_FACE
-COLOR_BTN_JOIN_TEXT                     equ COLOR_BTN_TEXT
-
 COLOR_BTN_LEAVE                         equ 0x00A85040
 COLOR_BTN_LEAVE_TEXT                    equ FONT_ATTR or 0x00FFFFFF
 
-COLOR_BTN_JOIN_CONFIRM                  equ 0x003596FC
+COLOR_BTN_JOIN_CONFIRM                  equ COLOR_RAW_ACCENT
 COLOR_BTN_JOIN_CONFIRM_TEXT             equ FONT_ATTR or 0x00FFFFFF
-
-COLOR_BTN_ROOM                          equ 0x00E8EDF3
-COLOR_BTN_ROOM_ACTIVE                   equ 0x00FFFFFF
-COLOR_BTN_ROOM_TEXT                     equ COLOR_BTN_TEXT
 
 
 ;; --- per-sender colors ---

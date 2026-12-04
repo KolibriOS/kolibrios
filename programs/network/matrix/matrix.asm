@@ -741,6 +741,8 @@ color_txt                       dd ?        ; with the font bits
 color_txt_secondary             dd ?
 color_txt_edited                dd ?
 color_txt_warning               dd ?
+theme_dark                      dd ?        ; 1 if the background is dark
+sender_colors                   rd NUM_SENDER_COLORS
 
 status_len                      dd 0
 status_bg                       dd 0

@@ -31,6 +31,9 @@ The current version of Matrix Client application (v0.1b) is using the Matrix Cli
 - Attachments are shown as "[file] name", emotes as "* text".
 - A message that fails to send stays in the input for a retry.
 
+**Look**
+- Follows the system colour theme, light or dark.
+
 **Keyboard Shortcuts**
 - Enter key to perform primary action.
 - Tab key to focus inputs. (currently works for login inputs)
