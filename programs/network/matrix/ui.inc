@@ -50,6 +50,9 @@ COLOR_LOADING_BG                        equ 0x00E0EEFF
 COLOR_STATUS_BG                         equ 0x00F0F0F0
 COLOR_SYNC_ERROR_BG                     equ 0x00FBE3E3
 COLOR_WARNING_BG                        equ 0x00FFF4CE
+COLOR_BADGE_BG                          equ COLOR_RAW_ACCENT
+COLOR_BADGE_MENTION_BG                  equ COLOR_RAW_ERROR
+COLOR_BADGE_TEXT                        equ FONT_ATTR or 0x00FFFFFF
 
 ;; --- buttons ---
 COLOR_BTN_FACE                          equ 0x00E4E9EE
@@ -155,6 +158,12 @@ SIDEBAR_BUTTON_PAD_Y                    equ 12
 SIDEBAR_BUTTON_TEXT_PAD                 equ 12
 SIDEBAR_ACCENT_W                        equ 3
 SIDEBAR_JOIN_LBL_GLYPH_H                equ 13
+
+;; --- unread badge ---
+BADGE_PAD_X                             equ 5
+BADGE_PAD_Y                             equ 1
+BADGE_H                                 equ 16 + BADGE_PAD_Y * 2
+BADGE_GAP                               equ 4       ; between the room name and the badge
 
 
 ;; --- chat area ---

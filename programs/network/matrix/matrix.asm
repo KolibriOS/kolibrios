@@ -529,6 +529,8 @@ room_clicked:
         test     ebx, ebx
         jz       .not_found
 
+        call     mark_room_read
+
         mov      eax, [ebx + Room.scroll_offset]
         cmp      eax, ROOM_SCROLL_BOTTOM
         jne      @f
@@ -811,6 +813,7 @@ state_lock                      dd 0
 sync_dirty                      dd 0
 sync_dirty_sidebar              dd 0
 input_dirty                     dd 0        ; active room's permission changed
+badge_reserve                   dd 0        ; sidebar: pixels taken by the unread badge
 sync_stop                       dd 0
 sync_worker_alive               dd 0
 sync_worker_tid                 dd 0
@@ -892,6 +895,9 @@ szZ key_users_default,          'users_default'
 szZ key_events_default,         'events_default'
 szZ key_room_version,           'room_version'
 szZ key_additional_creators,    'additional_creators'
+szZ key_unread_notifications,   'unread_notifications'
+szZ key_notification_count,     'notification_count'
+szZ key_highlight_count,        'highlight_count'
 
 ; --- Auth states ---
 szZ str_auth_prefix,            'Authorization: Bearer '
@@ -951,8 +957,10 @@ szZ str_messages_path_p3,       '&dir=b&limit=30'
 szZ str_join_path,              '/_matrix/client/v3/join/'
 szZ str_leave_path_p2,          '/leave'
 szZ str_forget_path_p2,         '/forget'
+szZ str_receipt_path_p2,        '/receipt/m.read/'
+szZ json_empty_object,          '{}'
 
-szZ filter_body,                '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"include_leave":false,"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.member","m.room.encryption","m.room.power_levels","m.room.create"]},"timeline":{"limit":20}}}'
+szZ filter_body,                '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"include_leave":false,"ephemeral":{"types":[]},"account_data":{"types":["m.fully_read"]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.member","m.room.encryption","m.room.power_levels","m.room.create"]},"timeline":{"limit":20,"unread_thread_notifications":true}}}'
 
 ; p1 + escaped message body + p2
 szZ json_send_p1,               '{"msgtype":"m.text","body":"'
@@ -1003,6 +1011,9 @@ login_error_text                rb 256
 
 dialog_join_input               rb DIALOG_JOIN_BOX_MAXLEN + 1
 leave_room_id                   rb ROOM_ID_MAX_LEN
+receipt_room_id                 rb ROOM_ID_MAX_LEN
+receipt_event_id                rb EVENT_ID_MAX_LEN
+badge_text                      rb 4                            ; "99+" and a NUL
 encrypted_room_ids              rb ROOM_ID_MAX_LEN * ENCRYPTED_ROOM_CAPACITY
 
 md_plain_buf                    rb SEND_INPUT_MAX * 3 + 1

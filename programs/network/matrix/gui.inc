@@ -735,6 +735,74 @@ draw_chat_header:
 
 
 ;;============================================================================;;
+; draw_unread_badge ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws a room's unread count ("99+" above 99) right-aligned on its sidebar  ;;
+;? button, red when the user was mentioned.                                   ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Room*                                                           ;;
+;>      edi = Y of the room button                                            ;;
+;< OUT: eax = pixels the badge takes from the room name                       ;;
+;;============================================================================;;
+draw_unread_badge:
+        push     ebx ecx edx esi edi
+
+; badge text
+        mov      eax, [ebx + Room.unread_count]
+        push     edi
+        mov      edi, badge_text
+        cmp      eax, 99
+        jbe      @f
+        mov      dword [badge_text], '99+'
+        add      edi, 3
+        jmp      .have_text
+
+  @@:
+        call     itoa_decimal
+
+.have_text:
+        sub      edi, badge_text
+        mov      esi, edi                           ; characters
+        pop      edi
+
+        mov      edx, COLOR_BADGE_BG
+        cmp      dword [ebx + Room.highlight_count], 0
+        je       @f
+        mov      edx, COLOR_BADGE_MENTION_BG
+
+  @@:
+; box, right-aligned on the name line
+        mov      eax, esi
+        imul     eax, FONT_CHAR_W
+        add      eax, BADGE_PAD_X * 2               ; badge width
+        push     eax
+        mov      ebx, WIN_MARGIN + SIDEBAR_CONTENT_MARGIN + SIDEBAR_BUTTON_W - SIDEBAR_BUTTON_PAD_X
+        sub      ebx, eax                           ; badge left
+        push     ebx
+        shl      ebx, 16
+        add      ebx, eax
+        mov      ecx, edi
+        add      ecx, SIDEBAR_BUTTON_PAD_Y - BADGE_PAD_Y
+        shl      ecx, 16
+        add      ecx, BADGE_H
+        mcall    SF_DRAW_RECT, ebx, ecx, edx
+
+; count
+        pop      ebx
+        add      ebx, BADGE_PAD_X
+        shl      ebx, 16
+        add      ebx, edi
+        add      ebx, SIDEBAR_BUTTON_PAD_Y
+        mcall    SF_DRAW_TEXT, ebx, COLOR_BADGE_TEXT, badge_text, esi
+
+        pop      eax
+        add      eax, BADGE_GAP
+
+        pop      edi esi edx ecx ebx
+        ret
+
+
+;;============================================================================;;
 ;;----------------------------------------------------------------------------;;
 ; draw_sidebar_rooms ;////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
@@ -806,7 +874,17 @@ draw_sidebar_rooms:
 
 .no_accent:
 
-; draw room name
+; unread badge, never on the open room
+        mov      dword [badge_reserve], 0
+        cmp      ebx, [active_room_ptr]
+        je       .no_badge
+        cmp      dword [ebx + Room.unread_count], 0
+        je       .no_badge
+        call     draw_unread_badge
+        mov      [badge_reserve], eax
+
+.no_badge:
+; draw room name, bold and shortened when it has a badge
         push     ebx
         lea      edx, [ebx + Room.name]
         mov      esi, [ebx + Room.name_len]
@@ -814,13 +892,23 @@ draw_sidebar_rooms:
         jz       .no_room_name
         dec      esi
 
-        mov      eax, ((SIDEBAR_BUTTON_W - SIDEBAR_BUTTON_TEXT_PAD) / FONT_CHAR_W)
+        mov      eax, SIDEBAR_BUTTON_W - SIDEBAR_BUTTON_TEXT_PAD
+        sub      eax, [badge_reserve]
+        push     edx
+        xor      edx, edx
+        mov      ecx, FONT_CHAR_W
+        div      ecx                                ; characters that fit
+        pop      edx
+
         mov      ecx, WIN_MARGIN + SIDEBAR_CONTENT_MARGIN + SIDEBAR_BUTTON_PAD_X
         shl      ecx, 16
         add      ecx, edi
         add      ecx, SIDEBAR_BUTTON_PAD_Y
         mov      ebx, COLOR_BTN_ROOM_TEXT
+        cmp      dword [badge_reserve], 0
+        setne    byte [dte_bold]
         call     draw_text_ellipsized
+        mov      dword [dte_bold], 0
 
 .no_room_name:
         pop      ebx

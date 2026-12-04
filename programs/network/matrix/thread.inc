@@ -42,6 +42,8 @@ sync_worker_thread:
         cmp      dword [sync_stop], 0
         jnz      .done
 
+        call     send_read_receipts
+
         call     matrix_sync
         test     eax, eax
         jz       .ok
@@ -91,6 +93,79 @@ sync_worker_thread:
         mov      dword [sync_worker_alive], 0
         mov      dword [sync_worker_tid], 0
         mcall    SF_TERMINATE_PROCESS
+
+
+;;============================================================================;;
+; send_read_receipts ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Marks the open room as read, then sends every pending read receipt. Never  ;;
+;? sends two receipts for the same event.                                     ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: none                                                                  ;;
+;? Clobbers eax, ebx, ecx, edx, esi, edi, ebp.                                ;;
+;;============================================================================;;
+send_read_receipts:
+        call     acquire_state_lock
+
+; new messages in the room the user is reading
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       .find
+        call     mark_room_read
+
+.find:
+        mov      ebx, room_array
+        mov      ecx, [room_count]
+
+.scan:
+        test     ecx, ecx
+        jz       .none
+        cmp      dword [ebx + Room.receipt_pending], 0
+        jne      .found
+        add      ebx, sizeof.Room
+        dec      ecx
+        jmp      .scan
+
+.found:
+        mov      dword [ebx + Room.receipt_pending], 0
+        cmp      byte [ebx + Room.last_event_id], 0
+        je       .find                              ; no event to point at
+
+; already sent for this event?
+        lea      esi, [ebx + Room.last_event_id]
+        lea      edi, [ebx + Room.read_event_id]
+
+  @@:
+        mov      al, [esi]
+        cmp      al, [edi]
+        jne      .send
+        inc      esi
+        inc      edi
+        test     al, al
+        jnz      @b
+        jmp      .find
+
+.send:
+        lea      esi, [ebx + Room.last_event_id]
+        lea      edi, [ebx + Room.read_event_id]
+        call     copy_asciiz
+        lea      esi, [ebx + Room.id]
+        mov      edi, receipt_room_id
+        call     copy_asciiz
+        lea      esi, [ebx + Room.last_event_id]
+        mov      edi, receipt_event_id
+        call     copy_asciiz
+        call     release_state_lock
+
+        call     matrix_send_receipt
+
+        call     acquire_state_lock
+        jmp      .find
+
+.none:
+        call     release_state_lock
+        ret
 
 
 ;;============================================================================;;

@@ -1564,6 +1564,52 @@ matrix_sync:
 
 
 ;;============================================================================;;
+; matrix_send_receipt ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Sends an m.read receipt for receipt_event_id in receipt_room_id, which     ;;
+;? marks the room's notifications up to that event as read. Runs on the sync  ;;
+;? worker (sync_context).                                                     ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: eax = 0 on success, -1 on failure                                     ;;
+;;============================================================================;;
+matrix_send_receipt:
+        lea      edi, [sync_context + network_context.ctx_path]
+        mov      esi, str_send_path_p1
+        call     copy_asciiz
+        mov      esi, receipt_room_id
+        call     url_escape
+        dec      edi                                ; back over the NUL
+        mov      esi, str_receipt_path_p2
+        call     copy_asciiz
+        mov      esi, receipt_event_id
+        call     url_escape
+
+        mov      ebp, sync_context
+        call     build_auth_header
+        mov      ecx, eax
+
+        lea      eax, [sync_context + network_context.ctx_path]
+        mov      esi, json_empty_object
+        mov      edx, json_empty_object.size
+        mov      ebp, sync_context
+        call     api_post
+        test     eax, eax
+        jnz      .failed
+        cmp      dword [sync_context + network_context.ctx_http_status], HTTP_OK
+        jne      .failed
+
+        DEBUGF   1, " . read receipt sent\n"
+        xor      eax, eax
+        ret
+
+.failed:
+        DEBUGF   1, " . read receipt failed\n"
+        mov      eax, -1
+        ret
+
+
+;;============================================================================;;
 ; matrix_send_message ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Sends a text message to a room.                                            ;;

@@ -817,10 +817,10 @@ find_room_state_event:
 ;;============================================================================;;
 ; json_level ;////////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Reads a power level, clamped to a signed 32-bit value.                     ;;
+;? Reads a JSON integer (power level, count), clamped to signed 32 bits.      ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : edx = json_value* (json_integer), or 0 for the default of 0           ;;
-;< OUT: eax = power level                                                     ;;
+;< OUT: eax = the value                                                       ;;
 ;;============================================================================;;
 json_level:
         xor      eax, eax
@@ -1045,6 +1045,73 @@ map_room_permissions:
         cmp      esi, [ebp + Room.can_send]
         je       .done
         mov      dword [input_dirty], 1
+
+.done:
+        pop      edi esi ebx
+        ret
+
+
+;;============================================================================;;
+; map_room_unread ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Stores a room's unread_notifications counts and the ID of its newest       ;;
+;? timeline event, which a read receipt points at.                            ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = json_value* (the room object)                                   ;;
+;>      ebp = Room*                                                           ;;
+;< OUT: none                                                                  ;;
+;? Clobbers eax, ecx, edx.                                                    ;;
+;;============================================================================;;
+map_room_unread:
+        push     ebx esi edi
+        mov      esi, ebx                           ; room object
+
+; newest timeline event
+        mov      eax, key_timeline
+        call     get_json_key_value
+        test     edx, edx
+        jz       .counts
+        mov      ebx, edx
+        mov      eax, key_events
+        call     get_json_key_value
+        test     edx, edx
+        jz       .counts
+        cmp      dword [edx + json_value.type], json_array
+        jne      .counts
+        mov      ecx, [edx + json_value.u_length]
+        jecxz    .counts
+        mov      ebx, [edx + json_value.u_ptr]
+        mov      ebx, [ebx + ecx*4 - 4]
+        mov      eax, key_event_id
+        call     get_json_string
+        test     edx, edx
+        jz       .counts
+        mov      ecx, [edx + json_value.u_length]
+        cmp      ecx, EVENT_ID_MAX_LEN - 1
+        ja       .counts
+        push     esi
+        mov      esi, [edx + json_value.u_ptr]
+        lea      edi, [ebp + Room.last_event_id]
+        rep      movsb
+        mov      byte [edi], 0
+        pop      esi
+
+.counts:
+; missing from this sync: keep the previous counts
+        mov      ebx, esi
+        mov      eax, key_unread_notifications
+        call     get_json_key_value
+        test     edx, edx
+        jz       .done
+        mov      ebx, edx
+        mov      eax, key_notification_count
+        call     get_json_integer
+        call     json_level
+        mov      [ebp + Room.unread_count], eax
+        mov      eax, key_highlight_count
+        call     get_json_integer
+        call     json_level
+        mov      [ebp + Room.highlight_count], eax
 
 .done:
         pop      edi esi ebx
@@ -1562,6 +1629,11 @@ map_rooms_from_sync:
         mov      dword [ebp + Room.scroll_offset], ROOM_SCROLL_BOTTOM
         mov      dword [ebp + Room.can_send], 1         ; the default power levels allow it
         mov      dword [ebp + Room.is_creator], 0
+        mov      dword [ebp + Room.unread_count], 0
+        mov      dword [ebp + Room.highlight_count], 0
+        mov      dword [ebp + Room.receipt_pending], 0
+        mov      byte  [ebp + Room.last_event_id], 0
+        mov      byte  [ebp + Room.read_event_id], 0
         jmp      .name_lookup
 
 .have_room:
@@ -1738,6 +1810,9 @@ map_rooms_from_sync:
 
 ; may the user post here?
         call     map_room_permissions
+
+; unread counts and the read receipt target
+        call     map_room_unread
 
 ; member display names
         mov      eax, key_state

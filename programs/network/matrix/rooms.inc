@@ -743,3 +743,27 @@ active_room_can_send:
 .yes:
         mov      eax, 1
         ret
+
+
+;;============================================================================;;
+; mark_room_read ;////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Clears a room's unread counts and asks the sync worker to send a read      ;;
+;? receipt for it. The caller must hold state_lock.                           ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Room*                                                           ;;
+;< OUT: none                                                                  ;;
+;? Clobbers eax.                                                              ;;
+;;============================================================================;;
+mark_room_read:
+        mov      eax, [ebx + Room.unread_count]
+        or       eax, [ebx + Room.highlight_count]
+        jz       .done
+
+        mov      dword [ebx + Room.unread_count], 0
+        mov      dword [ebx + Room.highlight_count], 0
+        mov      dword [ebx + Room.receipt_pending], 1
+        mov      dword [sync_dirty_sidebar], 1
+
+.done:
+        ret

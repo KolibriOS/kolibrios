@@ -36,6 +36,11 @@ struct Room
         pag_state       dd ?                    ; 0 = idle, 1 = loading, 2 = exhausted
         can_send        dd ?                    ; 1 if the user may post messages
         is_creator      dd ?                    ; 1 if a creator in a room version 12+ room
+        unread_count    dd ?
+        highlight_count dd ?                    ; mentions
+        receipt_pending dd ?                    ; 1 if the sync worker should send a read receipt
+        last_event_id   rb EVENT_ID_MAX_LEN     ; newest timeline event, the receipt target
+        read_event_id   rb EVENT_ID_MAX_LEN     ; event of the last receipt sent
 ends
 
 struct Member
