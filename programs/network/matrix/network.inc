@@ -1332,11 +1332,17 @@ matrix_logout:
 ;;============================================================================;;
 ; matrix_upload_filter ;//////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Uploads a JSON filter definition to the server and stores a filter ID.     ;;
+;? Uploads a /sync filter and stores the filter ID the server returns.        ;;
 ;;----------------------------------------------------------------------------;;
+;> IN : esi = filter JSON                                                     ;;
+;>      edx = filter JSON length                                              ;;
+;>      edi = buffer for the filter ID (64 bytes)                             ;;
 ;< OUT: eax = 0 on success, -1 on failure                                     ;;
 ;;============================================================================;;
 matrix_upload_filter:
+        push     edi                            ; where the filter ID goes
+        push     edx esi
+
         lea      edi, [sync_context + network_context.ctx_path]
 
         mov      esi, str_filter_path_p1
@@ -1353,15 +1359,13 @@ matrix_upload_filter:
         mov      ecx, eax
 
         lea      eax, [sync_context + network_context.ctx_path]
-        mov      esi, filter_body
-        mov      edx, filter_body.size
+        pop      esi edx
         call     api_post
         test     eax, eax
         jz       .response_ok
 
         DEBUGF   1, " . filter upload failed (network error)\n"
-        mov      eax, -1
-        ret
+        jmp      .fail
 
 .response_ok:
         mov      eax, dword [sync_context + network_context.ctx_response_size]
@@ -1381,8 +1385,7 @@ matrix_upload_filter:
         test     eax, eax
         jnz      .parse_ok
         DEBUGF   1, " . filter upload: bad response JSON\n"
-        mov      eax, -1
-        ret
+        jmp      .fail
 
 .parse_ok:
         push     eax                            ; free the root later
@@ -1398,15 +1401,16 @@ matrix_upload_filter:
         jbe      @f
         mov      ecx, 63
   @@:
-        mov      edi, filter_id_buf
-        mov      [filter_id_len], ecx
+        mov      edi, [esp + 4]                 ; the filter ID buffer
+        mov      edx, edi
         rep      movsb
         mov      byte [edi], 0
 
-        DEBUGF   1, " . filter_id stored: %s\n", filter_id_buf
+        DEBUGF   1, " . filter_id stored: %s\n", edx
 
         pop      eax
         cinvoke  json_value_free_ex, sync_context + network_context.ctx_json_settings, eax
+        pop      edi
         xor      eax, eax
         ret
 
@@ -1414,6 +1418,9 @@ matrix_upload_filter:
         DEBUGF   1, " . filter upload: no filter_id in response\n"
         pop      eax
         cinvoke  json_value_free_ex, sync_context + network_context.ctx_json_settings, eax
+
+.fail:
+        pop      edi
         mov      eax, -1
         ret
 
@@ -1436,7 +1443,15 @@ matrix_sync:
         mov      esi, str_sync_path_p1
         call     copy_asciiz
 
+; the first sync uses the lighter filter, if it was uploaded
         mov      esi, filter_id_buf
+        cmp      dword [initial_sync_done], 0
+        jne      @f
+        cmp      byte [filter_id_initial], 0
+        je       @f
+        mov      esi, filter_id_initial
+
+  @@:
         call     copy_asciiz
 
         mov      esi, str_sync_path_p2

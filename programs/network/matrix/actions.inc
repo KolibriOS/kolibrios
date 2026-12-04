@@ -136,6 +136,18 @@ login_clicked:
         jnz      .show_error
 
         DEBUGF   1, " . Uploading filters and fetching filter id...\n"
+        mov      esi, filter_body_initial
+        mov      edx, filter_body_initial.size
+        mov      edi, filter_id_initial
+        call     matrix_upload_filter
+        test     eax, eax
+        jz       @f
+        DEBUGF   1, " !Error: uploading the initial sync filter\n"
+
+  @@:
+        mov      esi, filter_body
+        mov      edx, filter_body.size
+        mov      edi, filter_id_buf
         call     matrix_upload_filter
         test     eax, eax
         jz       @f

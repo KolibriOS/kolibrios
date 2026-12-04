@@ -960,7 +960,10 @@ szZ str_forget_path_p2,         '/forget'
 szZ str_receipt_path_p2,        '/receipt/m.read/'
 szZ json_empty_object,          '{}'
 
-szZ filter_body,                '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"include_leave":false,"ephemeral":{"types":[]},"account_data":{"types":["m.fully_read"]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.member","m.room.encryption","m.room.power_levels","m.room.create"]},"timeline":{"limit":20,"unread_thread_notifications":true}}}'
+; first sync
+szZ filter_body_initial,        '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"include_leave":false,"ephemeral":{"types":[]},"account_data":{"types":["m.fully_read"]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.member","m.room.encryption","m.room.power_levels","m.room.create"]},"timeline":{"limit":5,"unread_thread_notifications":true}}}'
+; later syncs
+szZ filter_body,                '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"include_leave":false,"ephemeral":{"types":["m.receipt"]},"account_data":{"types":["m.fully_read"]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.member","m.room.encryption","m.room.power_levels","m.room.create"]},"timeline":{"limit":20,"unread_thread_notifications":true}}}'
 
 ; p1 + escaped message body + p2
 szZ json_send_p1,               '{"msgtype":"m.text","body":"'
@@ -975,7 +978,6 @@ login_status_ptr                dd 0
 login_status_len                dd 0
 login_body_len                  dd 0
 user_id_len                     dd 0
-filter_id_len                   dd 0
 send_body_len                   dd 0
 send_txn_counter                dd 0
 input_utf8_len                  dd 0
@@ -1005,6 +1007,7 @@ chat_buffer                     rb 400
 access_token_buf                rb 512
 user_id_buf                     rb 256
 filter_id_buf                   rb 64
+filter_id_initial               rb 64
 next_batch_buf                  rb 512
 
 login_error_text                rb 256
