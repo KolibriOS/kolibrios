@@ -487,3 +487,101 @@ copy_message:
 .unlock:
         call     release_state_lock
         ret
+
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; link_open_at_mouse ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Opens the link under the mouse in WebView (/sys/network/webview), which    ;;
+;? hands it to an already open WebView if there is one.                       ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: eax = 1 if the mouse was on a link, 0 if not                          ;;
+;;============================================================================;;
+link_open_at_mouse:
+        push     ebx ecx edx esi edi
+        mcall    SF_MOUSE_GET, SSF_WINDOW_POSITION
+        movsx    edx, ax                                        ; y
+        sar      eax, 16                                        ; x
+
+; the link piece drawn there
+        mov      esi, link_hits
+        mov      ecx, [link_hit_count]
+
+.find:
+        test     ecx, ecx
+        jz       .none
+        cmp      eax, [esi + LinkHit.left]
+        jl       .next
+        cmp      eax, [esi + LinkHit.right]
+        jge      .next
+        mov      ebx, [esi + LinkHit.top]
+        cmp      edx, ebx
+        jl       .next
+        add      ebx, BODY_LINE_H
+        cmp      edx, ebx
+        jl       .found
+
+.next:
+        add      esi, sizeof.LinkHit
+        dec      ecx
+        jmp      .find
+
+.found:
+; copy the URL out, from the message as it is now
+        mov      edi, esi
+        call     acquire_state_lock
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       .unlock
+        mov      eax, [edi + LinkHit.body_ptr]
+        mov      ecx, [ebx + Room.msg_count]
+        mov      esi, [ebx + Room.msg_array]
+
+.find_message:
+        test     ecx, ecx
+        jz       .unlock
+        cmp      [esi + Message.body_ptr], eax
+        je       .message_found
+        add      esi, sizeof.Message
+        dec      ecx
+        jmp      .find_message
+
+.message_found:
+        mov      ecx, [edi + LinkHit.length]
+        cmp      ecx, LINK_URL_MAX
+        ja       .too_long
+        mov      eax, [edi + LinkHit.offset]
+        lea      edx, [eax + ecx]
+        cmp      edx, [esi + Message.body_len]
+        jae      .unlock                                        ; the body changed
+        mov      esi, [esi + Message.body_ptr]
+        add      esi, eax
+        mov      edi, link_url
+        cld
+        rep      movsb
+        mov      byte [edi], 0
+        call     release_state_lock
+
+        mcall    SF_FILE, link_run
+        test     eax, eax
+        jg       .clicked
+        DEBUGF   1, " !Error: can't start /sys/network/webview\n"
+        jmp      .clicked
+
+.too_long:
+        DEBUGF   1, " !Error: link longer than %d characters, not opened\n", LINK_URL_MAX
+
+.unlock:
+        call     release_state_lock
+
+.clicked:
+        mov      eax, 1
+        pop      edi esi edx ecx ebx
+        ret
+
+.none:
+        xor      eax, eax
+        pop      edi esi edx ecx ebx
+        ret

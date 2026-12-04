@@ -83,8 +83,14 @@ SHM_OPEN_ALWAYS                         equ 0x04
 CLIP_TYPE_TEXT                          equ 0           ; clipboard slot: dd size, type, encoding, data
 CLIP_ENCODING_CP866                     equ 1
 CLIP_HEADER_SIZE                        equ 12
-MOUSE_RIGHT_HELD                        equ 1 shl 1     ; sysfn 37.3 state bit
-MOUSE_RIGHT_PRESSED                     equ 1 shl 9     ; sysfn 37.3 event bit
+MOUSE_LEFT_HELD                         equ 1 shl 0     ; sysfn 37.3 state bits
+MOUSE_RIGHT_HELD                        equ 1 shl 1
+MOUSE_LEFT_PRESSED                      equ 1 shl 8     ; sysfn 37.3 event bits
+MOUSE_RIGHT_PRESSED                     equ 1 shl 9
+
+; links
+LINK_HIT_MAX                            equ 64          ; drawn link pieces kept for clicking
+LINK_URL_MAX                            equ 255         ; longest program parameter (sysfn 70.7)
 
 
 ; for debugging purposes
@@ -393,6 +399,23 @@ mouse:
         jmp      mainloop
 
 .no_right_click:
+; left click on a link opens it, caught the same way (eax still holds 37.3)
+        mov      edx, eax
+        and      edx, MOUSE_LEFT_HELD
+        xchg     edx, [mouse_left_held]
+        test     eax, MOUSE_LEFT_PRESSED
+        jnz      .left_click
+        test     eax, MOUSE_LEFT_HELD
+        jz       .no_left_click
+        test     edx, edx
+        jnz      .no_left_click
+
+.left_click:
+        call     link_open_at_mouse
+        test     eax, eax
+        jnz      mainloop
+
+.no_left_click:
         call     update_hover
 
 ; position & delta
@@ -677,6 +700,7 @@ mouse_prev_scroll               dd 0
 mouse_prev_scroll_sidebar       dd 0
 mouse_x                         dd 0
 mouse_right_held                dd 0
+mouse_left_held                 dd 0
 user_mouse_dd                   dd 0
 pass_mouse_dd                   dd 0
 login_button_top                dd 0
@@ -710,6 +734,7 @@ dwt_x_chars                     dd 0
 dwt_run_start                   dd 0
 dwt_run_end                     dd 0
 dwt_run_style                   dd 0
+dwt_record_links                dd 0        ; 1: remember drawn links in link_hits
 dwt_clip_bottom                 dd 0
 
 msg_loop_cur                    dd 0
@@ -791,6 +816,9 @@ theme_dark                      dd ?        ; 1 if the background is dark
 sender_colors                   rd NUM_SENDER_COLORS
 
 msg_hit_count                   dd 0
+link_hit_count                  dd 0
+link_run                        dd SSF_START_APP, 0, link_url, 0, 0
+                                db '/sys/network/webview', 0
 msg_box_left                    dd 0        ; hover and hit box, x range
 msg_box_right                   dd 0
 msg_box_top                     dd 0        ; box of the message being drawn
@@ -1120,6 +1148,8 @@ send_room_id                    rb ROOM_ID_MAX_LEN
 receipt_event_id                rb EVENT_ID_MAX_LEN
 badge_text                      rb 4                            ; "99+" and a NUL
 msg_hits                        rb MSG_HIT_MAX * sizeof.MsgHit
+link_hits                       rb LINK_HIT_MAX * sizeof.LinkHit
+link_url                        rb LINK_URL_MAX + 1
 encrypted_room_ids              rb ROOM_ID_MAX_LEN * ENCRYPTED_ROOM_CAPACITY
 
 md_plain_buf                    rb SEND_INPUT_MAX * 3 + 1

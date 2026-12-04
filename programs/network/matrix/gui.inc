@@ -1633,9 +1633,13 @@ draw_message_list:
         call     chat_mouse_y
         mov      [hover_mouse_y], eax
 
-; a full draw remembers what it showed
+; a full draw remembers what it showed, links included
+; a partial repaint keeps the links: they haven't moved
+        mov      dword [dwt_record_links], 0
         cmp      dword [msg_draw_partial], 0
         jne      @f
+        mov      dword [dwt_record_links], 1
+        mov      dword [link_hit_count], 0
         call     drawn_state
         mov      [drawn_room], eax
         mov      [drawn_count], ecx

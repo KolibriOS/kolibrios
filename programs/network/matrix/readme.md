@@ -31,6 +31,7 @@ The current version of Matrix Client application (v0.1b) is using the Matrix Cli
 - Attachments are shown as "[file] name", emotes as "* text".
 - A message that fails to send stays in the input for a retry.
 - Right-click a message to copy its text (characters CP866 doesn't have are copied as "?").
+- Click a link to open it in WebView.
 
 **UI**
 - Follows the system colour theme, light or dark.

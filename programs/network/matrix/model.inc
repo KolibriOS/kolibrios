@@ -27,6 +27,15 @@ struct MsgHit                                   ; where a message was drawn
         bottom          dd ?
 ends
 
+struct LinkHit                                  ; where a piece of a link was drawn
+        body_ptr        dd ?                    ; the message
+        offset          dd ?                    ; the whole link in its body
+        length          dd ?
+        left            dd ?                    ; this piece, one body line high
+        right           dd ?
+        top             dd ?
+ends
+
 struct Room
         id              rb ROOM_ID_MAX_LEN
         id_len          dd ?

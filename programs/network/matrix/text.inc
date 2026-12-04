@@ -491,6 +491,14 @@ draw_wrapped_text:
         mov     edx, [dwt_run_style]
         call    draw_styled_run
 
+; links are remembered for clicking
+        test    [dwt_run_style], STYLE_URL
+        jz      @f
+        cmp     dword [dwt_record_links], 0
+        je      @f
+        call    dwt_record_link
+
+  @@:
 ; update x_chars
         add     [dwt_x_chars], eax
 
@@ -542,3 +550,43 @@ draw_dte:
         mcall    SF_DRAW_TEXT, ecx, ebp, edx, esi
         ret
 
+
+;;============================================================================;;
+; dwt_record_link ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Remembers a link piece draw_wrapped_text just drew, in link_hits.          ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = piece width in characters                                       ;;
+;>      edi = line y                                                          ;;
+;>      dwt_* = the message, the run and the x of the piece                   ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+dwt_record_link:
+        push    eax ecx edx
+        mov     ecx, [link_hit_count]
+        cmp     ecx, LINK_HIT_MAX
+        jae     .done
+        imul    ecx, sizeof.LinkHit
+        add     ecx, link_hits
+
+        mov     edx, [dwt_body_base]
+        mov     [ecx + LinkHit.body_ptr], edx
+        mov     edx, [dwt_run_start]
+        mov     [ecx + LinkHit.offset], edx
+        mov     edx, [dwt_run_end]
+        sub     edx, [dwt_run_start]
+        mov     [ecx + LinkHit.length], edx
+
+        mov     edx, [dwt_x_chars]
+        imul    edx, FONT_CHAR_W
+        add     edx, [dwt_x]
+        mov     [ecx + LinkHit.left], edx
+        imul    eax, FONT_CHAR_W
+        add     eax, edx
+        mov     [ecx + LinkHit.right], eax
+        mov     [ecx + LinkHit.top], edi
+        inc     dword [link_hit_count]
+
+.done:
+        pop     edx ecx eax
+        ret
