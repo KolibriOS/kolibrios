@@ -1616,6 +1616,13 @@ apply_matrix_event:
 
         mov     eax, [edx + json_value.u_ptr]
         mov     ecx, [edx + json_value.u_length]
+
+; a reply from an older client starts with a quote of the original
+        cmp     byte [esp + Message.reply_to], 0
+        je      @f
+        call    strip_reply_fallback
+
+  @@:
         mov     [esp + Message.body_ptr], eax
         mov     [esp + Message.body_len], ecx
 
@@ -1688,6 +1695,82 @@ map_reply_target:
         pop      edi
 
 .done:
+        ret
+
+
+;;============================================================================;;
+; strip_reply_fallback ;//////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Skips the quote older clients put before a reply's text: the leading lines ;;
+;? starting with "> ", then the empty line after them. Only if the first line ;;
+;? looks like one ("> <@user> ..." or "> * <@user> ..."), so a reply that     ;;
+;? starts with its own quote keeps it. Keeps the body if nothing would be     ;;
+;? left.                                                                      ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = body pointer                                                    ;;
+;>      ecx = length in bytes                                                 ;;
+;< OUT: eax = text pointer, past the quote                                    ;;
+;<      ecx = its length                                                      ;;
+;;============================================================================;;
+strip_reply_fallback:
+        push     ebx edx esi edi ebp
+        mov      ebx, eax                                       ; kept if nothing is left
+        mov      ebp, ecx
+
+; does it start like a fallback?
+        cmp      ecx, 3
+        jb       .keep
+        cmp      word [eax], '> '
+        jne      .keep
+        cmp      byte [eax + 2], '<'
+        je       .strip
+        cmp      ecx, 5
+        jb       .keep
+        cmp      word [eax + 2], '* '                           ; an emote
+        jne      .keep
+        cmp      byte [eax + 4], '<'
+        jne      .keep
+
+.strip:
+        mov      esi, eax
+        mov      edx, ecx                                       ; bytes left
+
+.line:
+        cmp      edx, 2
+        jb       .quote_end
+        cmp      word [esi], '> '
+        jne      .quote_end
+        mov      edi, esi
+        mov      ecx, edx
+        mov      al, 10
+        cld
+        repne    scasb
+        jne      .keep                                          ; all quote
+        mov      esi, edi                                       ; the next line
+        mov      edx, ecx
+        jmp      .line
+
+.quote_end:
+; the empty line after it
+        test     edx, edx
+        jz       .keep
+        cmp      byte [esi], 10
+        jne      @f
+        inc      esi
+        dec      edx
+        jz       .keep
+
+  @@:
+        mov      eax, esi
+        mov      ecx, edx
+        jmp      .done
+
+.keep:
+        mov      eax, ebx
+        mov      ecx, ebp
+
+.done:
+        pop      ebp edi esi edx ebx
         ret
 
 
