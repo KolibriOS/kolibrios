@@ -277,12 +277,13 @@ find_member:
         cmp     [esi + Member.mxid_len], edx
         jne     .next
 
-        push    esi ecx
+; cmpsb moves edi too: the next member is compared from the MXID's start
+        push    esi edi ecx
         lea     esi, [esi + Member.mxid]
         mov     ecx, edx
         cld
         repe    cmpsb
-        pop     ecx esi
+        pop     ecx edi esi
         jne     .next
 
         mov     eax, esi
