@@ -95,7 +95,8 @@ CURSOR_LOAD_FROM_MEM                    equ 1           ; sysfn 37.4: .cur file 
 
 ; mention notifications
 NOTIFY_TITLE_CHARS                      equ 40          ; @notify widens to its longest line
-NOTIFY_LINE_CHARS                       equ 60
+NOTIFY_LINE_CHARS                       equ 60          ; "sender: message"
+NOTIFY_SENDER_CHARS                     equ 20
 
 
 ; for debugging purposes

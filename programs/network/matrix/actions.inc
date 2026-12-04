@@ -617,13 +617,14 @@ notify_mentions:
 ; notify_build_param ;////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Writes the @notify parameter for a room's mention: the room name as the    ;;
-;? title, then the text.                                                      ;;
+;? title, then "sender: message" of the newest message from someone else,     ;;
+;? which is the mention most of the time.                                     ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Room*                                                           ;;
 ;< OUT: notify_param                                                          ;;
 ;;============================================================================;;
 notify_build_param:
-        push     eax ecx esi edi
+        push     eax ecx edx esi edi
         mov      edi, notify_param
         mov      byte [edi], '"'
         inc      edi
@@ -642,16 +643,105 @@ notify_build_param:
         mov      byte [edi], 10                                 ; ends the title line
         inc      edi
 
+        call     notify_newest_message
+        test     eax, eax
+        jnz      .sender
+
+; none stored: just say what happened
         mov      esi, str_notify_mention
         mov      ecx, str_notify_mention.size
         mov      eax, NOTIFY_LINE_CHARS
         call     notify_append_text
+        jmp      .flags
 
+.sender:
+; display name, else the MXID
+        mov      edx, eax
+        mov      esi, [edx + Message.sender_ptr]
+        mov      ecx, [edx + Message.sender_len]
+        dec      ecx                                            ; drop NUL
+        call     find_member
+        test     eax, eax
+        jz       @f
+        cmp      dword [eax + Member.name_len], 0
+        je       @f
+        lea      esi, [eax + Member.name]
+        mov      ecx, [eax + Member.name_len]
+
+  @@:
+        mov      eax, NOTIFY_SENDER_CHARS
+        call     notify_append_text
+        mov      word [edi], ': '
+        add      edi, 2
+
+; the message, in what is left of the line
+        neg      eax
+        add      eax, NOTIFY_LINE_CHARS - 2
+        mov      esi, [edx + Message.body_ptr]
+        mov      ecx, [edx + Message.body_len]
+        dec      ecx                                            ; drop NUL
+        call     notify_append_text
+
+.flags:
 ; closing quote and flags, with the NUL
         mov      esi, str_notify_flags
         mov      ecx, str_notify_flags.size + 1
         rep      movsb
-        pop      edi esi ecx eax
+        pop      edi esi edx ecx eax
+        ret
+
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; notify_newest_message ;/////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Finds a room's newest message sent by someone else: not ours, not pending, ;;
+;? not deleted, with a sender and a body.                                     ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Room*                                                           ;;
+;< OUT: eax = Message*, or 0 if none                                          ;;
+;;============================================================================;;
+notify_newest_message:
+        push     ecx edx esi edi
+        mov      ecx, [ebx + Room.msg_count]
+        mov      edx, ecx
+        imul     edx, sizeof.Message
+        add      edx, [ebx + Room.msg_array]
+
+.prev:
+        test     ecx, ecx
+        jz       .none
+        sub      edx, sizeof.Message
+        dec      ecx
+        test     dword [edx + Message.flags], MESSAGE_FLAG_DELETED or MESSAGE_FLAG_PENDING
+        jnz      .prev
+        cmp      dword [edx + Message.body_len], 1                ; lengths include the NUL
+        jbe      .prev
+        mov      eax, [edx + Message.sender_len]
+        cmp      eax, 1
+        jbe      .prev
+
+; ours?
+        dec      eax
+        cmp      eax, [user_id_len]
+        jne      .found
+        push     ecx
+        mov      ecx, eax
+        mov      esi, [edx + Message.sender_ptr]
+        mov      edi, user_id_buf
+        cld
+        repe     cmpsb
+        pop      ecx
+        je       .prev
+
+.found:
+        mov      eax, edx
+        pop      edi esi edx ecx
+        ret
+
+.none:
+        xor      eax, eax
+        pop      edi esi edx ecx
         ret
 
 
@@ -667,9 +757,10 @@ notify_build_param:
 ;>      eax = most characters, ELLIPSIS_CHARS .. NOTIFY_LINE_CHARS            ;;
 ;>      edi = destination                                                     ;;
 ;< OUT: edi = advanced past the written bytes                                 ;;
+;<      eax = characters written                                              ;;
 ;;============================================================================;;
 notify_append_text:
-        push     eax ebx ecx edx esi ebp
+        push     ebx ecx edx esi ebp
         mov      ebp, eax
         xor      ebx, ebx                                       ; 1 if shortened
         mov      edx, esi
@@ -695,6 +786,7 @@ notify_append_text:
         mov      ecx, edi
         sub      ecx, notify_scratch
         pop      edi
+        mov      edx, ecx                                       ; characters
         mov      esi, notify_scratch
         jecxz    .dots
 
@@ -727,8 +819,10 @@ notify_append_text:
         mov      al, '.'
         mov      ecx, ELLIPSIS_CHARS
         rep      stosb
+        add      edx, ELLIPSIS_CHARS
 
 .done:
-        pop      ebp esi edx ecx ebx eax
+        mov      eax, edx
+        pop      ebp esi edx ecx ebx
         ret
 
