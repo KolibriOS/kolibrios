@@ -290,6 +290,7 @@ struct replace_locals
         replace_length  dd ?
         replace_flags   dd ?
         replace_block   dd ?
+        replace_prefix  dd ?    ; label length
 ends
 
 replace_message_body:
@@ -307,9 +308,16 @@ replace_message_body:
         mov      [replace_frame.replace_length], ecx
         mov      [replace_frame.replace_flags], edx
 
-; allocate one replacement block: sender + NUL + new body + NUL
+; room for the label before the body (none once deleted)
+        mov      eax, [ebx + Message.flags]
+        or       eax, edx
+        call     message_prefix
+        mov      [replace_frame.replace_prefix], ecx
+
+; allocate one replacement block: sender + NUL + label + new body + NUL
         mov      ecx, [ebx + Message.sender_len]
         add      ecx, [replace_frame.replace_length]
+        add      ecx, [replace_frame.replace_prefix]
         add      ecx, 1
         cld
         mcall    SF_SYS_MISC, SSF_MEM_ALLOC, ecx
@@ -325,7 +333,13 @@ replace_message_body:
         mov      esi, edx
         rep      movsb
 
-; copy the replacement body
+; label, then the replacement body
+        mov      eax, [replace_frame.replace_target]
+        mov      eax, [eax + Message.flags]
+        or       eax, [replace_frame.replace_flags]
+        call     message_prefix
+        rep      movsb
+
         mov      esi, [replace_frame.replace_body]
         mov      ecx, [replace_frame.replace_length]
         rep      movsb
@@ -344,6 +358,7 @@ replace_message_body:
         mov      edx, [esi + Message.sender_len]
         add      [esi + Message.body_ptr], edx
         mov      eax, [replace_frame.replace_length]
+        add      eax, [replace_frame.replace_prefix]
         inc      eax
         mov      [esi + Message.body_len], eax
         mov      eax, [replace_frame.replace_flags]
@@ -462,6 +477,7 @@ struct append_locals
         sender_len      dd ?    ; raw sender byte count (no NUL)
         body_len        dd ?    ; raw body byte count (no NUL)
         text_block      dd ?    ; sender + NUL + body + NUL (for now)
+        prefix_len      dd ?    ; label before the body
 ends
 
 append_message_to_room:
@@ -482,6 +498,12 @@ append_message_to_room:
         mov      eax, [esi + Message.body_len]
         mov      [append_frame.body_len], eax
 
+; room for the label before the body
+        mov      eax, [esi + Message.flags]
+        call     message_prefix
+        mov      [append_frame.prefix_len], ecx
+        add      [append_frame.body_len], ecx
+
 ; text block
         mov      ecx, [append_frame.sender_len]
         add      ecx, [append_frame.body_len]
@@ -500,9 +522,16 @@ append_message_to_room:
         mov      byte [edi], 0
         inc      edi
 
+; label, then body
+        mov      eax, [append_frame.src]
+        mov      eax, [eax + Message.flags]
+        call     message_prefix
+        rep      movsb
+
         mov      esi, [append_frame.src]
         mov      esi, [esi + Message.body_ptr]
         mov      ecx, [append_frame.body_len]
+        sub      ecx, [append_frame.prefix_len]
         rep      movsb
         mov      byte [edi], 0
 
@@ -594,6 +623,7 @@ struct prepend_locals
         sender_len      dd ?
         body_len        dd ?
         text_block      dd ?
+        prefix_len      dd ?    ; label before the body, see message_prefix
 ends
 
 prepend_message_to_room:
@@ -614,6 +644,12 @@ prepend_message_to_room:
         mov      eax, [esi + Message.body_len]
         mov      [prepend_frame.body_len], eax
 
+; room for the label before the body
+        mov      eax, [esi + Message.flags]
+        call     message_prefix
+        mov      [prepend_frame.prefix_len], ecx
+        add      [prepend_frame.body_len], ecx
+
 ; allocate text block (sender + NUL + body + NUL)
         mov      ecx, [prepend_frame.sender_len]
         add      ecx, [prepend_frame.body_len]
@@ -632,9 +668,16 @@ prepend_message_to_room:
         mov      byte [edi], 0
         inc      edi
 
+; label, then body
+        mov      eax, [prepend_frame.src]
+        mov      eax, [eax + Message.flags]
+        call     message_prefix
+        rep      movsb
+
         mov      esi, [prepend_frame.src]
         mov      esi, [esi + Message.body_ptr]
         mov      ecx, [prepend_frame.body_len]
+        sub      ecx, [prepend_frame.prefix_len]
         rep      movsb
         mov      byte [edi], 0
 
@@ -850,4 +893,34 @@ remove_message:
         rep      movsb
 
         popa
+        ret
+
+
+;;============================================================================;;
+; message_prefix ;////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Returns the label stored before a message body: "* " for an emote,         ;;
+;? "[file] " for an attachment, nothing for a deleted message.                ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = message flags                                                   ;;
+;< OUT: esi = label                                                           ;;
+;<      ecx = label length, 0 if none                                         ;;
+;;============================================================================;;
+message_prefix:
+        xor      ecx, ecx
+        test     eax, MESSAGE_FLAG_DELETED
+        jnz      .done
+        test     eax, MESSAGE_FLAG_EMOTE
+        jz       @f
+        mov      esi, str_prefix_emote
+        mov      ecx, str_prefix_emote.size
+        ret
+
+  @@:
+        test     eax, MESSAGE_FLAG_FILE
+        jz       .done
+        mov      esi, str_prefix_file
+        mov      ecx, str_prefix_file.size
+
+.done:
         ret

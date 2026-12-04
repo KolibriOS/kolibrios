@@ -1183,6 +1183,57 @@ confirm_local_echo:
 
 
 ;;============================================================================;;
+; message_kind ;//////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Picks the label flag for a message from its content.msgtype.               ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = json_value* (the event)                                         ;;
+;< OUT: eax = MESSAGE_FLAG_EMOTE, MESSAGE_FLAG_FILE, or 0                     ;;
+;;============================================================================;;
+message_kind:
+        push     ebx edx esi
+        mov      eax, key_content
+        call     get_json_key_value
+        test     edx, edx
+        jz       .none
+        mov      ebx, edx
+        mov      eax, key_msgtype
+        call     get_json_string
+        test     edx, edx
+        jz       .none
+        mov      esi, edx                           ; json_cmp_asciiz clobbers edx
+
+        mov      eax, str_m_emote
+        call     json_cmp_asciiz
+        test     eax, eax
+        jnz      .emote
+
+irp type, str_m_image, str_m_video, str_m_audio, str_m_file
+{
+        mov      edx, esi
+        mov      eax, type
+        call     json_cmp_asciiz
+        test     eax, eax
+        jnz      .file
+}
+
+.none:
+        xor      eax, eax
+        jmp      .done
+
+.emote:
+        mov      eax, MESSAGE_FLAG_EMOTE
+        jmp      .done
+
+.file:
+        mov      eax, MESSAGE_FLAG_FILE
+
+.done:
+        pop      esi edx ebx
+        ret
+
+
+;;============================================================================;;
 ; apply_matrix_event ;////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Applies one Matrix event to a room's message list. Handles redactions,     ;;
@@ -1498,8 +1549,10 @@ apply_matrix_event:
         mov     [esp + Message.sender_ptr], eax
         mov     [esp + Message.sender_len], ecx
 
-; initialize flags to 0
-        mov     dword [esp + Message.flags], 0
+; flags: the kind of message decides its label
+        mov     ebx, [aev_event]
+        call    message_kind
+        mov     [esp + Message.flags], eax
 
 ; try server-bundled edit first
         mov     ebx, [aev_event]

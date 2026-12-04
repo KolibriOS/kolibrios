@@ -59,6 +59,8 @@ EVENT_ID_MAX_LEN                        equ 64
 MESSAGE_FLAG_DELETED                    equ 1
 MESSAGE_FLAG_EDITED                     equ 2
 MESSAGE_FLAG_PENDING                    equ 4       ; local echo
+MESSAGE_FLAG_EMOTE                      equ 8
+MESSAGE_FLAG_FILE                       equ 16
 MSG_ARRAY_INITIAL_CAPACITY              equ 16
 
 ; pagination limits
@@ -747,6 +749,8 @@ szZ str_send_placeholder,       'Type a message...'
 szZ str_post_denied,            'You do not have permission to post to this room'
 szZ str_message_deleted,        '[message deleted]'
 szZ str_message_edited,         ' (edited)'
+szZ str_prefix_emote,           '* '
+szZ str_prefix_file,            '[file] '
 szZ str_ellipsis,               '...'
 szZ str_plus,                   '+'
 szZ str_question_mark,          '?'
@@ -900,6 +904,12 @@ szZ key_unread_notifications,   'unread_notifications'
 szZ key_notification_count,     'notification_count'
 szZ key_highlight_count,        'highlight_count'
 szZ key_transaction_id,         'transaction_id'
+szZ key_msgtype,                'msgtype'
+szZ str_m_emote,                'm.emote'
+szZ str_m_image,                'm.image'
+szZ str_m_video,                'm.video'
+szZ str_m_audio,                'm.audio'
+szZ str_m_file,                 'm.file'
 
 ; --- Auth states ---
 szZ str_auth_prefix,            'Authorization: Bearer '
