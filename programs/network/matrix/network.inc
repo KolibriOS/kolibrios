@@ -885,9 +885,9 @@ process_pagination:
 
 .apply_done:
         mov      dword [pag_edit_pass], 0
-        call     release_state_lock
 
 ; check if we should chain another pagination request
+; still under the lock: the room may move once it is released
         mov      ebx, [pframe.room_ptr]
         test     ebx, ebx
         jz       .no_chain
@@ -921,6 +921,8 @@ process_pagination:
         mov      dword [ebx + Room.pag_state], 0
 
 .no_chain:
+        call     release_state_lock
+
         mov      eax, [pframe.json_root]
         cinvoke  json_value_free_ex, pag_context + network_context.ctx_json_settings, eax
 
