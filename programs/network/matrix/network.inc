@@ -1588,6 +1588,7 @@ matrix_sync:
         call     sort_rooms_by_activity
 
   @@:
+        call     open_first_room
         call     release_state_lock
         test     eax, eax
         jnz      .map_failed

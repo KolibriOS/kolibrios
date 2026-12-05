@@ -979,7 +979,7 @@ initial_sync_done               dd 0
 state_lock                      dd 0
 sync_dirty                      dd 0
 sync_dirty_sidebar              dd 0
-input_dirty                     dd 0        ; active room's permission changed
+input_dirty                     dd 0        ; 1: full redraw
 badge_reserve                   dd 0        ; sidebar: pixels taken by the unread badge
 sync_stop                       dd 0
 sync_worker_alive               dd 0

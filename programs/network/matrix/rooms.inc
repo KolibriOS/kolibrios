@@ -996,6 +996,29 @@ room_activity:
 
 
 ;;============================================================================;;
+; open_first_room ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Opens room 0, the most recently active, when rooms exist but none is open. ;;
+;? Asks for a full redraw, since the header and input row change too.         ;;
+;? The caller holds state_lock.                                               ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+open_first_room:
+        cmp      dword [active_room_ptr], 0
+        jne      .done
+        cmp      dword [room_count], 0
+        je       .done
+        mov      dword [active_room], 0
+        mov      dword [active_room_ptr], room_array
+        mov      dword [input_dirty], 1
+
+.done:
+        ret
+
+
+;;============================================================================;;
 ; sort_rooms_by_activity ;////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Orders room_array by latest activity, most recent first. Rooms with equal  ;;
