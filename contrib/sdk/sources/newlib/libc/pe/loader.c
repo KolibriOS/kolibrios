@@ -297,13 +297,16 @@ void* create_image(void *raw)
     if(nt->OptionalHeader.DataDirectory[5].Size)
     {
         PIMAGE_BASE_RELOCATION reloc;
+        void *reloc_end;
 
         uint32_t delta = (uint32_t)img_base - nt->OptionalHeader.ImageBase;
 
         reloc = MakePtr(PIMAGE_BASE_RELOCATION, img_base,
                         nt->OptionalHeader.DataDirectory[5].VirtualAddress);
 
-        while ( reloc->SizeOfBlock != 0 )
+        reloc_end = MakePtr(void*, reloc, nt->OptionalHeader.DataDirectory[5].Size);
+
+        while ( (void*)reloc < reloc_end && reloc->SizeOfBlock != 0 )
         {
             uint32_t  cnt;
             uint16_t *entry;
