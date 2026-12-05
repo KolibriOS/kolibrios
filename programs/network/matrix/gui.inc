@@ -17,14 +17,20 @@
 layout_compute:
 
 ; send row, from the bottom of the window
-        mov     eax, [ysize]
-        sub     eax, SEND_ROW_H
-        mov     [separator_send_y], eax
-        add     eax, SEND_BTN_DY
+        mov     edx, [ysize]
+        sub     edx, SEND_ROW_H
+        lea     eax, [edx + SEND_BTN_DY]
         mov     [send_btn_y], eax
-        mov     eax, [separator_send_y]
-        add     eax, INPUTBOX_DY
+        lea     eax, [edx + INPUTBOX_DY]
         mov     [send_input_box.top], eax
+
+; the chat ends above the edit bar while editing
+        cmp     dword [edit_active], 0
+        je      @f
+        sub     edx, EDIT_BAR_H
+
+  @@:
+        mov     [separator_send_y], edx
 
 ; chat text X
         mov     eax, WIN_MARGIN
@@ -1055,6 +1061,32 @@ draw_room_status_strip:
         pop     edi esi edx ecx ebx
         ret
 
+
+
+;;============================================================================;;
+; draw_edit_bar ;/////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws the edit mode bar between the chat and the input row.                ;;
+;;============================================================================;;
+draw_edit_bar:
+        pushad
+        mov      ebx, (WIN_MARGIN + SIDEBAR_WIDTH + 1) shl 16
+        mov      eax, [xsize]
+        sub      eax, WIN_MARGIN * 2 + SIDEBAR_WIDTH + 1
+        add      ebx, eax
+        mov      ecx, [separator_send_y]
+        inc      ecx
+        shl      ecx, 16
+        add      ecx, EDIT_BAR_H - 1
+        mcall    SF_DRAW_RECT, ebx, ecx, [color_bg_status]
+
+        mov      ecx, [chat_text_x]
+        shl      ecx, 16
+        add      ecx, [separator_send_y]
+        add      ecx, 1 + (EDIT_BAR_H - 16) / 2
+        mcall    SF_DRAW_TEXT, ecx, [color_txt_secondary], str_edit_bar, str_edit_bar.size
+        popad
+        ret
 
 
 ;;============================================================================;;
@@ -2791,10 +2823,19 @@ draw_main_window:
         add      edx, CHAT_SEND_BTN_H
         mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_SEND_ID, [color_btn]
 
+        mov      edx, str_send
+        mov      esi, str_send.size
+        cmp      dword [edit_active], 0
+        je       @f
+        call     draw_edit_bar
+        mov      edx, str_save
+        mov      esi, str_save.size
+
+  @@:
         mov      ecx, [send_btn_lbl_x]
         shl      ecx, 16
         add      ecx, [send_btn_lbl_y]
-        mcall    SF_DRAW_TEXT, ecx, [color_btn_text], str_send, str_send.size
+        mcall    SF_DRAW_TEXT, ecx, [color_btn_text], edx, esi
 
 ; draw edit box
         push     dword send_input_box

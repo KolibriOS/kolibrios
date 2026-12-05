@@ -89,6 +89,7 @@ SEND_INPUT_MAX                          equ 400
 MSG_HIT_MAX                             equ 64          ; drawn messages kept for right-click hit-testing
 MENU_ACTION_COPY                        equ 1           ; what a menu line does
 MENU_ACTION_DELETE                      equ 2
+MENU_ACTION_EDIT                        equ 3
 LMENU_SIZE                              equ 16          ; dd selected/clicked, x, y, position
 SHM_WRITE                               equ 0x01        ; sysfn 68.22 flags
 SHM_OPEN_ALWAYS                         equ 0x04
@@ -394,6 +395,15 @@ key_pressed:
         jmp      mainloop
 
 .main_key:
+; Esc leaves edit mode
+        cmp      ah, KEY_ESC
+        jne      @f
+        cmp      dword [edit_active], 0
+        je       @f
+        call     edit_cancel
+        jmp      redraw
+
+  @@:
 ; no input box where the user can't post
         push     eax
         call     active_room_can_send
@@ -649,6 +659,13 @@ room_clicked:
         call     find_room_by_index
         test     ebx, ebx
         jz       .not_found
+
+; another room ends editing
+        cmp      eax, [active_room]
+        je       @f
+        call     edit_cancel
+
+  @@:
         mov      [active_room], eax             ; update the active room
         mov      [active_room_ptr], ebx
 
@@ -916,8 +933,10 @@ menu_actions                    dd menu_actions_other
 menu_action_count               dd 1
 str_menu_items                  db 'Copy', 0
 menu_actions_other              dd MENU_ACTION_COPY
-str_menu_items_own              db 'Copy', 13, 10, 'Delete', 0                  ; our own sent messages
+str_menu_items_own              db 'Copy', 13, 10, 'Delete', 0                          ; our own sent messages
 menu_actions_own                dd MENU_ACTION_COPY, MENU_ACTION_DELETE
+str_menu_items_edit             db 'Copy', 13, 10, 'Edit', 13, 10, 'Delete', 0          ; and editable
+menu_actions_edit               dd MENU_ACTION_COPY, MENU_ACTION_EDIT, MENU_ACTION_DELETE
 dialog_failed                   dd 0
 redact_txn_counter              dd 0
 str_lmenu                       db 'LMENU', 0
@@ -934,6 +953,8 @@ bundled_replace_obj             dd 0
 ; --- Strings ---       
 szZ str_title,                  'Matrix Client', ' - ', 'v', version
 szZ str_send,                   'Send'
+szZ str_save,                   'Save'
+szZ str_edit_bar,               'Editing message - Esc to cancel'
 szZ str_you,                    'You'
 szZ str_reply_not_loaded,       'In reply to an earlier message'
 szZ str_login,                  'Login'
@@ -1219,6 +1240,8 @@ send_retry_len                  dd 0
 send_retry_txn                  dd 0
 send_restore_len                dd 0        ; a failed message for send_restore, 0 if none
 send_restore_txn                dd 0
+edit_active                     dd 0        ; 1 while the input box edits a message
+edit_draft_len                  dd 0
 
 ;------------------------------
 ; Uninitialized Data Section
@@ -1245,6 +1268,10 @@ input_utf8                      rb SEND_INPUT_MAX * 3 + 1       ; typed text as 
 send_retry_text                 rb SEND_INPUT_MAX * 3
 send_restore_text               rb SEND_INPUT_MAX * 3
 send_restore_room               rb ROOM_ID_MAX_LEN
+edit_room_id                    rb ROOM_ID_MAX_LEN
+edit_event_id                   rb EVENT_ID_MAX_LEN
+edit_draft                      rb SEND_INPUT_MAX                       ; the typed text, back after the edit
+edit_scratch                    rb SEND_INPUT_MAX
 join_input_text                 rb 256
 chat_buffer                     rb 400
 access_token_buf                rb 512

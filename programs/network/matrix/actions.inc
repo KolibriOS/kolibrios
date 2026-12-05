@@ -144,6 +144,10 @@ login_done:
 ;;----------------------------------------------------------------------------;;
 ;;============================================================================;;
 send_clicked:
+; saving an edit comes later
+        cmp      dword [edit_active], 0
+        jne      redraw
+
 ; never post where the user isn't allowed to
         call     active_room_can_send
         test     eax, eax
@@ -227,6 +231,8 @@ send_restore:
         cmp      dword [send_restore_len], 0
         je       .unlock
         cmp      dword [send_input_box.size], 0
+        jne      .done
+        cmp      dword [edit_active], 0
         jne      .done
 
         mov      eax, send_restore_room
@@ -354,6 +360,12 @@ message_menu_poll:
         jmp      .closed
 
   @@:
+        cmp      eax, MENU_ACTION_EDIT
+        jne      @f
+        call     edit_start
+        jmp      .closed
+
+  @@:
         cmp      eax, MENU_ACTION_DELETE
         jne      .closed
         call     delete_ask
@@ -371,7 +383,7 @@ message_menu_poll:
 ; message_menu_pick_items ;///////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Picks the menu's lines for the message it opens on (menu_body_ptr): Copy,  ;;
-;? and Delete on our own sent messages.                                       ;;
+;? and Edit and Delete on our own sent messages.                              ;;
 ;;============================================================================;;
 message_menu_pick_items:
         pushad
@@ -392,10 +404,178 @@ message_menu_pick_items:
         mov      dword [menu_run_items], str_menu_items_own
         mov      dword [menu_actions], menu_actions_own
         mov      dword [menu_action_count], 2
+        call     message_can_edit
+        test     eax, eax
+        jz       .done
+        mov      dword [menu_run_items], str_menu_items_edit
+        mov      dword [menu_actions], menu_actions_edit
+        mov      dword [menu_action_count], 3
 
 .done:
         call     release_state_lock
         popad
+        ret
+
+
+;;============================================================================;;
+; message_can_edit ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Tells whether the user may edit a message in the input box: one they may   ;;
+;? delete, plain text on one line, at most SEND_INPUT_MAX characters, all     ;;
+;? of them in cp866.                                                          ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Message*                                                        ;;
+;< OUT: eax = 1 if so, 0 if not                                               ;;
+;;============================================================================;;
+message_can_edit:
+        push     ecx edx esi edi
+        call     message_can_delete
+        test     eax, eax
+        jz       .done
+        xor      eax, eax
+        test     dword [ebx + Message.flags], MESSAGE_FLAG_EMOTE or MESSAGE_FLAG_FILE
+        jnz      .done
+        mov      edx, [ebx + Message.body_ptr]
+        mov      esi, [ebx + Message.body_len]
+        dec      esi                                            ; drop the NUL
+        jle      .done
+        call     utf8_length
+        cmp      eax, SEND_INPUT_MAX
+        ja       .no
+
+        mov      ecx, esi
+        mov      esi, edx
+        mov      edi, edit_scratch
+        call     utf8_to_cp866
+
+; lossless only if no new '?' came out
+        xor      edx, edx
+
+.count_source:
+        cmp      byte [esi], '?'
+        jne      @f
+        inc      edx
+
+  @@:
+        inc      esi
+        dec      ecx
+        jnz      .count_source
+
+        mov      esi, edit_scratch
+
+.check_cp866:
+        cmp      esi, edi
+        je       .checked
+        mov      al, [esi]
+        cmp      al, ' '
+        jb       .no                                            ; a newline or other control character
+        cmp      al, '?'
+        jne      @f
+        dec      edx
+
+  @@:
+        inc      esi
+        jmp      .check_cp866
+
+.checked:
+        xor      eax, eax
+        test     edx, edx
+        jnz      .done
+        inc      eax
+        jmp      .done
+
+.no:
+        xor      eax, eax
+
+.done:
+        pop      edi esi edx ecx
+        ret
+
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; edit_start ;////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Edits the message the menu was opened on: keeps the typed draft and puts   ;;
+;? the message's text in the input box.                                       ;;
+;;============================================================================;;
+edit_start:
+        pushad
+        call     acquire_state_lock
+        mov      ebp, [active_room_ptr]
+        test     ebp, ebp
+        jz       .unlock
+        mov      ebx, ebp
+        mov      eax, [menu_body_ptr]
+        call     find_message_by_body
+        test     ebx, ebx
+        jz       .unlock
+
+; sync may have changed it since the menu opened
+        call     message_can_edit
+        test     eax, eax
+        jz       .unlock
+
+; keep the draft, unless an edit already did
+        cmp      dword [edit_active], 0
+        jne      @f
+        mov      ecx, [send_input_box.size]
+        mov      [edit_draft_len], ecx
+        mov      esi, input_text
+        mov      edi, edit_draft
+        cld
+        rep      movsb
+
+  @@:
+        lea      esi, [ebp + Room.id]
+        mov      edi, edit_room_id
+        call     copy_asciiz
+        lea      esi, [ebx + Message.event_id]
+        mov      edi, edit_event_id
+        call     copy_asciiz
+
+        mov      esi, [ebx + Message.body_ptr]
+        mov      ecx, [ebx + Message.body_len]
+        dec      ecx                                            ; drop the NUL
+        mov      edi, input_text
+        call     utf8_to_cp866
+        sub      edi, input_text
+        mov      [send_input_box.size], edi
+        mov      [send_input_box.pos], edi
+        or       dword [send_input_box.flags], ed_focus
+        mov      dword [edit_active], 1
+
+; full redraw: the edit bar changes the layout
+        mov      dword [input_dirty], 1
+
+.unlock:
+        call     release_state_lock
+        popad
+        ret
+
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; edit_cancel ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Leaves edit mode and puts the draft back in the input box. The caller      ;;
+;? redraws the window.                                                        ;;
+;;============================================================================;;
+edit_cancel:
+        cmp      dword [edit_active], 0
+        je       .done
+        push     ecx esi edi
+        mov      ecx, [edit_draft_len]
+        mov      [send_input_box.size], ecx
+        mov      [send_input_box.pos], ecx
+        mov      esi, edit_draft
+        mov      edi, input_text
+        cld
+        rep      movsb
+        pop      edi esi ecx
+        mov      dword [edit_active], 0
+
+.done:
         ret
 
 
