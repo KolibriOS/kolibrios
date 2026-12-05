@@ -72,6 +72,13 @@ MESSAGE_FLAG_PENDING                    equ 4       ; local echo
 MESSAGE_FLAG_EMOTE                      equ 8
 MESSAGE_FLAG_FILE                       equ 16
 MESSAGE_FLAG_FAILED                     equ 32      ; a local echo that was not sent
+MESSAGE_FLAG_RICH                       equ 64      ; formatting our markdown can't send
+
+; html_tags kinds
+HTML_TAG_OTHER                          equ 0
+HTML_TAG_PLAIN                          equ 1       ; b, code, del...: our markdown sends them
+HTML_TAG_LINK                           equ 2
+HTML_TAG_REPLY                          equ 3
 MSG_ARRAY_INITIAL_CAPACITY              equ 16
 
 ; pagination limits
@@ -949,6 +956,7 @@ mm_last_line_len                dd 0
 
 bundled_edit_ts                 dd 0
 bundled_replace_obj             dd 0
+bundled_new_content             dd 0
 
 ; --- Strings ---       
 szZ str_title,                  'Matrix Client', ' - ', 'v', version
@@ -1033,6 +1041,19 @@ szZ str_tag_del_close,          '</del>'
 szZ str_tag_a_open,             '<a href="'
 szZ str_tag_a_close,            '">'
 szZ str_tag_a_end,              '</a>'
+szZ str_href,                   'href="'
+szZ str_mx_reply_end,           '</mx-reply>'
+html_tags                       db HTML_TAG_PLAIN, 1, 'b'
+                                db HTML_TAG_PLAIN, 6, 'strong'
+                                db HTML_TAG_PLAIN, 4, 'code'
+                                db HTML_TAG_PLAIN, 3, 'del'
+                                db HTML_TAG_PLAIN, 1, 's'
+                                db HTML_TAG_PLAIN, 6, 'strike'
+                                db HTML_TAG_PLAIN, 1, 'p'
+                                db HTML_TAG_PLAIN, 2, 'br'
+                                db HTML_TAG_LINK, 1, 'a'
+                                db HTML_TAG_REPLY, 8, 'mx-reply'
+                                db 0
 szZ str_entity_amp,             '&amp;'
 szZ str_entity_lt,              '&lt;'
 szZ str_entity_gt,              '&gt;'
@@ -1110,6 +1131,7 @@ szZ key_name,                   'name'
 szZ key_msgs,                   'messages'
 szZ key_sender,                 'sender'
 szZ key_body,                   'body'
+szZ key_formatted_body,         'formatted_body'
 szZ key_rooms,                  'rooms'
 szZ key_join,                   'join'
 szZ key_leave,                  'leave'

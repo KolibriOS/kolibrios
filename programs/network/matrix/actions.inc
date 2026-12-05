@@ -433,7 +433,7 @@ message_can_edit:
         test     eax, eax
         jz       .done
         xor      eax, eax
-        test     dword [ebx + Message.flags], MESSAGE_FLAG_EMOTE or MESSAGE_FLAG_FILE
+        test     dword [ebx + Message.flags], MESSAGE_FLAG_EMOTE or MESSAGE_FLAG_FILE or MESSAGE_FLAG_RICH
         jnz      .done
         mov      edx, [ebx + Message.body_ptr]
         mov      esi, [ebx + Message.body_len]

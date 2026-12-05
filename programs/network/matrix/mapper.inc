@@ -484,6 +484,7 @@ get_json_integer:
 ;< OUT: eax = body pointer, 0 if no bundled edit                              ;;
 ;<      ecx = body length                                                     ;;
 ;<      [bundled_edit_ts] = the edit's ts, or 0 if no bundled edit            ;;
+;<      [bundled_new_content] = its m.new_content object                      ;;
 ;;============================================================================;;
 get_bundled_edit_body:
         push    ebx edx
@@ -538,6 +539,7 @@ get_bundled_edit_body:
         call    get_json_key_value
         test    edx, edx
         jz      .none
+        mov     [bundled_new_content], edx
 
         mov     ebx, edx
         mov     eax, key_body
@@ -1429,8 +1431,11 @@ apply_matrix_event:
 
         mov     esi, [edx + json_value.u_ptr]
         mov     ecx, [edx + json_value.u_length]
-        mov     edx, MESSAGE_FLAG_EDITED
+        call    message_rich_flag                       ; of m.new_content
+        mov     edx, eax
+        or      edx, MESSAGE_FLAG_EDITED
         pop     ebx
+        and     dword [ebx + Message.flags], not MESSAGE_FLAG_RICH
         call    replace_message_body
         jmp     .done
 
@@ -1599,6 +1604,9 @@ apply_matrix_event:
         or      dword [esp + Message.flags], MESSAGE_FLAG_EDITED
         mov     eax, [bundled_edit_ts]
         mov     [esp + Message.edit_ts], eax
+        mov     ebx, [bundled_new_content]
+        call    message_rich_flag
+        or      [esp + Message.flags], eax
         jmp     .have_body
 
 .no_bundled_edit:
@@ -1609,6 +1617,8 @@ apply_matrix_event:
         jz      .msg_drop
 
         mov     ebx, edx
+        call    message_rich_flag
+        or      [esp + Message.flags], eax
         mov     eax, key_body
         call    get_json_string                         ; content.body
         test    edx, edx
@@ -1648,6 +1658,258 @@ apply_matrix_event:
         pop     edi esi edx ecx ebx
         ret
 
+
+
+;;============================================================================;;
+; message_rich_flag ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Tells whether a message's formatted_body has formatting our markdown       ;;
+;? can't send again, so editing it here would lose it.                        ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = content or m.new_content (json_object)                          ;;
+;< OUT: eax = MESSAGE_FLAG_RICH if so, else 0                                 ;;
+;;============================================================================;;
+message_rich_flag:
+        push    ecx edx esi
+        mov     eax, key_formatted_body
+        call    get_json_string
+        xor     eax, eax
+        test    edx, edx
+        jz      .done
+        mov     esi, [edx + json_value.u_ptr]
+        mov     ecx, [edx + json_value.u_length]
+        call    html_is_rich
+        test    eax, eax
+        jz      .done
+        mov     eax, MESSAGE_FLAG_RICH
+
+.done:
+        pop     esi edx ecx
+        ret
+
+
+;;============================================================================;;
+; html_is_rich ;//////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Tells whether HTML has tags other than b/strong, code, del/s/strike, p,    ;;
+;? br, and links whose text is their URL (what our markdown sends).           ;;
+;? mx-reply blocks are skipped.                                               ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = HTML                                                            ;;
+;>      ecx = length in bytes                                                 ;;
+;< OUT: eax = 1 if so, 0 if not                                               ;;
+;;============================================================================;;
+html_is_rich:
+        push    ebx ecx edx esi edi ebp
+        cld
+        lea     edi, [esi + ecx]                        ; end of the HTML
+
+.find_tag:
+        cmp     esi, edi
+        jae     .plain
+        lodsb
+        cmp     al, '<'
+        jne     .find_tag
+
+; edx = 1 for a closing tag
+        xor     edx, edx
+        cmp     esi, edi
+        jae     .rich
+        cmp     byte [esi], '/'
+        jne     @f
+        inc     esi
+        inc     edx
+
+  @@:
+        mov     ebx, esi                                ; the tag name
+
+.name:
+        cmp     esi, edi
+        jae     .rich                                   ; cut off
+        mov     al, [esi]
+        cmp     al, '>'
+        je      .name_end
+        cmp     al, '/'
+        je      .name_end
+        cmp     al, ' '
+        jbe     .name_end
+        inc     esi
+        jmp     .name
+
+.name_end:
+        mov     ecx, esi
+        sub     ecx, ebx
+        call    html_tag_kind
+        cmp     eax, HTML_TAG_OTHER
+        je      .rich
+        test    edx, edx
+        jnz     .skip_tag
+        cmp     eax, HTML_TAG_LINK
+        je      .link
+        cmp     eax, HTML_TAG_REPLY
+        je      .reply
+
+.skip_tag:
+        cmp     esi, edi
+        jae     .plain
+        lodsb
+        cmp     al, '>'
+        jne     .skip_tag
+        jmp     .find_tag
+
+; skip the reply fallback, up to its end tag
+.reply:
+        mov     ecx, edi
+        sub     ecx, esi
+        sub     ecx, str_mx_reply_end.size
+        jb      .plain
+
+.reply_scan:
+        push    ecx esi edi
+        mov     edi, str_mx_reply_end
+        mov     ecx, str_mx_reply_end.size
+        repe    cmpsb
+        pop     edi esi ecx
+        je      .reply_end
+        inc     esi
+        dec     ecx
+        jns     .reply_scan
+        jmp     .plain
+
+.reply_end:
+        add     esi, str_mx_reply_end.size
+        jmp     .find_tag
+
+; a link: ebp = its URL (href), ecx = the URL's length
+.link:
+        xor     ebp, ebp
+
+.link_attr:
+        cmp     esi, edi
+        jae     .rich
+        cmp     byte [esi], '>'
+        je      .link_text
+        mov     eax, edi
+        sub     eax, esi
+        cmp     eax, str_href.size
+        jb      .rich
+        push    ecx esi edi
+        mov     edi, str_href
+        mov     ecx, str_href.size
+        repe    cmpsb
+        pop     edi esi ecx
+        je      .link_url
+        inc     esi
+        jmp     .link_attr
+
+.link_url:
+        add     esi, str_href.size
+        mov     ebp, esi
+
+  @@:
+        cmp     esi, edi
+        jae     .rich
+        cmp     byte [esi], '"'
+        je      @f
+        inc     esi
+        jmp     @b
+
+  @@:
+        mov     ecx, esi
+        sub     ecx, ebp
+        inc     esi                                     ; past the quote
+        jmp     .link_attr
+
+; the text must be the URL itself, then </a>
+.link_text:
+        inc     esi                                     ; past '>'
+        test    ebp, ebp
+        jz      .rich
+        test    ecx, ecx
+        jz      .rich
+        mov     eax, edi
+        sub     eax, esi
+        sub     eax, ecx
+        cmp     eax, str_tag_a_end.size
+        jl      .rich
+        push    edi
+        mov     edi, ebp
+        repe    cmpsb
+        jne     @f
+        mov     edi, str_tag_a_end
+        mov     ecx, str_tag_a_end.size
+        repe    cmpsb
+
+  @@:
+        pop     edi
+        jne     .rich
+        jmp     .find_tag
+
+.plain:
+        xor     eax, eax
+        jmp     .done
+
+.rich:
+        mov     eax, 1
+
+.done:
+        pop     ebp edi esi edx ecx ebx
+        ret
+
+
+;;============================================================================;;
+; html_tag_kind ;/////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Looks a tag name up in html_tags, ignoring case.                           ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = tag name                                                        ;;
+;>      ecx = its length                                                      ;;
+;< OUT: eax = HTML_TAG_*                                                      ;;
+;;============================================================================;;
+html_tag_kind:
+        push    edx esi edi
+        mov     esi, html_tags
+
+.entry:
+        movzx   eax, byte [esi]                         ; the kind, 0 at the end
+        test    eax, eax
+        jz      .done
+        movzx   edx, byte [esi + 1]                     ; the name's length
+        lea     edi, [esi + 2]
+        cmp     edx, ecx
+        jne     .next
+
+        push    eax
+        xor     edx, edx
+
+.compare:
+        mov     al, [ebx + edx]
+        cmp     al, 'A'
+        jb      @f
+        cmp     al, 'Z'
+        ja      @f
+        or      al, 0x20
+
+  @@:
+        cmp     al, [edi + edx]
+        jne     .mismatch
+        inc     edx
+        cmp     edx, ecx
+        jb      .compare
+        pop     eax
+        jmp     .done
+
+.mismatch:
+        pop     eax
+        movzx   edx, byte [esi + 1]
+
+.next:
+        lea     esi, [edi + edx]
+        jmp     .entry
+
+.done:
+        pop     edi esi edx
+        ret
 
 
 ;;============================================================================;;
