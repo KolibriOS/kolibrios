@@ -37,6 +37,7 @@ ACTION_DELETE                           equ 2
 ACTION_JOIN                             equ 3
 ACTION_LEAVE                            equ 4
 ACTION_LOGIN                            equ 5
+ACTION_EDIT                             equ 6
 
 ; current_window
 WINDOW_LOGIN                            equ 0
@@ -73,6 +74,8 @@ MESSAGE_FLAG_EMOTE                      equ 8
 MESSAGE_FLAG_FILE                       equ 16
 MESSAGE_FLAG_FAILED                     equ 32      ; a local echo that was not sent
 MESSAGE_FLAG_RICH                       equ 64      ; formatting our markdown can't send
+MESSAGE_FLAG_SAVING                     equ 128     ; our edit is on its way
+MESSAGE_FLAG_EDIT_FAILED                equ 256
 
 ; html_tags kinds
 HTML_TAG_OTHER                          equ 0
@@ -976,6 +979,7 @@ szZ str_send_placeholder,       'Type a message...'
 szZ str_post_denied,            'You do not have permission to post to this room'
 szZ str_message_deleted,        '[message deleted]'
 szZ str_message_edited,         ' (edited)'
+szZ str_message_not_saved,      ' (edit not saved)'
 szZ str_prefix_emote,           '* '
 szZ str_prefix_file,            '[file] '
 szZ str_ellipsis,               '...'
@@ -1245,6 +1249,10 @@ szZ filter_body,                '{"presence":{"types":[]},"account_data":{"types
 szZ json_send_p1,               '{"msgtype":"m.text","body":"'
 szZ json_send_p2,               '","format":"org.matrix.custom.html","formatted_body":"'
 szZ json_send_p3,               '"}'
+szZ str_edit_fallback,          '* '
+szZ json_edit_p2,               '","m.new_content":'
+szZ json_edit_p3,               '"},"m.relates_to":{"rel_type":"m.replace","event_id":"'
+szZ json_edit_p4,               '"}}'
 
 next_batch_len                  dd 0
 access_token_len                dd 0
@@ -1264,6 +1272,7 @@ send_restore_len                dd 0        ; a failed message for send_restore,
 send_restore_txn                dd 0
 edit_active                     dd 0        ; 1 while the input box edits a message
 edit_draft_len                  dd 0
+edit_original_len               dd 0
 
 ;------------------------------
 ; Uninitialized Data Section
@@ -1294,6 +1303,8 @@ edit_room_id                    rb ROOM_ID_MAX_LEN
 edit_event_id                   rb EVENT_ID_MAX_LEN
 edit_draft                      rb SEND_INPUT_MAX                       ; the typed text, back after the edit
 edit_scratch                    rb SEND_INPUT_MAX
+edit_original                   rb SEND_INPUT_MAX                       ; the text when editing began
+send_restore_event              rb EVENT_ID_MAX_LEN                     ; for a failed edit, "" for a send
 join_input_text                 rb 256
 chat_buffer                     rb 400
 access_token_buf                rb 512

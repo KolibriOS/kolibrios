@@ -1740,15 +1740,17 @@ choose_send_txn:
 ;;============================================================================;;
 ; matrix_send_message ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Sends a text message to a room, with transaction ID send_txn.              ;;
+;? Sends a text message to a room, or an edit of one, with transaction ID     ;;
+;? send_txn.                                                                  ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = pointer to ASCIIZ room ID                                       ;;
 ;>      esi = pointer to the message text (not necessarily NUL-terminated)    ;;
 ;>      ecx = length of the message text, in bytes                            ;;
+;>      edx = ASCIIZ event ID the text replaces, or 0 for a new message       ;;
 ;< OUT: eax = 0 on success, -1 on failure                                     ;;
 ;;============================================================================;;
 matrix_send_message:
-        push     esi ecx
+        push     edx esi ecx
         mov      byte [send_context + network_context.ctx_event_id], 0
 
 ; build the request path
@@ -1771,26 +1773,35 @@ matrix_send_message:
         mov      ecx, [esp]                   ; message text length
         call     markdown_render_out
 
-; build the request body
+; build the request body: the content, body being the markdown as typed
+        pop      ebp                                ; text length
+        pop      ebx                                ; text
+        pop      edx                                ; event it replaces
         lea      edi, [send_context + network_context.ctx_body]
-
-        mov      esi, json_send_p1
-        call     copy_asciiz
-
-; body is the markdown as typed
-        pop      ecx
-        pop      esi
-        call     append_json_escaped
-
-        mov      esi, json_send_p2
-        call     copy_asciiz
-
-        mov      esi, md_html_buf
-        mov      ecx, [md_html_len]
-        call     append_json_escaped
-
+        test     edx, edx
+        jnz      .edit
+        call     append_message_content
         mov      esi, json_send_p3
         call     copy_asciiz
+        jmp      .body_done
+
+; an edit: "* " fallback for clients without edits, then the new content
+.edit:
+        push     edx
+        mov      edx, str_edit_fallback
+        call     append_message_content
+        mov      esi, json_edit_p2
+        call     copy_asciiz
+        xor      edx, edx
+        call     append_message_content
+        mov      esi, json_edit_p3
+        call     copy_asciiz
+        pop      esi
+        call     copy_asciiz
+        mov      esi, json_edit_p4
+        call     copy_asciiz
+
+.body_done:
 
         mov      eax, edi
         sub      eax, send_context + network_context.ctx_body
@@ -1862,6 +1873,44 @@ matrix_send_message:
 .parse_error:
         DEBUGF   1, " . send response is not valid JSON\n"
         mov      eax, -1
+        ret
+
+
+;;============================================================================;;
+; append_message_content ;////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Appends a message's msgtype, body and formatted_body (from md_html_buf),   ;;
+;? with the prefix before each text.                                          ;;
+;;----------------------------------------------------------------------------;;
+;> IN : edi = destination                                                     ;;
+;>      ebx = message text                                                    ;;
+;>      ebp = its length, in bytes                                            ;;
+;>      edx = ASCIIZ prefix, or 0 for none                                    ;;
+;< OUT: edi = advanced past the written bytes                                 ;;
+;? Clobbers eax, ecx, esi.                                                    ;;
+;;============================================================================;;
+append_message_content:
+        mov      esi, json_send_p1
+        call     copy_asciiz
+        call     .prefix
+        mov      esi, ebx
+        mov      ecx, ebp
+        call     append_json_escaped
+        mov      esi, json_send_p2
+        call     copy_asciiz
+        call     .prefix
+        mov      esi, md_html_buf
+        mov      ecx, [md_html_len]
+        call     append_json_escaped
+        ret
+
+.prefix:
+        test     edx, edx
+        jz       @f
+        mov      esi, edx
+        call     copy_asciiz
+
+  @@:
         ret
 
 

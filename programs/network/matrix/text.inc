@@ -200,7 +200,8 @@ measure_message:
         jmp     .line_loop
 
 .check_edited:
-        test    dword [ebx + Message.flags], MESSAGE_FLAG_EDITED
+        call    message_marker
+        test    edx, edx
         jz      .done
 
 ; does the marker fit on the last line?
@@ -208,7 +209,7 @@ measure_message:
         imul    eax, FONT_CHAR_W
         add     eax, [chat_text_x]
 
-        mov     ecx, str_message_edited.size
+        mov     ecx, esi
         imul    ecx, FONT_SMALL_CHAR_W
 
         mov     edx, [xsize]
@@ -225,6 +226,33 @@ measure_message:
 .done:
         mov     eax, edi
         pop     edi esi ebx
+        ret
+
+
+;;============================================================================;;
+; message_marker ;////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Picks the marker after a message's body, if any.                           ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Message*                                                        ;;
+;< OUT: edx = " (edit not saved)", " (edited)" or 0                           ;;
+;<      esi = its length                                                      ;;
+;<      ecx = its colour                                                      ;;
+;;============================================================================;;
+message_marker:
+        mov     edx, str_message_not_saved
+        mov     esi, str_message_not_saved.size
+        mov     ecx, FONT_ATTR_SMALL or COLOR_RAW_ERROR
+        test    dword [ebx + Message.flags], MESSAGE_FLAG_EDIT_FAILED
+        jnz     .done
+        mov     edx, str_message_edited
+        mov     esi, str_message_edited.size
+        mov     ecx, [color_txt_edited]
+        test    dword [ebx + Message.flags], MESSAGE_FLAG_EDITED
+        jnz     .done
+        xor     edx, edx
+
+.done:
         ret
 
 

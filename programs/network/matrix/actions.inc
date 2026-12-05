@@ -144,9 +144,8 @@ login_done:
 ;;----------------------------------------------------------------------------;;
 ;;============================================================================;;
 send_clicked:
-; saving an edit comes later
         cmp      dword [edit_active], 0
-        jne      redraw
+        jne      edit_save
 
 ; never post where the user isn't allowed to
         call     active_room_can_send
@@ -222,8 +221,8 @@ send_clicked:
 ;;============================================================================;;
 ; send_restore ;//////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Puts a failed message back in the empty input box if its room is open.     ;;
-;? Otherwise it stays marked "not sent".                                      ;;
+;? Puts a failed message, or edit, back in the empty input box if its room is ;;
+;? open. Otherwise it stays marked "not sent" or "edit not saved".            ;;
 ;;============================================================================;;
 send_restore:
         pusha
@@ -241,6 +240,8 @@ send_restore:
         jz       .done
         cmp      ebx, [active_room_ptr]
         jne      .done
+        cmp      byte [send_restore_event], 0
+        jne      .edit
 
         mov      edi, ebx                       ; room
         mov      eax, [send_restore_txn]
@@ -267,6 +268,27 @@ send_restore:
         cld
         rep      movsb
         mov      dword [input_dirty], 1
+        jmp      .done
+
+; a failed edit: edit mode again, with the edited text
+.edit:
+        mov      ebp, ebx
+        mov      eax, send_restore_event
+        call     find_message_by_event_id
+        test     ebx, ebx
+        jz       .done
+        call     message_can_edit
+        test     eax, eax
+        jz       .done
+        and      dword [ebx + Message.flags], not MESSAGE_FLAG_EDIT_FAILED
+        call     edit_enter
+        mov      esi, send_restore_text
+        mov      ecx, [send_restore_len]
+        mov      edi, input_text
+        call     utf8_to_cp866
+        sub      edi, input_text
+        mov      [send_input_box.size], edi
+        mov      [send_input_box.pos], edi
 
 .done:
         mov      dword [send_restore_len], 0
@@ -515,6 +537,26 @@ edit_start:
         call     message_can_edit
         test     eax, eax
         jz       .unlock
+        call     edit_enter
+
+.unlock:
+        call     release_state_lock
+        popad
+        ret
+
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; edit_enter ;////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Enters edit mode for a message: keeps the typed draft, puts the message's  ;;
+;? text in the input box. The caller holds state_lock.                        ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Message*                                                        ;;
+;>      ebp = Room*                                                           ;;
+;;============================================================================;;
+edit_enter:
+        pushad
 
 ; keep the draft, unless an edit already did
         cmp      dword [edit_active], 0
@@ -534,24 +576,98 @@ edit_start:
         mov      edi, edit_event_id
         call     copy_asciiz
 
+; the text as it is now, to tell if Save changed it
         mov      esi, [ebx + Message.body_ptr]
         mov      ecx, [ebx + Message.body_len]
         dec      ecx                                            ; drop the NUL
-        mov      edi, input_text
+        mov      edi, edit_original
         call     utf8_to_cp866
-        sub      edi, input_text
-        mov      [send_input_box.size], edi
-        mov      [send_input_box.pos], edi
+        sub      edi, edit_original
+        mov      [edit_original_len], edi
+
+        mov      ecx, edi
+        mov      [send_input_box.size], ecx
+        mov      [send_input_box.pos], ecx
+        mov      esi, edit_original
+        mov      edi, input_text
+        rep      movsb
         or       dword [send_input_box.flags], ed_focus
         mov      dword [edit_active], 1
 
 ; full redraw: the edit bar changes the layout
         mov      dword [input_dirty], 1
+        popad
+        ret
+
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; edit_save ;/////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Queues the edited text for the worker (action_edit) and dims the message   ;;
+;? until it answers, then puts the draft back. Unchanged text just leaves     ;;
+;? edit mode; an empty box does nothing.                                      ;;
+;;----------------------------------------------------------------------------;;
+;? Event handler, entered with jmp; it never returns.                         ;;
+;;============================================================================;;
+edit_save:
+        mov      ecx, [send_input_box.size]
+        test     ecx, ecx
+        jz       redraw
+        cmp      ecx, [edit_original_len]
+        jne      .changed
+        mov      esi, input_text
+        mov      edi, edit_original
+        cld
+        repe     cmpsb
+        je       .done
+
+.changed:
+        call     action_slot
+        test     ebp, ebp
+        jz       redraw
+        mov      dword [ebp + ActionJob.kind], ACTION_EDIT
+        mov      esi, edit_room_id
+        lea      edi, [ebp + ActionJob.room_id]
+        call     copy_asciiz
+        mov      esi, edit_event_id
+        lea      edi, [ebp + ActionJob.event_id]
+        call     copy_asciiz
+
+; typed text is cp866, the server wants UTF-8
+        mov      esi, input_text
+        mov      ecx, [send_input_box.size]
+        lea      edi, [ebp + ActionJob.text]
+        call     cp866_to_utf8
+        lea      esi, [ebp + ActionJob.text]
+        sub      edi, esi
+        mov      [ebp + ActionJob.text_len], edi
+        inc      dword [send_txn_counter]
+        mov      eax, [send_txn_counter]
+        mov      [ebp + ActionJob.txn], eax
+
+; gone or deleted meanwhile: nothing to save
+        call     acquire_state_lock
+        mov      eax, edit_room_id
+        call     find_room_by_id
+        test     ebx, ebx
+        jz       .unlock
+        mov      eax, edit_event_id
+        call     find_message_by_event_id
+        test     ebx, ebx
+        jz       .unlock
+        test     dword [ebx + Message.flags], MESSAGE_FLAG_DELETED
+        jnz      .unlock
+        and      dword [ebx + Message.flags], not MESSAGE_FLAG_EDIT_FAILED
+        or       dword [ebx + Message.flags], MESSAGE_FLAG_SAVING
+        call     action_push
 
 .unlock:
         call     release_state_lock
-        popad
-        ret
+
+.done:
+        call     edit_cancel
+        jmp      redraw
 
 
 ;;============================================================================;;
@@ -583,7 +699,7 @@ edit_cancel:
 ; message_can_delete ;////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Tells whether the user may delete a message: our own, sent (it has an      ;;
-;? event ID) and not deleted already.                                         ;;
+;? event ID), not deleted already and no edit saving.                         ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Message*                                                        ;;
 ;< OUT: eax = 1 if so, 0 if not                                               ;;
@@ -591,7 +707,7 @@ edit_cancel:
 message_can_delete:
         push     edx esi
         xor      eax, eax
-        test     dword [ebx + Message.flags], MESSAGE_FLAG_PENDING or MESSAGE_FLAG_DELETED
+        test     dword [ebx + Message.flags], MESSAGE_FLAG_PENDING or MESSAGE_FLAG_DELETED or MESSAGE_FLAG_SAVING
         jnz      .done
         cmp      byte [ebx + Message.event_id], 0
         je       .done
@@ -662,7 +778,7 @@ delete_do_it:
         lea      edi, [ebp + ActionJob.room_id]
         call     copy_asciiz
         mov      esi, delete_event_id
-        lea      edi, [ebp + ActionJob.text]
+        lea      edi, [ebp + ActionJob.event_id]
         call     copy_asciiz
         call     action_push
         mov      dword [dialog_busy], 1

@@ -1870,7 +1870,7 @@ draw_message_list:
         mov      eax, [chat_text_x]
         mov      edx, [chat_visible_h]
         add      edx, CHAT_CONTENT_TOP
-        test     dword [ebx + Message.flags], MESSAGE_FLAG_PENDING
+        test     dword [ebx + Message.flags], MESSAGE_FLAG_PENDING or MESSAGE_FLAG_SAVING
         setnz    byte [draw_dimmed]
         call     draw_wrapped_text
         mov      dword [draw_dimmed], 0
@@ -1881,7 +1881,8 @@ draw_message_list:
 
 .body_drawn:
 ; edited marker (placed at the end of the message body if fits, or on the next line if not)
-        test     dword [ebx + Message.flags], MESSAGE_FLAG_EDITED
+        call     message_marker
+        test     edx, edx
         jz       .advance
 
 ; skip the marker if the message is clipped
@@ -1903,7 +1904,8 @@ draw_message_list:
         add      eax, [chat_text_x]
 
 ; marker font width
-        mov      ecx, str_message_edited.size
+        call     message_marker
+        mov      ecx, esi
         imul     ecx, FONT_SMALL_CHAR_W
 
 ; right edge of the text column
@@ -1920,20 +1922,20 @@ draw_message_list:
 ; inline
         shl      eax, 16
         add      eax, edi
-        mov      ecx, eax
-        push     ebx
-        mcall    SF_DRAW_TEXT, ecx, [color_txt_edited], str_message_edited, str_message_edited.size
-        pop      ebx
-        jmp      .advance
+        jmp      .draw_marker
 
 .edited_overflow:
         mov      eax, [chat_text_x]
         shl      eax, 16
         add      eax, edi
         add      eax, BODY_LINE_H
-        mov      ecx, eax
+
+.draw_marker:
         push     ebx
-        mcall    SF_DRAW_TEXT, ecx, [color_txt_edited], str_message_edited, str_message_edited.size
+        push     eax
+        call     message_marker
+        pop      ebx                                            ; <x, y>
+        mcall    SF_DRAW_TEXT
         pop      ebx
 
 .advance:

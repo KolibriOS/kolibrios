@@ -1435,7 +1435,7 @@ apply_matrix_event:
         mov     edx, eax
         or      edx, MESSAGE_FLAG_EDITED
         pop     ebx
-        and     dword [ebx + Message.flags], not MESSAGE_FLAG_RICH
+        and     dword [ebx + Message.flags], not (MESSAGE_FLAG_RICH or MESSAGE_FLAG_EDIT_FAILED)
         call    replace_message_body
         jmp     .done
 

@@ -536,8 +536,14 @@ action_worker_thread:
 
   @@:
         cmp      eax, ACTION_LOGIN
-        jne      .job_done
+        jne      @f
         call     action_login
+        jmp      .job_done
+
+  @@:
+        cmp      eax, ACTION_EDIT
+        jne      .job_done
+        call     action_edit
 
 .job_done:
         mov      dword [action_busy], 0
@@ -619,6 +625,7 @@ action_send:
         mov      ebx, action_current.room_id
         mov      esi, action_current.text
         mov      ecx, [action_current.text_len]
+        xor      edx, edx
         call     matrix_send_message
         mov      ebp, eax
 
@@ -667,6 +674,7 @@ action_send:
         jne      .unlock
         mov      eax, [action_current.txn]
         mov      [send_restore_txn], eax
+        mov      byte [send_restore_event], 0
         mov      esi, action_current.room_id
         mov      edi, send_restore_room
         call     copy_asciiz
@@ -740,7 +748,7 @@ action_push:
 ;;============================================================================;;
 action_delete:
         mov      eax, action_current.room_id
-        mov      ebx, action_current.text       ; event ID
+        mov      ebx, action_current.event_id
         call     matrix_redact_event
         push     eax
         test     eax, eax
@@ -751,7 +759,7 @@ action_delete:
         call     find_room_by_id
         test     ebx, ebx
         jz       .unlock
-        mov      eax, action_current.text
+        mov      eax, action_current.event_id
         call     find_message_by_event_id
         test     ebx, ebx
         jz       .unlock
@@ -860,4 +868,68 @@ action_login:
 .answer:
         mov      [action_result], eax
         mov      dword [action_result_ready], 1
+        ret
+
+
+;;============================================================================;;
+; action_edit ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Sends action_current's edit, then shows the new text, or marks the         ;;
+;? message "edit not saved" and offers the edit to send_restore.              ;;
+;;============================================================================;;
+action_edit:
+        mov      eax, [action_current.txn]
+        mov      [send_txn], eax
+        mov      ebx, action_current.room_id
+        mov      esi, action_current.text
+        mov      ecx, [action_current.text_len]
+        mov      edx, action_current.event_id
+        call     matrix_send_message
+        mov      ebp, eax
+
+        call     acquire_state_lock
+        mov      eax, action_current.room_id
+        call     find_room_by_id
+        test     ebx, ebx
+        jz       .unlock
+        mov      eax, action_current.event_id
+        call     find_message_by_event_id
+        test     ebx, ebx
+        jz       .unlock
+        and      dword [ebx + Message.flags], not MESSAGE_FLAG_SAVING
+        test     dword [ebx + Message.flags], MESSAGE_FLAG_DELETED
+        jnz      .unlock
+        test     ebp, ebp
+        jnz      .failed
+
+; saved: the new text at once, sync brings the same edit later
+        mov      esi, action_current.text
+        mov      ecx, [action_current.text_len]
+        mov      edx, MESSAGE_FLAG_EDITED
+        call     replace_message_body
+        jmp      .unlock
+
+.failed:
+        DEBUGF   1, " !Error: failed to save an edit\n"
+        or       dword [ebx + Message.flags], MESSAGE_FLAG_EDIT_FAILED
+
+; offer it to the UI thread for the input box, unless one is waiting
+        cmp      dword [send_restore_len], 0
+        jne      .unlock
+        mov      esi, action_current.room_id
+        mov      edi, send_restore_room
+        call     copy_asciiz
+        mov      esi, action_current.event_id
+        mov      edi, send_restore_event
+        call     copy_asciiz
+        mov      esi, action_current.text
+        mov      edi, send_restore_text
+        mov      ecx, [action_current.text_len]
+        mov      [send_restore_len], ecx
+        cld
+        rep      movsb
+
+.unlock:
+        call     release_state_lock
+        mov      dword [sync_dirty], 1
         ret
