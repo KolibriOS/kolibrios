@@ -144,8 +144,8 @@ login_done:
 ;;----------------------------------------------------------------------------;;
 ;;============================================================================;;
 send_clicked:
-        cmp      dword [edit_active], 0
-        jne      edit_save
+        cmp      dword [compose_mode], COMPOSE_EDIT
+        je       edit_save
 
 ; never post where the user isn't allowed to
         call     active_room_can_send
@@ -204,6 +204,7 @@ send_clicked:
         call     release_state_lock
 
         call     action_push
+        mov      dword [compose_mode], COMPOSE_NONE
 
 .clear_and_draw:
         mov      [send_input_box.size], 0
@@ -231,7 +232,7 @@ send_restore:
         je       .unlock
         cmp      dword [send_input_box.size], 0
         jne      .done
-        cmp      dword [edit_active], 0
+        cmp      dword [compose_mode], 0
         jne      .done
 
         mov      eax, send_restore_room
@@ -388,6 +389,12 @@ message_menu_poll:
         jmp      .closed
 
   @@:
+        cmp      eax, MENU_ACTION_REPLY
+        jne      @f
+        call     reply_start
+        jmp      .closed
+
+  @@:
         cmp      eax, MENU_ACTION_DELETE
         jne      .closed
         call     delete_ask
@@ -405,7 +412,7 @@ message_menu_poll:
 ; message_menu_pick_items ;///////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Picks the menu's lines for the message it opens on (menu_body_ptr): Copy,  ;;
-;? and Edit and Delete on our own sent messages.                              ;;
+;? Reply on sent messages, Edit and Delete on our own.                        ;;
 ;;============================================================================;;
 message_menu_pick_items:
         pushad
@@ -420,18 +427,24 @@ message_menu_pick_items:
         call     find_message_by_body
         test     ebx, ebx
         jz       .done
+        call     message_can_reply
+        test     eax, eax
+        jz       .done
+        mov      dword [menu_run_items], str_menu_items_reply
+        mov      dword [menu_actions], menu_actions_reply
+        mov      dword [menu_action_count], 2
         call     message_can_delete
         test     eax, eax
         jz       .done
         mov      dword [menu_run_items], str_menu_items_own
         mov      dword [menu_actions], menu_actions_own
-        mov      dword [menu_action_count], 2
+        mov      dword [menu_action_count], 3
         call     message_can_edit
         test     eax, eax
         jz       .done
         mov      dword [menu_run_items], str_menu_items_edit
         mov      dword [menu_actions], menu_actions_edit
-        mov      dword [menu_action_count], 3
+        mov      dword [menu_action_count], 4
 
 .done:
         call     release_state_lock
@@ -547,6 +560,50 @@ edit_start:
 
 ;;============================================================================;;
 ;;----------------------------------------------------------------------------;;
+; reply_start ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Replies to the message the menu was opened on: the input box keeps its     ;;
+;? text, the bar above it shows the message.                                  ;;
+;;============================================================================;;
+reply_start:
+        pushad
+        call     acquire_state_lock
+        mov      ebp, [active_room_ptr]
+        test     ebp, ebp
+        jz       .unlock
+        mov      ebx, ebp
+        mov      eax, [menu_body_ptr]
+        call     find_message_by_body
+        test     ebx, ebx
+        jz       .unlock
+
+; sync may have changed it since the menu opened
+        call     message_can_reply
+        test     eax, eax
+        jz       .unlock
+
+; an edit gives the box back to the draft first
+        call     compose_cancel
+        lea      esi, [ebp + Room.id]
+        mov      edi, compose_room_id
+        call     copy_asciiz
+        lea      esi, [ebx + Message.event_id]
+        mov      edi, compose_event_id
+        call     copy_asciiz
+        mov      dword [compose_mode], COMPOSE_REPLY
+        or       dword [send_input_box.flags], ed_focus
+
+; full redraw: the bar changes the layout
+        mov      dword [input_dirty], 1
+
+.unlock:
+        call     release_state_lock
+        popad
+        ret
+
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
 ; edit_enter ;////////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Enters edit mode for a message: keeps the typed draft, puts the message's  ;;
@@ -559,8 +616,8 @@ edit_enter:
         pushad
 
 ; keep the draft, unless an edit already did
-        cmp      dword [edit_active], 0
-        jne      @f
+        cmp      dword [compose_mode], COMPOSE_EDIT
+        je       @f
         mov      ecx, [send_input_box.size]
         mov      [edit_draft_len], ecx
         mov      esi, input_text
@@ -570,10 +627,10 @@ edit_enter:
 
   @@:
         lea      esi, [ebp + Room.id]
-        mov      edi, edit_room_id
+        mov      edi, compose_room_id
         call     copy_asciiz
         lea      esi, [ebx + Message.event_id]
-        mov      edi, edit_event_id
+        mov      edi, compose_event_id
         call     copy_asciiz
 
 ; the text as it is now, to tell if Save changed it
@@ -592,7 +649,7 @@ edit_enter:
         mov      edi, input_text
         rep      movsb
         or       dword [send_input_box.flags], ed_focus
-        mov      dword [edit_active], 1
+        mov      dword [compose_mode], COMPOSE_EDIT
 
 ; full redraw: the edit bar changes the layout
         mov      dword [input_dirty], 1
@@ -627,10 +684,10 @@ edit_save:
         test     ebp, ebp
         jz       redraw
         mov      dword [ebp + ActionJob.kind], ACTION_EDIT
-        mov      esi, edit_room_id
+        mov      esi, compose_room_id
         lea      edi, [ebp + ActionJob.room_id]
         call     copy_asciiz
-        mov      esi, edit_event_id
+        mov      esi, compose_event_id
         lea      edi, [ebp + ActionJob.event_id]
         call     copy_asciiz
 
@@ -648,11 +705,11 @@ edit_save:
 
 ; gone or deleted meanwhile: nothing to save
         call     acquire_state_lock
-        mov      eax, edit_room_id
+        mov      eax, compose_room_id
         call     find_room_by_id
         test     ebx, ebx
         jz       .unlock
-        mov      eax, edit_event_id
+        mov      eax, compose_event_id
         call     find_message_by_event_id
         test     ebx, ebx
         jz       .unlock
@@ -666,25 +723,25 @@ edit_save:
         call     release_state_lock
 
 .done:
-        call     edit_cancel
+        call     compose_cancel
         jmp      redraw
 
 
 ;;============================================================================;;
-; edit_target_gone ;//////////////////////////////////////////////////////////;;
+; compose_target_gone ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Tells whether the message being edited, or its room, is gone or deleted.   ;;
 ;;----------------------------------------------------------------------------;;
 ;< OUT: eax = 1 if so, 0 if not                                               ;;
 ;;============================================================================;;
-edit_target_gone:
+compose_target_gone:
         push     ebx edx
         call     acquire_state_lock
-        mov      eax, edit_room_id
+        mov      eax, compose_room_id
         call     find_room_by_id
         test     ebx, ebx
         jz       .gone
-        mov      eax, edit_event_id
+        mov      eax, compose_event_id
         call     find_message_by_event_id
         test     ebx, ebx
         jz       .gone
@@ -704,14 +761,14 @@ edit_target_gone:
 
 ;;============================================================================;;
 ;;----------------------------------------------------------------------------;;
-; edit_cancel ;///////////////////////////////////////////////////////////////;;
+; compose_cancel ;////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Leaves edit mode and puts the draft back in the input box. The caller      ;;
-;? redraws the window.                                                        ;;
+;? Leaves edit or reply mode; after an edit the draft comes back in the       ;;
+;? input box. The caller redraws the window.                                  ;;
 ;;============================================================================;;
-edit_cancel:
-        cmp      dword [edit_active], 0
-        je       .done
+compose_cancel:
+        cmp      dword [compose_mode], COMPOSE_EDIT
+        jne      .done
         push     ecx esi edi
         mov      ecx, [edit_draft_len]
         mov      [send_input_box.size], ecx
@@ -721,7 +778,28 @@ edit_cancel:
         cld
         rep      movsb
         pop      edi esi ecx
-        mov      dword [edit_active], 0
+
+.done:
+        mov      dword [compose_mode], COMPOSE_NONE
+        ret
+
+
+;;============================================================================;;
+; message_can_reply ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Tells whether the user may reply to a message: sent (it has an event ID)   ;;
+;? and not deleted.                                                           ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Message*                                                        ;;
+;< OUT: eax = 1 if so, 0 if not                                               ;;
+;;============================================================================;;
+message_can_reply:
+        xor      eax, eax
+        test     dword [ebx + Message.flags], MESSAGE_FLAG_PENDING or MESSAGE_FLAG_DELETED
+        jnz      .done
+        cmp      byte [ebx + Message.event_id], 0
+        je       .done
+        inc      eax
 
 .done:
         ret

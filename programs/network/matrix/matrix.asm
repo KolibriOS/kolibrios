@@ -100,6 +100,12 @@ MSG_HIT_MAX                             equ 64          ; drawn messages kept fo
 MENU_ACTION_COPY                        equ 1           ; what a menu line does
 MENU_ACTION_DELETE                      equ 2
 MENU_ACTION_EDIT                        equ 3
+MENU_ACTION_REPLY                       equ 4
+
+; compose_mode
+COMPOSE_NONE                            equ 0
+COMPOSE_EDIT                            equ 1
+COMPOSE_REPLY                           equ 2
 LMENU_SIZE                              equ 16          ; dd selected/clicked, x, y, position
 SHM_WRITE                               equ 0x01        ; sysfn 68.22 flags
 SHM_OPEN_ALWAYS                         equ 0x04
@@ -297,12 +303,12 @@ mainloop:
 
   @@:
 ; the message being edited was deleted, or its room left
-        cmp      dword [edit_active], 0
+        cmp      dword [compose_mode], 0
         je       @f
-        call     edit_target_gone
+        call     compose_target_gone
         test     eax, eax
         jz       @f
-        call     edit_cancel
+        call     compose_cancel
         jmp      redraw
 
   @@:
@@ -418,9 +424,9 @@ key_pressed:
 ; Esc leaves edit mode
         cmp      ah, KEY_ESC
         jne      @f
-        cmp      dword [edit_active], 0
+        cmp      dword [compose_mode], 0
         je       @f
-        call     edit_cancel
+        call     compose_cancel
         jmp      redraw
 
   @@:
@@ -683,7 +689,7 @@ room_clicked:
 ; another room ends editing
         cmp      eax, [active_room]
         je       @f
-        call     edit_cancel
+        call     compose_cancel
 
   @@:
         mov      [active_room], eax             ; update the active room
@@ -953,10 +959,12 @@ menu_actions                    dd menu_actions_other
 menu_action_count               dd 1
 str_menu_items                  db 'Copy', 0
 menu_actions_other              dd MENU_ACTION_COPY
-str_menu_items_own              db 'Copy', 13, 10, 'Delete', 0                          ; our own sent messages
-menu_actions_own                dd MENU_ACTION_COPY, MENU_ACTION_DELETE
-str_menu_items_edit             db 'Copy', 13, 10, 'Edit', 13, 10, 'Delete', 0          ; and editable
-menu_actions_edit               dd MENU_ACTION_COPY, MENU_ACTION_EDIT, MENU_ACTION_DELETE
+str_menu_items_reply            db 'Reply', 13, 10, 'Copy', 0                                   ; sent messages
+menu_actions_reply              dd MENU_ACTION_REPLY, MENU_ACTION_COPY
+str_menu_items_own              db 'Reply', 13, 10, 'Copy', 13, 10, 'Delete', 0                 ; our own
+menu_actions_own                dd MENU_ACTION_REPLY, MENU_ACTION_COPY, MENU_ACTION_DELETE
+str_menu_items_edit             db 'Reply', 13, 10, 'Copy', 13, 10, 'Edit', 13, 10, 'Delete', 0 ; and editable
+menu_actions_edit               dd MENU_ACTION_REPLY, MENU_ACTION_COPY, MENU_ACTION_EDIT, MENU_ACTION_DELETE
 dialog_failed                   dd 0
 redact_txn_counter              dd 0
 str_lmenu                       db 'LMENU', 0
@@ -975,7 +983,9 @@ bundled_new_content             dd 0
 szZ str_title,                  'Matrix Client', ' - ', 'v', version
 szZ str_send,                   'Send'
 szZ str_save,                   'Save'
-szZ str_edit_bar,               'Editing message - Esc to cancel'
+szZ str_compose_editing,        'Editing message'
+szZ str_compose_replying,       'Replying to '
+szZ str_compose_hint,           ' - Esc to cancel'
 szZ str_you,                    'You'
 szZ str_reply_not_loaded,       'In reply to an earlier message'
 szZ str_login,                  'Login'
@@ -1280,7 +1290,7 @@ send_retry_len                  dd 0
 send_retry_txn                  dd 0
 send_restore_len                dd 0        ; a failed message for send_restore, 0 if none
 send_restore_txn                dd 0
-edit_active                     dd 0        ; 1 while the input box edits a message
+compose_mode                    dd 0        ; COMPOSE_*: the input box edits or replies to a message
 edit_draft_len                  dd 0
 edit_original_len               dd 0
 
@@ -1309,8 +1319,8 @@ input_utf8                      rb SEND_INPUT_MAX * 3 + 1       ; typed text as 
 send_retry_text                 rb SEND_INPUT_MAX * 3
 send_restore_text               rb SEND_INPUT_MAX * 3
 send_restore_room               rb ROOM_ID_MAX_LEN
-edit_room_id                    rb ROOM_ID_MAX_LEN
-edit_event_id                   rb EVENT_ID_MAX_LEN
+compose_room_id                 rb ROOM_ID_MAX_LEN                      ; the message edited or replied to
+compose_event_id                rb EVENT_ID_MAX_LEN
 edit_draft                      rb SEND_INPUT_MAX                       ; the typed text, back after the edit
 edit_scratch                    rb SEND_INPUT_MAX
 edit_original                   rb SEND_INPUT_MAX                       ; the text when editing began

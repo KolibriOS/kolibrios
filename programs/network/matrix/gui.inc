@@ -25,9 +25,9 @@ layout_compute:
         mov     [send_input_box.top], eax
 
 ; the chat ends above the edit bar while editing
-        cmp     dword [edit_active], 0
+        cmp     dword [compose_mode], 0
         je      @f
-        sub     edx, EDIT_BAR_H
+        sub     edx, COMPOSE_BAR_H
 
   @@:
         mov     [separator_send_y], edx
@@ -1064,18 +1064,19 @@ draw_room_status_strip:
 
 
 ;;============================================================================;;
-; draw_edit_mark ;////////////////////////////////////////////////////////////;;
+; draw_compose_mark ;/////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Draws an accent bar left of the message being edited, if this is it.       ;;
+;? Draws a bar in its sender's colour left of the message edited or replied   ;;
+;? to, if this is it.                                                         ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Message* (its box in msg_box_top / msg_box_bottom)              ;;
 ;;============================================================================;;
-draw_edit_mark:
-        cmp      dword [edit_active], 0
+draw_compose_mark:
+        cmp      dword [compose_mode], 0
         je       .done
         pushad
         lea      esi, [ebx + Message.event_id]
-        mov      edi, edit_event_id
+        mov      edi, compose_event_id
 
 .compare:
         mov      al, [esi]
@@ -1086,15 +1087,18 @@ draw_edit_mark:
         test     al, al
         jnz      .compare
 
+        call     message_sender_color
+        and      eax, 0x00FFFFFF
+        mov      edx, eax
         mov      ebx, [msg_box_left]
         shl      ebx, 16
-        add      ebx, EDIT_MARK_W
+        add      ebx, COMPOSE_MARK_W
         mov      ecx, [msg_box_top]
         mov      eax, [msg_box_bottom]
         sub      eax, ecx
         shl      ecx, 16
         add      ecx, eax
-        mcall    SF_DRAW_RECT, ebx, ecx, COLOR_RAW_ACCENT
+        mcall    SF_DRAW_RECT
 
 .not_it:
         popad
@@ -1104,11 +1108,12 @@ draw_edit_mark:
 
 
 ;;============================================================================;;
-; draw_edit_bar ;/////////////////////////////////////////////////////////////;;
+; draw_compose_bar ;//////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Draws the edit mode bar between the chat and the input row.                ;;
+;? Draws the bar between the chat and the input row: "Editing message" or     ;;
+;? "Replying to name: first line", then the Esc hint.                         ;;
 ;;============================================================================;;
-draw_edit_bar:
+draw_compose_bar:
         pushad
         mov      ebx, (WIN_MARGIN + SIDEBAR_WIDTH + 1) shl 16
         mov      eax, [xsize]
@@ -1117,15 +1122,98 @@ draw_edit_bar:
         mov      ecx, [separator_send_y]
         inc      ecx
         shl      ecx, 16
-        add      ecx, EDIT_BAR_H - 1
+        add      ecx, COMPOSE_BAR_H - 1
         mcall    SF_DRAW_RECT, ebx, ecx, [color_bg_status]
 
+; ecx = where the next part goes, ebp = characters left for it
         mov      ecx, [chat_text_x]
         shl      ecx, 16
         add      ecx, [separator_send_y]
-        add      ecx, 1 + (EDIT_BAR_H - 16) / 2
-        mcall    SF_DRAW_TEXT, ecx, [color_txt_secondary], str_edit_bar, str_edit_bar.size
+        add      ecx, 1 + (COMPOSE_BAR_H - 16) / 2
+        mov      ebp, [chat_wrap_chars]
+        sub      ebp, str_compose_hint.size
+
+        mov      edx, str_compose_editing
+        mov      esi, str_compose_editing.size
+        cmp      dword [compose_mode], COMPOSE_REPLY
+        jne      .last_part
+        mov      edx, str_compose_replying
+        mov      esi, str_compose_replying.size
+        mov      eax, ebp
+        mov      ebx, [color_txt_secondary]
+        call     .part
+
+; the name, in its colour (called under the lock by draw_main_window)
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       .hint
+        mov      eax, compose_event_id
+        call     find_message_by_event_id
+        test     ebx, ebx
+        jz       .hint
+        push     ebx
+        call     message_sender_color
+        push     eax
+        call     message_sender_name
+        pop      ebx
+        mov      eax, COMPOSE_NAME_CHARS
+        cmp      eax, ebp
+        jle      @f
+        mov      eax, ebp
+
+  @@:
+        call     .part
+        pop      ebx
+
+; ": " and the first line, one character more than fits so a longer one gets "..."
+        mov      edi, reply_line
+        mov      word [edi], ': '
+        add      edi, 2
+        mov      edx, [ebx + Message.body_ptr]
+        mov      esi, [ebx + Message.body_len]
+        dec      esi                                            ; drop NUL
+        jle      .first_line_done
+        call     text_first_line
+        lea      eax, [ebp + 1]
+        cmp      eax, REPLY_TEXT_CHARS_MAX
+        jbe      @f
+        mov      eax, REPLY_TEXT_CHARS_MAX
+
+  @@:
+        call     utf8_prefix
+        push     ecx
+        mov      ecx, eax
+        mov      esi, edx
+        cld
+        rep      movsb
+        pop      ecx
+
+.first_line_done:
+        mov      edx, reply_line
+        mov      esi, edi
+        sub      esi, reply_line
+
+.last_part:
+        mov      eax, ebp
+        mov      ebx, [color_txt_secondary]
+        call     .part
+
+.hint:
+        mcall    SF_DRAW_TEXT, ecx, [color_txt_secondary], str_compose_hint, str_compose_hint.size
         popad
+        ret
+
+; edx/esi (UTF-8) in colour ebx, at most eax characters, then ecx and ebp move past it
+.part:
+        cmp      eax, ELLIPSIS_CHARS + 1
+        jl       .part_done                                     ; no room
+        call     draw_text_ellipsized
+        sub      ebp, eax
+        imul     eax, FONT_CHAR_W
+        shl      eax, 16
+        add      ecx, eax
+
+.part_done:
         ret
 
 
@@ -1879,7 +1967,7 @@ draw_message_list:
         pop      edi ebx
 
 .draw_sender:
-        call     draw_edit_mark
+        call     draw_compose_mark
 
 ; draw sender name
         call     draw_sender
@@ -2235,6 +2323,36 @@ draw_text_bold:
         mov     esi, [bold_esi]
         mcall   SF_DRAW_TEXT, ecx, ebp, edx, esi
 
+        ret
+
+
+;;============================================================================;;
+; message_sender_color ;//////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? The colour a message's sender is drawn in: the accent for our own, else    ;;
+;? one picked from the MXID.                                                  ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Message*                                                        ;;
+;< OUT: eax = colour, with FONT_ATTR                                          ;;
+;;============================================================================;;
+message_sender_color:
+        push     ecx edx esi ebp
+        mov      eax, [ebx + Message.sender_ptr]
+        mov      [ds_sender_ptr], eax
+        mov      eax, [ebx + Message.sender_len]
+        dec      eax                                            ; drop NUL
+        mov      [ds_sender_len], eax
+        mov      ebp, [color_txt_secondary]
+        jle      .done
+        call     hash_sender_color
+        call     message_sender_name                            ; eax = 1 if ours
+        test     eax, eax
+        jz       .done
+        mov      ebp, COLOR_TXT_ACCENT
+
+.done:
+        mov      eax, ebp
+        pop      ebp esi edx ecx
         ret
 
 
@@ -2869,9 +2987,11 @@ draw_main_window:
 
         mov      edx, str_send
         mov      esi, str_send.size
-        cmp      dword [edit_active], 0
+        cmp      dword [compose_mode], COMPOSE_NONE
         je       @f
-        call     draw_edit_bar
+        call     draw_compose_bar
+        cmp      dword [compose_mode], COMPOSE_EDIT
+        jne      @f
         mov      edx, str_save
         mov      esi, str_save.size
 

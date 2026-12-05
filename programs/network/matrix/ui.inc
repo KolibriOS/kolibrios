@@ -160,8 +160,9 @@ CHAT_SEND_BTN_H                         equ BUTTON_H
 CHAT_SEND_BTN_GAP                       equ 8       ; gap between send button and chat scrollbar
 CHAT_INPUT_SEND_GAP                     equ 8       ; gap between input box and send button
 SEND_ROW_H                              equ 44      ; send row separator to the bottom of the client area
-EDIT_BAR_H                              equ 20      ; above the send row while editing
-EDIT_MARK_W                             equ 3       ; accent bar left of the message being edited
+COMPOSE_BAR_H                           equ 20      ; above the send row while editing or replying
+COMPOSE_MARK_W                          equ 3       ; bar left of the message edited or replied to
+COMPOSE_NAME_CHARS                      equ 24      ; the name in "Replying to name: ..."
 SEND_BTN_DY                             equ 5       ; send button below the separator
 INPUTBOX_DY                             equ 7       ; input box below the separator
 
