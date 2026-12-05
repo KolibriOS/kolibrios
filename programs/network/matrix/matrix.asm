@@ -659,11 +659,19 @@ room_clicked:
 exit:
         DEBUGF   1, " . stopping sync worker (alive=%d)\n", [sync_worker_alive]
         mov      dword [sync_stop], 1
-        mov      dword [action_stop], 1
         mov      dword [wait_ticks], 0
 
 ; workers abort their own requests on sync_stop
+; the action worker stops once the queued sends are out
 .wait_worker:
+        cmp      dword [action_stop], 0
+        jne      @f
+        call     action_idle
+        test     eax, eax
+        jnz      .still_waiting
+        mov      dword [action_stop], 1
+
+  @@:
         cmp      dword [sync_worker_alive], 0
         jne      .still_waiting
         cmp      dword [pag_worker_alive], 0
@@ -677,6 +685,7 @@ exit:
         cmp      dword [wait_ticks], 1000
         jb       .wait_worker
         DEBUGF   1, " ! workers didn't exit, proceeding anyway\n"
+        mov      dword [action_stop], 1
 
 .worker_stopped:
         mcall    SF_SLEEP, 1

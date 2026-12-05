@@ -560,6 +560,29 @@ start_action_worker:
 
 
 ;;============================================================================;;
+; action_idle ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Checks whether the action worker has no job left (or isn't running).       ;;
+;;----------------------------------------------------------------------------;;
+;< OUT: eax = 0 if idle                                                       ;;
+;;============================================================================;;
+action_idle:
+        xor      eax, eax
+        cmp      dword [action_worker_alive], 0
+        je       .done
+        push     ebx
+        call     acquire_action_queue_lock
+        mov      eax, [action_queue_head]
+        sub      eax, [action_queue_tail]
+        or       eax, [action_busy]
+        call     release_action_queue_lock
+        pop      ebx
+
+.done:
+        ret
+
+
+;;============================================================================;;
 ; action_wait_idle ;//////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Waits until the action worker has no job left.                             ;;
@@ -569,13 +592,7 @@ action_wait_idle:
         push     eax ebx
 
 .check:
-        cmp      dword [action_worker_alive], 0
-        je       .done
-        call     acquire_action_queue_lock
-        mov      eax, [action_queue_head]
-        sub      eax, [action_queue_tail]
-        or       eax, [action_busy]
-        call     release_action_queue_lock
+        call     action_idle
         test     eax, eax
         jz       .done
         mcall    SF_SLEEP, 1
