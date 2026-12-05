@@ -1273,6 +1273,11 @@ szZ str_edit_fallback,          '* '
 szZ json_edit_p2,               '","m.new_content":'
 szZ json_edit_p3,               '"},"m.relates_to":{"rel_type":"m.replace","event_id":"'
 szZ json_edit_p4,               '"}}'
+szZ json_reply_p1,              '","m.relates_to":{"m.in_reply_to":{"event_id":"'
+szZ json_reply_p2,              '"}}'
+szZ json_mentions_p1,           ',"m.mentions":{"user_ids":["'
+szZ json_mentions_p2,           '"]}'
+szZ json_object_end,            '}'
 
 next_batch_len                  dd 0
 access_token_len                dd 0
@@ -1284,12 +1289,12 @@ login_body_len                  dd 0
 user_id_len                     dd 0
 send_body_len                   dd 0
 send_txn_counter                dd 0
-send_txn                        dd 0        ; transaction ID of the message being sent
 draw_dimmed                     dd 0
 send_retry_len                  dd 0
 send_retry_txn                  dd 0
 send_restore_len                dd 0        ; a failed message for send_restore, 0 if none
 send_restore_txn                dd 0
+send_restore_kind               dd 0        ; ACTION_SEND or ACTION_EDIT
 compose_mode                    dd 0        ; COMPOSE_*: the input box edits or replies to a message
 edit_draft_len                  dd 0
 edit_original_len               dd 0
@@ -1324,7 +1329,7 @@ compose_event_id                rb EVENT_ID_MAX_LEN
 edit_draft                      rb SEND_INPUT_MAX                       ; the typed text, back after the edit
 edit_scratch                    rb SEND_INPUT_MAX
 edit_original                   rb SEND_INPUT_MAX                       ; the text when editing began
-send_restore_event              rb EVENT_ID_MAX_LEN                     ; for a failed edit, "" for a send
+send_restore_event              rb EVENT_ID_MAX_LEN                     ; the edited or replied-to message, "" if none
 join_input_text                 rb 256
 chat_buffer                     rb 400
 access_token_buf                rb 512

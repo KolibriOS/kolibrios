@@ -1740,17 +1740,14 @@ choose_send_txn:
 ;;============================================================================;;
 ; matrix_send_message ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Sends a text message to a room, or an edit of one, with transaction ID     ;;
-;? send_txn.                                                                  ;;
+;? Sends a job's text message to its room: a new one, maybe a reply           ;;
+;? (ACTION_SEND), or an edit (ACTION_EDIT).                                   ;;
 ;;----------------------------------------------------------------------------;;
-;> IN : ebx = pointer to ASCIIZ room ID                                       ;;
-;>      esi = pointer to the message text (not necessarily NUL-terminated)    ;;
-;>      ecx = length of the message text, in bytes                            ;;
-;>      edx = ASCIIZ event ID the text replaces, or 0 for a new message       ;;
+;> IN : ebx = ActionJob*                                                      ;;
 ;< OUT: eax = 0 on success, -1 on failure                                     ;;
 ;;============================================================================;;
 matrix_send_message:
-        push     edx esi ecx
+        push     ebx
         mov      byte [send_context + network_context.ctx_event_id], 0
 
 ; build the request path
@@ -1759,35 +1756,66 @@ matrix_send_message:
         mov      esi, str_send_path_p1
         call     copy_asciiz
 
-        mov      esi, ebx
+        lea      esi, [ebx + ActionJob.room_id]
         call     copy_asciiz
 
         mov      esi, str_send_path_p2
         call     copy_asciiz
 
-        mov      eax, [send_txn]
+        mov      eax, [ebx + ActionJob.txn]
         call     itoa_decimal
 
 ; render the markdown to HTML for formatted_body
-        mov      esi, [esp + 4]               ; message text pointer
-        mov      ecx, [esp]                   ; message text length
+        lea      esi, [ebx + ActionJob.text]
+        mov      ecx, [ebx + ActionJob.text_len]
         call     markdown_render_out
 
 ; build the request body: the content, body being the markdown as typed
-        pop      ebp                                ; text length
-        pop      ebx                                ; text
-        pop      edx                                ; event it replaces
+        pop      eax                                ; the job
+        lea      ebx, [eax + ActionJob.text]
+        mov      ebp, [eax + ActionJob.text_len]
         lea      edi, [send_context + network_context.ctx_body]
-        test     edx, edx
-        jnz      .edit
+        cmp      dword [eax + ActionJob.kind], ACTION_EDIT
+        je       .edit
+
+        push     eax
+        xor      edx, edx
         call     append_message_content
+        pop      eax
+        cmp      byte [eax + ActionJob.event_id], 0
+        jne      .reply
         mov      esi, json_send_p3
+        call     copy_asciiz
+        jmp      .body_done
+
+; a reply: the message it answers, and its sender to notify
+.reply:
+        mov      esi, json_reply_p1
+        call     copy_asciiz
+        lea      esi, [eax + ActionJob.event_id]
+        call     copy_asciiz
+        mov      esi, json_reply_p2
+        call     copy_asciiz
+        cmp      byte [eax + ActionJob.mention], 0
+        je       .reply_end
+        mov      esi, json_mentions_p1
+        call     copy_asciiz
+        lea      esi, [eax + ActionJob.mention]
+        mov      eax, esi
+        call     strlen_asciiz
+        mov      ecx, eax
+        call     append_json_escaped
+        mov      esi, json_mentions_p2
+        call     copy_asciiz
+
+.reply_end:
+        mov      esi, json_object_end
         call     copy_asciiz
         jmp      .body_done
 
 ; an edit: "* " fallback for clients without edits, then the new content
 .edit:
-        push     edx
+        push     eax
         mov      edx, str_edit_fallback
         call     append_message_content
         mov      esi, json_edit_p2
@@ -1796,7 +1824,8 @@ matrix_send_message:
         call     append_message_content
         mov      esi, json_edit_p3
         call     copy_asciiz
-        pop      esi
+        pop      eax
+        lea      esi, [eax + ActionJob.event_id]
         call     copy_asciiz
         mov      esi, json_edit_p4
         call     copy_asciiz

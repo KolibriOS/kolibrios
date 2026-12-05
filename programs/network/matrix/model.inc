@@ -67,7 +67,8 @@ struct ActionJob                                ; a request for the action worke
         txn             dd ?
         text_len        dd ?
         room_id         rb ROOM_ID_MAX_LEN
-        event_id        rb EVENT_ID_MAX_LEN     ; deleted or edited
+        event_id        rb EVENT_ID_MAX_LEN     ; deleted, edited or replied to
+        mention         rb 256                  ; MXID a reply notifies, "" if none
         text            rb SEND_INPUT_MAX * 3   ; UTF-8
 ends
 

@@ -170,7 +170,35 @@ send_clicked:
         lea      edi, [ebp + ActionJob.room_id]
         call     copy_asciiz
 
+; a reply: the message it answers, and its sender to notify unless that's us
+        mov      byte [ebp + ActionJob.event_id], 0
+        mov      byte [ebp + ActionJob.mention], 0
+        cmp      dword [compose_mode], COMPOSE_REPLY
+        jne      .text
+        push     ebx
+        mov      eax, compose_event_id
+        call     find_message_by_event_id
+        test     ebx, ebx
+        jz       .reply_done
+        lea      esi, [ebx + Message.event_id]
+        lea      edi, [ebp + ActionJob.event_id]
+        call     copy_asciiz
+        call     message_sender_name                            ; eax = 1 if ours
+        test     eax, eax
+        jnz      .reply_done
+        mov      ecx, [ebx + Message.sender_len]                ; with its NUL
+        cmp      ecx, 256
+        ja       .reply_done
+        mov      esi, [ebx + Message.sender_ptr]
+        lea      edi, [ebp + ActionJob.mention]
+        cld
+        rep      movsb
+
+.reply_done:
+        pop      ebx
+
 ; typed text is cp866, the server wants UTF-8
+.text:
         mov      esi, input_text
         mov      ecx, [send_input_box.size]
         lea      edi, [ebp + ActionJob.text]
@@ -190,13 +218,15 @@ send_clicked:
         mov      dword [esp + Message.edit_ts], 0
         mov      [esp + Message.txn_id], eax
         mov      byte  [esp + Message.event_id], 0
-        mov      byte  [esp + Message.reply_to], 0
         mov      dword [esp + Message.sender_ptr], user_id_buf
         mov      eax, [user_id_len]
         mov      [esp + Message.sender_len], eax
         mov      [esp + Message.body_ptr], esi
         mov      eax, [ebp + ActionJob.text_len]
         mov      [esp + Message.body_len], eax
+        lea      esi, [ebp + ActionJob.event_id]
+        lea      edi, [esp + Message.reply_to]
+        call     copy_asciiz
         mov      esi, esp
         call     append_message_to_room
         mov      dword [chat_scroll_offset], CHAT_SCROLL_BOTTOM
@@ -241,8 +271,9 @@ send_restore:
         jz       .done
         cmp      ebx, [active_room_ptr]
         jne      .done
-        cmp      byte [send_restore_event], 0
-        jne      .edit
+        mov      ebp, ebx                       ; room
+        cmp      dword [send_restore_kind], ACTION_EDIT
+        je       .edit
 
         mov      edi, ebx                       ; room
         mov      eax, [send_restore_txn]
@@ -269,11 +300,30 @@ send_restore:
         cld
         rep      movsb
         mov      dword [input_dirty], 1
+
+; a reply: reply mode again, if its message is still there
+        cmp      byte [send_restore_event], 0
+        je       .done
+        mov      ebx, ebp
+        mov      eax, send_restore_event
+        call     find_message_by_event_id
+        test     ebx, ebx
+        jz       .done
+        call     message_can_reply
+        test     eax, eax
+        jz       .done
+        lea      esi, [ebp + Room.id]
+        mov      edi, compose_room_id
+        call     copy_asciiz
+        mov      esi, send_restore_event
+        mov      edi, compose_event_id
+        call     copy_asciiz
+        mov      dword [compose_mode], COMPOSE_REPLY
         jmp      .done
 
 ; a failed edit: edit mode again, with the edited text
 .edit:
-        mov      ebp, ebx
+        mov      ebx, ebp
         mov      eax, send_restore_event
         call     find_message_by_event_id
         test     ebx, ebx

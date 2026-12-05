@@ -30,9 +30,8 @@ The current version of Matrix Client application (v0.1b) is using the Matrix Cli
 - Metadata: Timestamps, " (edited)" markers, "[message deleted]" for redactions.
 - Attachments are shown as "[file] name", emotes as "* text".
 - Messages go out in the background, in order; each shows dimmed until sent. A failed one goes back into the input box if it's empty, otherwise it is marked "not sent".
-- Right-click a message to copy its text (characters CP866 doesn't have are copied as "?"), or to edit (if allows) or delete it if it's yours.
+- Right-click a message to copy its text (characters CP866 doesn't have are copied as "?"), to reply to it (the person you reply to is notified), or to edit (if allows) or delete it if it's yours.
 - Click a link to open it in WebView.
-- A reply shows the message it answers above it.
 - A mention shows a system notification while the window is inactive.
 
 **UI**

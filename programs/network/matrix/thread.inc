@@ -620,12 +620,7 @@ action_idle:
 ;? not sent and offers it to send_restore.                                    ;;
 ;;============================================================================;;
 action_send:
-        mov      eax, [action_current.txn]
-        mov      [send_txn], eax
-        mov      ebx, action_current.room_id
-        mov      esi, action_current.text
-        mov      ecx, [action_current.text_len]
-        xor      edx, edx
+        mov      ebx, action_current
         call     matrix_send_message
         mov      ebp, eax
 
@@ -674,7 +669,10 @@ action_send:
         jne      .unlock
         mov      eax, [action_current.txn]
         mov      [send_restore_txn], eax
-        mov      byte [send_restore_event], 0
+        mov      dword [send_restore_kind], ACTION_SEND
+        mov      esi, action_current.event_id                  ; a reply's target, or ""
+        mov      edi, send_restore_event
+        call     copy_asciiz
         mov      esi, action_current.room_id
         mov      edi, send_restore_room
         call     copy_asciiz
@@ -878,12 +876,7 @@ action_login:
 ;? message "edit not saved" and offers the edit to send_restore.              ;;
 ;;============================================================================;;
 action_edit:
-        mov      eax, [action_current.txn]
-        mov      [send_txn], eax
-        mov      ebx, action_current.room_id
-        mov      esi, action_current.text
-        mov      ecx, [action_current.text_len]
-        mov      edx, action_current.event_id
+        mov      ebx, action_current
         call     matrix_send_message
         mov      ebp, eax
 
@@ -919,6 +912,7 @@ action_edit:
         mov      esi, action_current.room_id
         mov      edi, send_restore_room
         call     copy_asciiz
+        mov      dword [send_restore_kind], ACTION_EDIT
         mov      esi, action_current.event_id
         mov      edi, send_restore_event
         call     copy_asciiz
