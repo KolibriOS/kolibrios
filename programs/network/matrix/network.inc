@@ -1707,9 +1707,8 @@ matrix_send_receipt:
 ;;============================================================================;;
 ; choose_send_txn ;///////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Picks the transaction ID for a message. Sending the text that failed last  ;;
-;? time reuses its ID, so the server drops the retry if the first attempt     ;;
-;? actually got through.                                                      ;;
+;? Picks the transaction ID for a message. The first send after a restored    ;;
+;? failure reuses its ID for the same text: the server drops a duplicate.     ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : esi = message text                                                    ;;
 ;>      ecx = length in bytes                                                 ;;
@@ -1723,13 +1722,17 @@ choose_send_txn:
         mov      edi, send_retry_text
         cld
         repe     cmpsb
-        je       .have_txn
+        jne      .new_txn
+        mov      eax, [send_retry_txn]
+        jmp      .done
 
 .new_txn:
         inc      dword [send_txn_counter]
-
-.have_txn:
         mov      eax, [send_txn_counter]
+
+.done:
+; only the next send may retry
+        mov      dword [send_retry_len], 0
         pop      edi esi ecx
         ret
 

@@ -590,7 +590,7 @@ action_wait_idle:
 ; action_send ;///////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Sends action_current's message, then confirms its local echo, or marks it  ;;
-;? not sent.                                                                  ;;
+;? not sent and offers it to send_restore.                                    ;;
 ;;============================================================================;;
 action_send:
         mov      eax, [action_current.txn]
@@ -640,6 +640,21 @@ action_send:
 .failed:
         DEBUGF   1, " !Error: failed to send message\n"
         or       dword [esi + Message.flags], MESSAGE_FLAG_FAILED
+
+; offer it to the UI thread for the input box, unless one is waiting
+        cmp      dword [send_restore_len], 0
+        jne      .unlock
+        mov      eax, [action_current.txn]
+        mov      [send_restore_txn], eax
+        mov      esi, action_current.room_id
+        mov      edi, send_restore_room
+        call     copy_asciiz
+        mov      esi, action_current.text
+        mov      edi, send_restore_text
+        mov      ecx, [action_current.text_len]
+        mov      [send_restore_len], ecx
+        cld
+        rep      movsb
 
 .unlock:
         call     release_state_lock

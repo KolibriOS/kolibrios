@@ -274,6 +274,12 @@ mainloop:
         call     notify_mentions
 
   @@:
+; a failed send to put back in the input box
+        cmp      dword [send_restore_len], 0
+        je       @f
+        call     send_restore
+
+  @@:
         cmp      dword [dialog_kind], DLG_NONE
         jne      .mainloop_dialog
 
@@ -1178,6 +1184,9 @@ send_txn_counter                dd 0
 send_txn                        dd 0        ; transaction ID of the message being sent
 draw_dimmed                     dd 0
 send_retry_len                  dd 0
+send_retry_txn                  dd 0
+send_restore_len                dd 0        ; a failed message for send_restore, 0 if none
+send_restore_txn                dd 0
 
 ;------------------------------
 ; Uninitialized Data Section
@@ -1202,6 +1211,8 @@ pass_input_text                 rb 256
 input_text                      rb SEND_INPUT_MAX + 1
 input_utf8                      rb SEND_INPUT_MAX * 3 + 1       ; typed text as UTF-8
 send_retry_text                 rb SEND_INPUT_MAX * 3
+send_restore_text               rb SEND_INPUT_MAX * 3
+send_restore_room               rb ROOM_ID_MAX_LEN
 join_input_text                 rb 256
 chat_buffer                     rb 400
 access_token_buf                rb 512

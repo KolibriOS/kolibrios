@@ -278,6 +278,62 @@ send_clicked:
         jmp      .clear_and_draw
 
 
+;;============================================================================;;
+; send_restore ;//////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Puts a failed message back in the empty input box if its room is open.     ;;
+;? Otherwise it stays marked "not sent".                                      ;;
+;;============================================================================;;
+send_restore:
+        pusha
+        call     acquire_state_lock
+        cmp      dword [send_restore_len], 0
+        je       .unlock
+        cmp      dword [send_input_box.size], 0
+        jne      .done
+
+        mov      eax, send_restore_room
+        call     find_room_by_id
+        test     ebx, ebx
+        jz       .done
+        cmp      ebx, [active_room_ptr]
+        jne      .done
+
+        mov      edi, ebx                       ; room
+        mov      eax, [send_restore_txn]
+        call     find_pending_message
+        test     ebx, ebx
+        jz       .done                          ; sync confirmed it after all
+        mov      esi, ebx
+        mov      ebx, edi
+        call     remove_message
+
+        mov      esi, send_restore_text
+        mov      ecx, [send_restore_len]
+        mov      edi, input_text
+        call     utf8_to_cp866
+        sub      edi, input_text
+        mov      [send_input_box.size], edi
+        mov      [send_input_box.pos], edi
+
+; sending it again reuses its transaction ID
+        mov      [send_retry_len], ecx
+        mov      eax, [send_restore_txn]
+        mov      [send_retry_txn], eax
+        mov      edi, send_retry_text
+        cld
+        rep      movsb
+        mov      dword [input_dirty], 1
+
+.done:
+        mov      dword [send_restore_len], 0
+
+.unlock:
+        call     release_state_lock
+        popa
+        ret
+
+
 
 ;;============================================================================;;
 ;;----------------------------------------------------------------------------;;
