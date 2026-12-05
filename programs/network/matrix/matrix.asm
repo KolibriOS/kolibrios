@@ -76,7 +76,8 @@ SEND_INPUT_MAX                          equ 400
 
 ; message menu
 MSG_HIT_MAX                             equ 64          ; drawn messages kept for right-click hit-testing
-MENU_ITEM_COPY                          equ 1           ; the menu reports items 1-based, 0 if closed
+MENU_ACTION_COPY                        equ 1           ; what a menu line does
+MENU_ACTION_DELETE                      equ 2
 LMENU_SIZE                              equ 16          ; dd selected/clicked, x, y, position
 SHM_WRITE                               equ 0x01        ; sysfn 68.22 flags
 SHM_OPEN_ALWAYS                         equ 0x04
@@ -819,7 +820,7 @@ dte_bold                        dd 0
 theme_border_color              dd ?
 
 ; theme colours, set by theme_init
-color_bg                        dd ?        ; window, chat, inputs, active room
+color_bg                        dd ?                            ; window, chat, inputs, active room
 color_bg_sidebar                dd ?
 color_bg_status                 dd ?
 color_bg_loading                dd ?
@@ -830,42 +831,51 @@ color_line                      dd ?
 color_btn                       dd ?
 color_btn_text                  dd ?
 color_btn_room                  dd ?
-color_txt                       dd ?        ; with the font bits
+color_txt                       dd ?                            ; with the font bits
 color_txt_secondary             dd ?
 color_txt_edited                dd ?
 color_txt_warning               dd ?
-theme_dark                      dd ?        ; 1 if the background is dark
+theme_dark                      dd ?                            ; 1 if the background is dark
 sender_colors                   rd NUM_SENDER_COLORS
 
 msg_hit_count                   dd 0
 link_hit_count                  dd 0
 link_run                        dd SSF_START_APP, 0, link_url, 0, 0
                                 db '/sys/network/webview', 0
-cursor_hand                     dd 0        ; handle from sysfn 37.4
-cursor_shown                    dd 0        ; cursor_hand while over a link, else 0 (the arrow)
+cursor_hand                     dd 0
+cursor_shown                    dd 0                            ; cursor_hand while over a link, else 0 (the arrow)
 cursor_hand_file                file '../../cmm/browser/TWB/pointer.cur'
 align 4
-notify_dirty                    dd 0        ; 1: some room has notify_pending set
+notify_dirty                    dd 0                            ; 1: some room has notify_pending set
 notify_run                      dd SSF_START_APP, 0, notify_param, 0, 0
                                 db '/sys/@notify', 0
-msg_box_left                    dd 0        ; hover and hit box, x range
+msg_box_left                    dd 0                            ; hover and hit box, x range
 msg_box_right                   dd 0
-msg_box_top                     dd 0        ; box of the message being drawn
+msg_box_top                     dd 0                            ; box of the message being drawn
 msg_box_bottom                  dd 0
-msg_draw_partial                dd 0        ; 1: repaint only the old and new hovered message
-hover_body_ptr                  dd 0        ; message drawn highlighted, 0 if none
+msg_draw_partial                dd 0                            ; 1: repaint only the old and new hovered message
+hover_body_ptr                  dd 0                            ; message drawn highlighted, 0 if none
 hover_prev                      dd 0
 hover_mouse_y                   dd -1
-drawn_room                      dd 0        ; what the last full draw showed, checked before a partial repaint
+drawn_room                      dd 0                            ; what the last full draw showed, checked before a partial repaint
 drawn_count                     dd 0
 drawn_offset                    dd 0
 
-menu_pid                        dd 0        ; message menu process, 0 when closed
-menu_shm                        dd 0        ; LMENU shared area
-menu_body_ptr                   dd 0        ; message the menu was opened on
-menu_run                        dd SSF_START_APP, 0, str_menu_items, 0, 0
+menu_pid                        dd 0                            ; message menu process, 0 when closed
+menu_shm                        dd 0                            ; LMENU shared area
+menu_body_ptr                   dd 0                            ; message the menu was opened on
+menu_run                        dd SSF_START_APP, 0
+menu_run_items                  dd str_menu_items               ; its lines, picked when it opens
+                                dd 0, 0
                                 db '/sys/develop/menu', 0
+menu_actions                    dd menu_actions_other
+menu_action_count               dd 1
 str_menu_items                  db 'Copy', 0
+menu_actions_other              dd MENU_ACTION_COPY
+str_menu_items_own              db 'Copy', 13, 10, 'Delete', 0                  ; our own sent messages
+menu_actions_own                dd MENU_ACTION_COPY, MENU_ACTION_DELETE
+delete_failed                   dd 0
+redact_txn_counter              dd 0
 str_lmenu                       db 'LMENU', 0
 
 status_len                      dd 0
@@ -897,7 +907,7 @@ szZ str_prefix_emote,           '* '
 szZ str_prefix_file,            '[file] '
 szZ str_ellipsis,               '...'
 szZ str_notify_mention,         'You were mentioned'
-szZ str_notify_flags,           '" -tM'           ; closes the text; title, mail icon
+szZ str_notify_flags,           '" -tM'
 szZ str_plus,                   '+'
 szZ str_question_mark,          '?'
 
@@ -931,6 +941,10 @@ szZ str_dg_join_title,          'Join room'
 szZ str_dg_join_prompt,         'Enter a room ID or alias'
 szZ str_dg_join_confirm,        'Join'
 szZ str_dg_join_empty_err,      'Please enter a room ID or alias'
+szZ str_dg_delete_title,        'Delete message?'
+szZ str_dg_delete_confirm,      'Delete'
+szZ str_dg_delete_failed,       "Couldn't delete the message. Try again?"
+szZ str_redact_path_p2,         '/redact/'
 szZ str_dg_join_net_err,        'Could not reach the server'
 szZ str_dg_join_parse_err,      'Unexpected server response'
 szZ str_dg_join_not_found,      'Room not found'
@@ -1162,7 +1176,7 @@ homeserver_url                  rb 512
 user_input_text                 rb 256
 pass_input_text                 rb 256
 input_text                      rb SEND_INPUT_MAX + 1
-input_utf8                      rb SEND_INPUT_MAX * 3 + 1      ; typed text as UTF-8
+input_utf8                      rb SEND_INPUT_MAX * 3 + 1       ; typed text as UTF-8
 send_retry_text                 rb SEND_INPUT_MAX * 3
 join_input_text                 rb 256
 chat_buffer                     rb 400
@@ -1176,6 +1190,8 @@ login_error_text                rb 256
 
 dialog_join_input               rb DIALOG_JOIN_BOX_MAXLEN + 1
 leave_room_id                   rb ROOM_ID_MAX_LEN
+delete_room_id                  rb ROOM_ID_MAX_LEN              ; the message the delete dialog is about
+delete_event_id                 rb EVENT_ID_MAX_LEN
 receipt_room_id                 rb ROOM_ID_MAX_LEN
 send_room_id                    rb ROOM_ID_MAX_LEN
 receipt_event_id                rb EVENT_ID_MAX_LEN
@@ -1190,15 +1206,15 @@ encrypted_room_ids              rb ROOM_ID_MAX_LEN * ENCRYPTED_ROOM_CAPACITY
 
 md_html_buf                     rb MD_HTML_BUF_SIZE
 
-ts_buf                          rb 8                          ; "HH:MM" + null terminator
+ts_buf                          rb 8                            ; "HH:MM" + null terminator
 
 ; system info   
-win_x                           dd ?        ; initial window position and size (sysfn 0)
+win_x                           dd ?                            ; initial window position and size (sysfn 0)
 win_y                           dd ?
 win_w                           dd ?
 win_h                           dd ?
 redraw_from_event               dd ?
-window_was_active               dd ?        ; at the last define_window
+window_was_active               dd ?                            ; at the last define_window
 xsize                           dd ?
 ysize                           dd ?
 thread_info                     process_information

@@ -2070,6 +2070,8 @@ update_hover:
         pushad
         cmp      dword [menu_pid], 0
         jne      .done
+        cmp      dword [dialog_kind], DLG_NONE                  ; it covers the chat
+        jne      .done
         cmp      dword [sync_dirty], 0                          ; a full redraw is coming anyway
         jne      .done
         call     message_at_mouse
@@ -2307,17 +2309,7 @@ draw_reply_context:
         mov      esi, [ebx + Message.body_len]
         dec      esi                                            ; drop NUL
         jle      .draw
-        push     edi
-        mov      edi, edx
-        mov      ecx, esi
-        mov      al, 10
-        repne    scasb
-        jne      @f
-        sub      esi, ecx
-        dec      esi                                            ; up to the line feed
-
-  @@:
-        pop      edi
+        call     text_first_line
         mov      eax, [chat_wrap_chars]
         inc      eax
         cmp      eax, REPLY_TEXT_CHARS_MAX

@@ -367,12 +367,15 @@ message_menu_open:
         call     message_menu_poll
         cmp      dword [menu_pid], 0
         jne      .done
+        cmp      dword [dialog_kind], DLG_NONE                  ; its action opened one
+        jne      .done
 
   @@:
         call     message_at_mouse
         test     eax, eax
         jz       .done
         mov      [menu_body_ptr], eax
+        call     message_menu_pick_items
 
 ; the menu reads its position from LMENU, shared by every app that uses it
         cmp      dword [menu_shm], 0
@@ -419,17 +422,166 @@ message_menu_poll:
         mov      dword [menu_pid], 0
         mov      esi, [menu_shm]
         xor      eax, eax
-        xchg     eax, [esi]                                     ; clicked item
-        cmp      eax, MENU_ITEM_COPY
+        xchg     eax, [esi]                                     ; clicked line
+        test     eax, eax
+        jz       .closed
+        cmp      eax, [menu_action_count]
+        ja       .closed
+        mov      edx, [menu_actions]
+        mov      eax, [edx + eax * 4 - 4]
+        cmp      eax, MENU_ACTION_COPY
         jne      @f
         call     copy_message
+        jmp      .closed
 
   @@:
+        cmp      eax, MENU_ACTION_DELETE
+        jne      .closed
+        call     delete_ask
+
+.closed:
 ; the highlight goes back to following the mouse
         call     update_hover
 
 .done:
         ret
+
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; message_menu_pick_items ;///////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Picks the menu's lines for the message it opens on (menu_body_ptr): Copy,  ;;
+;? and Delete on our own sent messages.                                       ;;
+;;============================================================================;;
+message_menu_pick_items:
+        pushad
+        call     acquire_state_lock
+        mov      dword [menu_run_items], str_menu_items
+        mov      dword [menu_actions], menu_actions_other
+        mov      dword [menu_action_count], 1
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       .done
+        mov      eax, [menu_body_ptr]
+        call     find_message_by_body
+        test     ebx, ebx
+        jz       .done
+        call     message_can_delete
+        test     eax, eax
+        jz       .done
+        mov      dword [menu_run_items], str_menu_items_own
+        mov      dword [menu_actions], menu_actions_own
+        mov      dword [menu_action_count], 2
+
+.done:
+        call     release_state_lock
+        popad
+        ret
+
+
+;;============================================================================;;
+; message_can_delete ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Tells whether the user may delete a message: our own, sent (it has an      ;;
+;? event ID) and not deleted already.                                         ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Message*                                                        ;;
+;< OUT: eax = 1 if so, 0 if not                                               ;;
+;;============================================================================;;
+message_can_delete:
+        push     edx esi
+        xor      eax, eax
+        test     dword [ebx + Message.flags], MESSAGE_FLAG_PENDING or MESSAGE_FLAG_DELETED
+        jnz      .done
+        cmp      byte [ebx + Message.event_id], 0
+        je       .done
+        call     message_sender_name                            ; eax = 1 if ours
+
+.done:
+        pop      esi edx
+        ret
+
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; delete_ask ;////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Asks before deleting the message the menu was opened on: remembers its     ;;
+;? room and event ID, then opens the confirmation dialog.                     ;;
+;;============================================================================;;
+delete_ask:
+        pushad
+        call     acquire_state_lock
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       .unlock
+        lea      esi, [ebx + Room.id]
+        mov      edi, delete_room_id
+        call     copy_asciiz
+        mov      eax, [menu_body_ptr]
+        call     find_message_by_body
+        test     ebx, ebx
+        jz       .unlock
+
+; sync may have changed it since the menu opened
+        call     message_can_delete
+        test     eax, eax
+        jz       .unlock
+        lea      esi, [ebx + Message.event_id]
+        mov      edi, delete_event_id
+        call     copy_asciiz
+        call     release_state_lock
+
+        mov      eax, DLG_DELETE
+        call     dialog_open
+        call     draw_main_window
+        popad
+        ret
+
+.unlock:
+        call     release_state_lock
+        popad
+        ret
+
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; delete_do_it ;//////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Deletes the delete dialog's message on the server, then marks it deleted   ;;
+;? here at once (the sync brings the same redaction later). On failure the    ;;
+;? dialog stays open with an error, to retry or cancel.                       ;;
+;;----------------------------------------------------------------------------;;
+;? Event handler, entered with jmp; it never returns.                         ;;
+;;============================================================================;;
+delete_do_it:
+        mov      eax, delete_room_id
+        mov      ebx, delete_event_id
+        call     matrix_redact_event
+        test     eax, eax
+        jz       .deleted
+        mov      dword [delete_failed], 1
+        jmp      redraw
+
+.deleted:
+        call     acquire_state_lock
+        mov      eax, delete_room_id
+        call     find_room_by_id
+        test     ebx, ebx
+        jz       .unlock
+        mov      eax, delete_event_id
+        call     find_message_by_event_id
+        test     ebx, ebx
+        jz       .unlock
+        test     dword [ebx + Message.flags], MESSAGE_FLAG_DELETED
+        jnz      .unlock
+        call     mark_message_deleted
+
+.unlock:
+        call     release_state_lock
+        call     dialog_close
+        jmp      redraw
 
 
 ;;============================================================================;;
@@ -446,19 +598,10 @@ copy_message:
         test     ebx, ebx
         jz       .unlock
         mov      eax, [menu_body_ptr]
-        mov      ecx, [ebx + Room.msg_count]
-        mov      esi, [ebx + Room.msg_array]
-
-.find:
-        test     ecx, ecx
+        call     find_message_by_body
+        test     ebx, ebx
         jz       .unlock
-        cmp      [esi + Message.body_ptr], eax
-        je       .found
-        add      esi, sizeof.Message
-        dec      ecx
-        jmp      .find
-
-.found:
+        mov      esi, ebx
         mov      ecx, [esi + Message.body_len]
         mov      esi, [esi + Message.body_ptr]
         dec      ecx                                            ; drop the NUL

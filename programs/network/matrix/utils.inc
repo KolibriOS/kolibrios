@@ -439,6 +439,33 @@ json_cmp_asciiz:
 
 
 ;;============================================================================;;
+; text_first_line ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Finds where the first line of a text ends.                                 ;;
+;;----------------------------------------------------------------------------;;
+;> IN : edx = text pointer                                                    ;;
+;>      esi = length in bytes                                                 ;;
+;< OUT: esi = length of the first line, without its line feed                 ;;
+;;============================================================================;;
+text_first_line:
+        push     eax ecx edi
+        test     esi, esi
+        jz       .done
+        mov      edi, edx
+        mov      ecx, esi
+        mov      al, 10
+        cld
+        repne    scasb
+        jne      .done
+        sub      esi, ecx
+        dec      esi
+
+.done:
+        pop      edi ecx eax
+        ret
+
+
+;;============================================================================;;
 ; url_escape ;////////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Percent-encodes a string for use as a URL path segment.                    ;;

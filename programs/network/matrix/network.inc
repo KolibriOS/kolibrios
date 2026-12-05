@@ -1973,6 +1973,64 @@ matrix_join_room:
 
 
 ;;============================================================================;;
+; matrix_redact_event ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Asks the homeserver to delete (redact) an event, with a new transaction    ;;
+;? ID: PUT /rooms/{room}/redact/{event}/{txn}, body {}.                       ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = pointer to ASCIIZ room ID                                       ;;
+;>      ebx = pointer to ASCIIZ event ID                                      ;;
+;< OUT: eax = 0 if the server accepted it, -1 if not                          ;;
+;? Clobbers ebx, ecx, edx, esi, edi, ebp.                                     ;;
+;;============================================================================;;
+matrix_redact_event:
+        push     ebx eax
+
+; build the request path
+        lea      edi, [send_context + network_context.ctx_path]
+        mov      esi, str_send_path_p1
+        call     copy_asciiz
+        pop      esi                                            ; room ID
+        call     copy_asciiz
+        mov      esi, str_redact_path_p2
+        call     copy_asciiz
+
+; room version 3 event IDs are plain base64, with "/" and "+"
+        pop      esi
+        call     url_escape
+        dec      edi                                            ; back onto its NUL
+        mov      byte [edi], '/'
+        inc      edi
+        inc      dword [redact_txn_counter]
+        mov      eax, [redact_txn_counter]
+        call     itoa_decimal
+
+        mov      ebp, send_context
+        call     build_auth_header
+        mov      ecx, eax
+
+        lea      eax, [send_context + network_context.ctx_path]
+        mov      esi, json_empty_object
+        mov      edx, json_empty_object.size
+        call     api_put
+        test     eax, eax
+        jnz      .failed
+
+        mov      eax, dword [send_context + network_context.ctx_http_status]
+        cmp      eax, HTTP_OK
+        je       .accepted
+        DEBUGF   1, "redact: server refused, http status = %d\n", eax
+
+.failed:
+        mov      eax, -1
+        ret
+
+.accepted:
+        xor      eax, eax
+        ret
+
+
+;;============================================================================;;
 ; matrix_leave_room ;/////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Asks the homeserver to leave a room.                                       ;;

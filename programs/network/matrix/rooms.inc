@@ -226,6 +226,38 @@ remove_room_from_array:
 
 
 ;;============================================================================;;
+; find_message_by_body ;//////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Finds a message in a room by its body pointer, which identifies a drawn    ;;
+;? message (MsgHit, menu_body_ptr) while the message array may have moved.    ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Room*                                                           ;;
+;>      eax = body pointer                                                    ;;
+;< OUT: ebx = Message* if found, else 0                                       ;;
+;;============================================================================;;
+find_message_by_body:
+        push     ecx
+        mov      ecx, [ebx + Room.msg_count]
+        mov      ebx, [ebx + Room.msg_array]
+
+.scan:
+        test     ecx, ecx
+        jz       .none
+        cmp      [ebx + Message.body_ptr], eax
+        je       .done
+        add      ebx, sizeof.Message
+        dec      ecx
+        jmp      .scan
+
+.none:
+        xor      ebx, ebx
+
+.done:
+        pop      ecx
+        ret
+
+
+;;============================================================================;;
 ; find_message_by_event_id ;//////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Finds a message in a room's message list by its event_id, using a          ;;
@@ -380,11 +412,13 @@ replace_message_body:
 ; mark_message_deleted ;//////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Replaces a message's text block with the deleted-message placeholder.      ;;
+;? A redaction removes the whole content, the reply relation too.             ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Message*                                                        ;;
 ;< OUT: eax = 0 on success, -1 on allocation failure                          ;;
 ;;============================================================================;;
 mark_message_deleted:
+        mov      byte [ebx + Message.reply_to], 0
         mov      esi, str_message_deleted
         mov      ecx, str_message_deleted.size
         mov      edx, MESSAGE_FLAG_DELETED

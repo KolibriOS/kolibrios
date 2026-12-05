@@ -19,6 +19,7 @@
 ;;============================================================================;;
 dialog_open:
         mov      [dialog_kind], eax
+        mov      dword [delete_failed], 0
 
         cmp      eax, DLG_JOIN
         jne      .done
@@ -162,6 +163,12 @@ dialog_draw_frame:
         mov      esi, str_dg_join_title.size
 
   @@:
+        cmp      dword [dialog_kind], DLG_DELETE
+        jne      @f
+        mov      edx, str_dg_delete_title
+        mov      esi, str_dg_delete_title.size
+
+  @@:
         mov      ecx, [dialog_left]
         add      ecx, DIALOG_PAD
         shl      ecx, 16
@@ -231,6 +238,55 @@ dialog_draw_leave_body:
 
 .done:
         pop      ebp edi esi edx ecx ebx eax
+        ret
+
+
+;;============================================================================;;
+; dialog_draw_delete_body ;///////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws the delete-dialog body: the message's first line, and the error if   ;;
+;? the last try failed.                                                       ;;
+;;============================================================================;;
+dialog_draw_delete_body:
+        pushad
+
+; the message, looked up again (called under the lock by draw_main_window)
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       .error_line
+        mov      eax, delete_event_id
+        call     find_message_by_event_id
+        test     ebx, ebx
+        jz       .error_line
+        mov      edx, [ebx + Message.body_ptr]
+        mov      esi, [ebx + Message.body_len]
+        dec      esi                                            ; drop NUL
+        jle      .error_line
+        call     text_first_line
+
+        mov      ecx, [dialog_left]
+        add      ecx, DIALOG_PAD
+        shl      ecx, 16
+        mov      eax, [dialog_top]
+        add      eax, DIALOG_BODY_TOP
+        add      ecx, eax
+        mov      eax, DIALOG_DELETE_TEXT_CHARS
+        mov      ebx, [color_txt_secondary]
+        call     draw_text_ellipsized
+
+.error_line:
+        cmp      dword [delete_failed], 0
+        je       .done
+        mov      ecx, [dialog_left]
+        add      ecx, DIALOG_PAD
+        shl      ecx, 16
+        mov      eax, [dialog_top]
+        add      eax, DIALOG_DELETE_ERR_TOP
+        add      ecx, eax
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_ERROR, str_dg_delete_failed, str_dg_delete_failed.size
+
+.done:
+        popad
         ret
 
 
@@ -308,11 +364,17 @@ dialog_draw_buttons:
         add      ecx, eax
         mcall    SF_DRAW_TEXT, ecx, [color_btn_text], str_dg_cancel, str_dg_cancel.size
 
-; primary button (leave or join)
+; primary button (leave, delete or join)
         mov      ebx, COLOR_BTN_LEAVE
         mov      edx, str_dg_leave_confirm
         mov      esi, str_dg_leave_confirm.size
         mov      ebp, COLOR_BTN_LEAVE_TEXT
+        cmp      dword [dialog_kind], DLG_DELETE
+        jne      @f
+        mov      edx, str_dg_delete_confirm
+        mov      esi, str_dg_delete_confirm.size
+
+  @@:
         cmp      dword [dialog_kind], DLG_JOIN
         jne      .primary_picked
         mov      ebx, COLOR_BTN_JOIN_CONFIRM
@@ -365,7 +427,13 @@ dialog_draw:
 
         cmp      dword [dialog_kind], DLG_JOIN
         je       .join_body
+        cmp      dword [dialog_kind], DLG_DELETE
+        je       .delete_body
         call     dialog_draw_leave_body
+        jmp      .buttons
+
+.delete_body:
+        call     dialog_draw_delete_body
         jmp      .buttons
 
 .join_body:
@@ -416,6 +484,8 @@ dialog_handle_key:
         je       .confirm_leave
         cmp      eax, DLG_JOIN
         je       .confirm_join
+        cmp      eax, DLG_DELETE
+        je       delete_do_it
         jmp      mainloop
 
 .confirm_leave:
@@ -461,6 +531,8 @@ dialog_handle_button:
         je       .confirm_leave
         cmp      eax, DLG_JOIN
         je       .confirm_join
+        cmp      eax, DLG_DELETE
+        je       delete_do_it
         jmp      mainloop
 
 .confirm_leave:
