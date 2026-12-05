@@ -81,6 +81,7 @@ struct api_locals
         add_header      dd ?
         body_ptr        dd ?
         body_len        dd ?
+        reused          dd ?            ; 1 while trying a kept-alive connection
 ends
 
 
@@ -349,10 +350,12 @@ api_post:
         mov      [post_frame.body_len], edx
         mov      dword [post_frame.resp_len], 0
         mov      dword [ebp + network_context.ctx_http_status], 0
+        mov      dword [post_frame.reused], 0
 
         mov      edx, [ebp + network_context.ctx_http_id]
         test     edx, edx
         jz       .open_fresh
+        mov      dword [post_frame.reused], 1
 
         mov      eax, [post_frame.path]
         mov      ebx, [post_frame.add_header]
@@ -364,6 +367,7 @@ api_post:
 
         DEBUGF   1, " . api_post: stale id, reopening\n"
         mov      dword [ebp + network_context.ctx_http_id], 0
+        mov      dword [post_frame.reused], 0
 
 .open_fresh:
         mov      eax, [post_frame.path]
@@ -439,7 +443,15 @@ api_post:
         invoke   HTTP_disconnect, [ebp + network_context.ctx_http_id]
         invoke   HTTP_free, [ebp + network_context.ctx_http_id]
         mov      dword [ebp + network_context.ctx_http_id], 0
-        jmp      .fail
+
+; a kept-alive connection the server closed while we were idle fails on its
+; first use
+        xor      eax, eax
+        xchg     eax, [post_frame.reused]
+        test     eax, eax
+        jz       .fail
+        DEBUGF   1, " . api_post: kept-alive connection was closed, retrying\n"
+        jmp      .open_fresh
 
 .fail:
         mov      eax, -1
@@ -482,10 +494,12 @@ api_put:
         mov      [put_frame.body_len], edx
         mov      dword [put_frame.resp_len], 0
         mov      dword [ebp + network_context.ctx_http_status], 0
+        mov      dword [put_frame.reused], 0
 
         mov      edx, [ebp + network_context.ctx_http_id]
         test     edx, edx
         jz       .open_fresh
+        mov      dword [put_frame.reused], 1
 
         mov      eax, [put_frame.path]
         mov      ebx, [put_frame.add_header]
@@ -497,6 +511,7 @@ api_put:
 
         DEBUGF   1, " . api_put: stale id, reopening\n"
         mov      dword [ebp + network_context.ctx_http_id], 0
+        mov      dword [put_frame.reused], 0
 
 .open_fresh:
         mov      eax, [put_frame.path]
@@ -520,10 +535,7 @@ api_put:
         jne      .wait_for_response
 
         DEBUGF   1, " . api_put: HTTP_send failed\n"
-        invoke   HTTP_disconnect, [ebp + network_context.ctx_http_id]
-        invoke   HTTP_free, [ebp + network_context.ctx_http_id]
-        mov      dword [ebp + network_context.ctx_http_id], 0
-        jmp      .fail
+        jmp      .cleanup
 
 .wait_for_response:
         invoke   HTTP_receive, [ebp + network_context.ctx_http_id]
@@ -574,7 +586,15 @@ api_put:
         invoke   HTTP_disconnect, [ebp + network_context.ctx_http_id]
         invoke   HTTP_free, [ebp + network_context.ctx_http_id]
         mov      dword [ebp + network_context.ctx_http_id], 0
-        jmp      .fail
+
+; a kept-alive connection the server closed while we were idle fails on its
+; first use
+        xor      eax, eax
+        xchg     eax, [put_frame.reused]
+        test     eax, eax
+        jz       .fail
+        DEBUGF   1, " . api_put: kept-alive connection was closed, retrying\n"
+        jmp      .open_fresh
 
 .fail:
         mov      eax, -1
