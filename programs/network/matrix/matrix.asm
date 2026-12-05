@@ -225,11 +225,8 @@ START:
         test     eax, eax
         jnz      exit
 
-        cmp      dword [room_count], 0
-        jz       redraw
-
-        mov      ah, 0                  ; select first room by default
-        jmp      room_clicked
+; the login screen first (rooms come with the first sync)
+        jmp      redraw
 
 ; the kernel's redraw: it may only be about losing the focus, see define_window
 redraw_event:
@@ -584,22 +581,30 @@ button:
         cmp      dword [dialog_kind], DLG_NONE
         jne      dialog_handle_button
 
-        cmp      ah, BTN_JOIN_ID
-        je       join_clicked
-
-        cmp     ah, BTN_LEAVE_ID
-        je      leave_clicked
-        
-        cmp      ah, BTN_SEND_ID
-        je       send_clicked
+        cmp      dword [current_window], WINDOW_MAIN
+        je       .main_button
 
         cmp      ah, BTN_LOGIN_ID
-        jne      @f
+        jne      mainloop
         call     login_clicked
         jmp      mainloop
 
-  @@:
-        jmp      room_clicked                   ; for now all other buttons are room buttons
+.main_button:
+        cmp      ah, BTN_JOIN_ID
+        je       join_clicked
+
+        cmp      ah, BTN_LEAVE_ID
+        je       leave_clicked
+
+        cmp      ah, BTN_SEND_ID
+        je       send_clicked
+
+; anything else outside the room buttons is stale
+        cmp      ah, ROOM_BUTTON_ID_BASE
+        jb       mainloop
+        cmp      ah, ROOM_BUTTON_ID_BASE + ROOM_ARRAY_CAPACITY - 1
+        ja       mainloop
+        jmp      room_clicked
 
 dialog_mouse_dispatch:
         call     dialog_handle_mouse
@@ -611,15 +616,14 @@ room_clicked:
         push     eax
         call     acquire_state_lock
         pop      eax
+        call     find_room_by_index
+        test     ebx, ebx
+        jz       .not_found
         mov      [active_room], eax             ; update the active room
+        mov      [active_room_ptr], ebx
 
         mov      dword [auto_pag_count], 0
         mov      dword [pag_chain_count], 0
-
-        call     find_room_by_index
-        mov      [active_room_ptr], ebx
-        test     ebx, ebx
-        jz       .not_found
 
         call     mark_room_read
 
@@ -635,10 +639,8 @@ room_clicked:
         jmp      redraw
 
 .not_found:
-        mov      dword [chat_scroll_offset], 0
         call     release_state_lock
-
-        jmp      redraw
+        jmp      mainloop
 
 exit:
         DEBUGF   1, " . stopping sync worker (alive=%d)\n", [sync_worker_alive]
