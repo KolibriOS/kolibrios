@@ -969,10 +969,10 @@ copy_message_media:
         test     edx, edx
         jz       .done
 
-; "server/id" and the file name, each with its NUL
-        mov      eax, edx
+; MediaInfo, then "server/id" and the name, each with its NUL
+        lea      eax, [edx + sizeof.MediaInfo]
         call     strlen_asciiz
-        lea      ecx, [eax + 1]
+        lea      ecx, [eax + 1 + sizeof.MediaInfo]
         lea      eax, [edx + ecx]
         call     strlen_asciiz
         lea      ecx, [ecx + eax + 1]
@@ -1015,10 +1015,61 @@ free_message_media:
 
 
 ;;============================================================================;;
+; media_name ;////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Finds the file name in a message's media.                                  ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = MediaInfo*                                                      ;;
+;< OUT: eax = ASCIIZ file name                                                ;;
+;;============================================================================;;
+media_name:
+        push     ecx edi
+        lea      edi, [eax + sizeof.MediaInfo]
+        xor      eax, eax
+        or       ecx, -1
+        cld
+        repne    scasb                          ; past the link
+        mov      eax, edi
+        pop      edi ecx
+        ret
+
+
+;;============================================================================;;
+; message_text ;//////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? A message's text for previews and copying: its body, or a file's name.     ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Message*                                                        ;;
+;< OUT: edx = text                                                            ;;
+;<      esi = length in bytes, 0 if none                                      ;;
+;;============================================================================;;
+message_text:
+        push     eax
+        mov      edx, [ebx + Message.body_ptr]
+        mov      esi, [ebx + Message.body_len]
+        dec      esi                            ; drop the NUL
+        jg       .done
+        xor      esi, esi
+
+; a file without a caption: its name
+        mov      eax, [ebx + Message.media_ptr]
+        test     eax, eax
+        jz       .done
+        call     media_name
+        mov      edx, eax
+        call     strlen_asciiz
+        mov      esi, eax
+
+.done:
+        pop      eax
+        ret
+
+
+;;============================================================================;;
 ; message_prefix ;////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Returns the label stored before a message body: "* " for an emote,         ;;
-;? "[file] " for an attachment, nothing for a deleted message.                ;;
+;? nothing otherwise. Files get a card instead (draw_file_card).              ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = message flags                                                   ;;
 ;< OUT: esi = label                                                           ;;
@@ -1029,16 +1080,9 @@ message_prefix:
         test     eax, MESSAGE_FLAG_DELETED
         jnz      .done
         test     eax, MESSAGE_FLAG_EMOTE
-        jz       @f
+        jz       .done
         mov      esi, str_prefix_emote
         mov      ecx, str_prefix_emote.size
-        ret
-
-  @@:
-        test     eax, MESSAGE_FLAG_FILE
-        jz       .done
-        mov      esi, str_prefix_file
-        mov      ecx, str_prefix_file.size
 
 .done:
         ret

@@ -1216,7 +1216,7 @@ confirm_local_echo:
 ;;============================================================================;;
 ; message_kind ;//////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Picks the label flag for a message from its content.msgtype.               ;;
+;? Picks the kind flag for a message from its content.msgtype.                ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = json_value* (the event)                                         ;;
 ;< OUT: eax = MESSAGE_FLAG_EMOTE, MESSAGE_FLAG_FILE, or 0                     ;;
@@ -1267,10 +1267,10 @@ irp type, str_m_image, str_m_video, str_m_audio, str_m_file
 ;;============================================================================;;
 ; map_media ;/////////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Reads a file message's mxc:// URL and file name into media_scratch.        ;;
+;? Reads a file message's kind, size, mxc:// URL and name into media_scratch. ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = json_value* (the event)                                         ;;
-;< OUT: eax = media_scratch, or 0 if there is no valid URL                    ;;
+;< OUT: eax = media_scratch (a MediaInfo), or 0 if there is no content        ;;
 ;;============================================================================;;
 map_media:
         push     ebx ecx edx esi edi
@@ -1279,21 +1279,76 @@ map_media:
         call     get_json_key_value
         test     edx, edx
         jz       .none
+        cmp      dword [edx + json_value.type], json_object
+        jne      .none
         mov      ebx, edx
 
-; encrypted files carry "file" instead, so no URL
-        mov      eax, key_url
+; the kind, from the msgtype
+        mov      dword [media_scratch + MediaInfo.kind], MEDIA_FILE
+        mov      eax, key_msgtype
         call     get_json_string
         test     edx, edx
-        jz       .none
+        jz       .size
+        mov      esi, edx
+        mov      ecx, media_msgtypes
+
+.kind:
+        mov      eax, [ecx]
+        test     eax, eax
+        jz       .size
+        mov      edx, esi
+        call     json_cmp_asciiz
+        test     eax, eax
+        jnz      .have_kind
+        add      ecx, 8
+        jmp      .kind
+
+.have_kind:
+        mov      eax, [ecx + 4]
+        mov      dword [media_scratch + MediaInfo.kind], eax
+
+; info.size, if it fits in 32 bits
+.size:
+        mov      dword [media_scratch + MediaInfo.size], -1
+        mov      eax, key_info
+        call     get_json_key_value
+        test     edx, edx
+        jz       .link
+        cmp      dword [edx + json_value.type], json_object
+        jne      .link
+        push     ebx
+        mov      ebx, edx
+        mov      eax, key_size
+        call     get_json_integer
+        pop      ebx
+        test     edx, edx
+        jz       .link
+        cmp      dword [edx + json_value.u_ptr], 0      ; high half: negative or 4 GiB and up
+        jne      .link
+        mov      eax, [edx + json_value.u_length]
+        mov      dword [media_scratch + MediaInfo.size], eax
+
+; encrypted files carry "file" instead, so no URL
+.link:
+        mov      eax, key_url
+        call     get_json_string
+        mov      edi, media_scratch + sizeof.MediaInfo
+        test     edx, edx
+        jz       .no_link
         mov      esi, [edx + json_value.u_ptr]
         mov      ecx, [edx + json_value.u_length]
-        mov      edi, media_scratch
         call     parse_mxc
         test     eax, eax
-        jnz      .none
+        jz       .name
+
+; can't be saved: an empty link
+.no_link:
+        mov      edi, media_scratch + sizeof.MediaInfo
+        mov      byte [edi], 0
+        inc      edi
 
 ; file name: "filename", else the body
+.name:
         mov      eax, key_filename
         call     get_json_string
         test     edx, edx
@@ -1719,6 +1774,22 @@ apply_matrix_event:
         mov     [esp + Message.body_len], ecx
 
 .have_body:
+; a file's body is a caption only if it isn't just the name
+        mov     eax, [esp + Message.media_ptr]
+        test    eax, eax
+        jz      .add_message
+        call    media_name
+        mov     edi, eax
+        call    strlen_asciiz
+        cmp     eax, [esp + Message.body_len]
+        jne     .add_message
+        mov     esi, [esp + Message.body_ptr]
+        mov     ecx, eax
+        repe    cmpsb
+        jne     .add_message
+        mov     dword [esp + Message.body_len], 0
+
+.add_message:
         mov     esi, esp
         mov     ebx, [aev_room]
         cmp     dword [aev_mode], 0

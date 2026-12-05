@@ -177,6 +177,15 @@ MESSAGE_GAP                             equ 16
 MSG_BOX_PAD_X                           equ 8       ; hover box: left of the text
 MSG_BOX_GAP_RIGHT                       equ 4       ; hover box: right end before the scrollbar
 
+;; --- file card ---
+FILE_ICON_SIZE                          equ 24
+FILE_CARD_PAD_X                         equ 10
+FILE_CARD_PAD_Y                         equ 6
+FILE_CARD_H                             equ FILE_CARD_PAD_Y * 2 + BODY_LINE_H * 2
+FILE_CARD_TEXT_X                        equ FILE_CARD_PAD_X * 2 + FILE_ICON_SIZE    ; text, from the card's left
+FILE_CARD_MAX_W                         equ 320
+FILE_CARD_GAP                           equ 6       ; between the card and a caption
+
 ;; --- sidebar room limit notice ---
 SIDEBAR_NOTICE_GAP                      equ 6
 SIDEBAR_NOTICE_PAD                      equ 5

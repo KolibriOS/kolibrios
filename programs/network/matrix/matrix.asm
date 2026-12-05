@@ -70,6 +70,12 @@ MEDIA_SERVER_MAX                        equ 255     ; mxc://server/id
 MEDIA_ID_MAX                            equ 255
 FILE_NAME_MAX                           equ 255
 
+; MediaInfo kinds, from the msgtype
+MEDIA_FILE                              equ 0
+MEDIA_IMAGE                             equ 1
+MEDIA_AUDIO                             equ 2
+MEDIA_VIDEO                             equ 3
+
 MESSAGE_FLAG_DELETED                    equ 1
 MESSAGE_FLAG_EDITED                     equ 2
 MESSAGE_FLAG_PENDING                    equ 4       ; local echo
@@ -923,6 +929,7 @@ color_line                      dd ?
 color_btn                       dd ?
 color_btn_text                  dd ?
 color_btn_room                  dd ?
+color_bg_card                   dd ?                            ; file cards
 color_txt                       dd ?                            ; with the font bits
 color_txt_secondary             dd ?
 color_txt_edited                dd ?
@@ -1010,7 +1017,6 @@ szZ str_message_deleted,        '[message deleted]'
 szZ str_message_edited,         ' (edited)'
 szZ str_message_not_saved,      ' (edit not saved)'
 szZ str_prefix_emote,           '* '
-szZ str_prefix_file,            '[file] '
 szZ str_ellipsis,               '...'
 szZ str_notify_mention,         'You were mentioned'
 szZ str_notify_flags,           '" -tM'
@@ -1202,6 +1208,8 @@ szZ key_transaction_id,         'transaction_id'
 szZ key_msgtype,                'msgtype'
 szZ key_url,                    'url'
 szZ key_filename,               'filename'
+szZ key_info,                   'info'
+szZ key_size,                   'size'
 szZ str_m_emote,                'm.emote'
 szZ str_m_image,                'm.image'
 szZ str_m_video,                'm.video'
@@ -1253,6 +1261,143 @@ szZ str_M_FORBIDDEN,            'M_FORBIDDEN'
 ; --- mxc:// characters allowed besides letters and digits ---
 mxc_server_chars                db '.-:[]', 0
 mxc_id_chars                    db '_-', 0
+
+; --- file card ---
+szZ str_media_file,             'File'
+szZ str_media_image,            'Image'
+szZ str_media_audio,            'Audio'
+szZ str_media_video,            'Video'
+szZ str_media_unavailable,      'Unavailable'
+media_labels                    dd str_media_file, str_media_image, str_media_audio, str_media_video
+media_msgtypes                  dd str_m_image, MEDIA_IMAGE, str_m_audio, MEDIA_AUDIO, str_m_video, MEDIA_VIDEO, 0
+szZ str_size_b,                 ' B'
+szZ str_size_kb,                ' KB'
+szZ str_size_mb,                ' MB'
+szZ str_size_gb,                ' GB'
+
+; 24x24, one bit per pixel: X is the icon colour
+macro icon_rows [row]
+{
+ forward
+  local bits, c
+  virtual at 0
+    db row
+    bits = 0
+    repeat $
+      load c byte from % - 1
+      bits = bits shl 1
+      if c = 'X'
+        bits = bits or 1
+      end if
+    end repeat
+  end virtual
+  db bits shr 16, (bits shr 8) and 0xFF, bits and 0xFF
+}
+
+media_icons                     dd icon_file, icon_image, icon_audio, icon_video
+icon_file:
+        icon_rows '........................', \
+                  '....XXXXXXXXXXX.........', \
+                  '....XXXXXXXXXXXX........', \
+                  '....XX.......XXXX.......', \
+                  '....XX.......XX.XX......', \
+                  '....XX.......XX..XX.....', \
+                  '....XX.......XX...XX....', \
+                  '....XX.......XXXXXXXX...', \
+                  '....XX.......XXXXXXXX...', \
+                  '....XX..............XX..', \
+                  '....XX..............XX..', \
+                  '....XX..XXXXXXXXXX..XX..', \
+                  '....XX..............XX..', \
+                  '....XX..XXXXXXXXXX..XX..', \
+                  '....XX..............XX..', \
+                  '....XX..XXXXXXXXXX..XX..', \
+                  '....XX..............XX..', \
+                  '....XX..XXXXXX......XX..', \
+                  '....XX..............XX..', \
+                  '....XX..............XX..', \
+                  '....XXXXXXXXXXXXXXXXXX..', \
+                  '....XXXXXXXXXXXXXXXXXX..', \
+                  '........................', \
+                  '........................'
+
+icon_image:
+        icon_rows '........................', \
+                  '........................', \
+                  '........................', \
+                  '.XXXXXXXXXXXXXXXXXXXXXX.', \
+                  '.XXXXXXXXXXXXXXXXXXXXXX.', \
+                  '.XX..................XX.', \
+                  '.XX...........XXX....XX.', \
+                  '.XX..........XXXXX...XX.', \
+                  '.XX..........XXXXX...XX.', \
+                  '.XX...........XXX....XX.', \
+                  '.XX..................XX.', \
+                  '.XX.......X..........XX.', \
+                  '.XX......XXX.........XX.', \
+                  '.XX.....XXXXX....X...XX.', \
+                  '.XX....XXXXXXX..XXX..XX.', \
+                  '.XX...XXXXXXXXXXXXXX.XX.', \
+                  '.XX..XXXXXXXXXXXXXXXXXX.', \
+                  '.XXXXXXXXXXXXXXXXXXXXXX.', \
+                  '.XXXXXXXXXXXXXXXXXXXXXX.', \
+                  '.XXXXXXXXXXXXXXXXXXXXXX.', \
+                  '........................', \
+                  '........................', \
+                  '........................', \
+                  '........................'
+
+icon_audio:
+        icon_rows '........................', \
+                  '..................XXX...', \
+                  '..............XXXXXXX...', \
+                  '..........XXXXXXXXXXX...', \
+                  '.........XXXXXXXXX.XX...', \
+                  '.........XXXXX.....XX...', \
+                  '.........XX........XX...', \
+                  '.........XX........XX...', \
+                  '.........XX........XX...', \
+                  '.........XX........XX...', \
+                  '.........XX........XX...', \
+                  '.........XX........XX...', \
+                  '.........XX........XX...', \
+                  '.........XX....XXXXXX...', \
+                  '.........XX...XXXXXXX...', \
+                  '.....XXXXXX..XXXXXXXX...', \
+                  '....XXXXXXX..XXXXXXXX...', \
+                  '...XXXXXXXX..XXXXXXX....', \
+                  '...XXXXXXXX...XXXXX.....', \
+                  '...XXXXXXX..............', \
+                  '....XXXXX...............', \
+                  '........................', \
+                  '........................', \
+                  '........................'
+
+icon_video:
+        icon_rows '........................', \
+                  '........................', \
+                  '........................', \
+                  '.XXXXXXXXXXXXXXXXXXXXXX.', \
+                  '.XX..XX..XX..XX..XX..XX.', \
+                  '.XXXXXXXXXXXXXXXXXXXXXX.', \
+                  '.XX..................XX.', \
+                  '.XX......X...........XX.', \
+                  '.XX......XXX.........XX.', \
+                  '.XX......XXXXX.......XX.', \
+                  '.XX......XXXXXXX.....XX.', \
+                  '.XX......XXXXXXXXX...XX.', \
+                  '.XX......XXXXXXX.....XX.', \
+                  '.XX......XXXXX.......XX.', \
+                  '.XX......XXX.........XX.', \
+                  '.XX......X...........XX.', \
+                  '.XX..................XX.', \
+                  '.XXXXXXXXXXXXXXXXXXXXXX.', \
+                  '.XX..XX..XX..XX..XX..XX.', \
+                  '.XXXXXXXXXXXXXXXXXXXXXX.', \
+                  '........................', \
+                  '........................', \
+                  '........................', \
+                  '........................'
 
 ; --- HTTP date ---
 szZ str_date_header,            'date'
@@ -1346,7 +1491,7 @@ compose_room_id                 rb ROOM_ID_MAX_LEN                      ; the me
 compose_event_id                rb EVENT_ID_MAX_LEN
 edit_draft                      rb SEND_INPUT_MAX                       ; the typed text, back after the edit
 edit_scratch                    rb SEND_INPUT_MAX
-media_scratch                   rb MEDIA_SERVER_MAX + MEDIA_ID_MAX + FILE_NAME_MAX + 3  ; a mapped message's media
+media_scratch                   rb sizeof.MediaInfo + MEDIA_SERVER_MAX + MEDIA_ID_MAX + FILE_NAME_MAX + 3  ; a mapped message's media
 edit_original                   rb SEND_INPUT_MAX                       ; the text when editing began
 send_restore_event              rb EVENT_ID_MAX_LEN                     ; the edited or replied-to message, "" if none
 join_input_text                 rb 256
@@ -1372,6 +1517,12 @@ link_url                        rb LINK_URL_MAX + 1
 notify_param                    rb 256
 notify_scratch                  rb NOTIFY_LINE_CHARS            ; one line in cp866
 reply_line                      rb REPLY_LINE_MAX
+card_line                       rb 32                                   ; a file card's second line
+card_palette                    rd 2                                    ; its icon: background, icon
+card_media                      dd ?                                    ; the MediaInfo being drawn
+card_left                       dd ?
+card_top                        dd ?
+card_text_chars                 dd ?                                    ; characters that fit next to the icon
 encrypted_room_ids              rb ROOM_ID_MAX_LEN * ENCRYPTED_ROOM_CAPACITY
 
 md_html_buf                     rb MD_HTML_BUF_SIZE

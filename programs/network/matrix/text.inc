@@ -166,6 +166,24 @@ measure_message:
 
         mov     dword [mm_last_line_len], 0
 
+; a file's card, then its caption
+        cmp     dword [ebx + Message.media_ptr], 0
+        je      .text
+        add     edi, FILE_CARD_H
+        cmp     dword [ebx + Message.body_len], 1
+        jbe     .card_only
+        add     edi, FILE_CARD_GAP
+        jmp     .text
+
+; no caption: a marker goes on its own line
+.card_only:
+        call    message_marker
+        test    edx, edx
+        jz      .done
+        add     edi, BODY_LINE_H
+        jmp     .done
+
+.text:
         mov     esi, [ebx + Message.body_ptr]
         mov     ecx, [ebx + Message.body_len]
         test    ecx, ecx

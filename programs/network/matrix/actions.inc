@@ -484,8 +484,9 @@ message_menu_pick_items:
         mov      dword [menu_run_items], str_menu_items_reply
         mov      dword [menu_actions], menu_actions_reply
         mov      dword [menu_action_count], 2
-        cmp      dword [ebx + Message.media_ptr], 0
-        jne      .file
+        call     message_can_save
+        test     eax, eax
+        jnz      .file
         call     message_can_delete
         test     eax, eax
         jz       .done
@@ -872,6 +873,26 @@ message_can_reply:
 
 
 ;;============================================================================;;
+; message_can_save ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Tells whether a message has a file that can be saved.                      ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Message*                                                        ;;
+;< OUT: eax = 1 if so, 0 if not                                               ;;
+;;============================================================================;;
+message_can_save:
+        mov      eax, [ebx + Message.media_ptr]
+        test     eax, eax
+        jz       .done
+        cmp      byte [eax + sizeof.MediaInfo], 0       ; the link
+        setne    al
+        movzx    eax, al
+
+.done:
+        ret
+
+
+;;============================================================================;;
 ; message_can_delete ;////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Tells whether the user may delete a message: our own, sent (it has an      ;;
@@ -978,11 +999,11 @@ copy_message:
         call     find_message_by_body
         test     ebx, ebx
         jz       .unlock
-        mov      esi, ebx
-        mov      ecx, [esi + Message.body_len]
-        mov      esi, [esi + Message.body_ptr]
-        dec      ecx                                            ; drop the NUL
-        jle      .unlock
+        call     message_text
+        mov      ecx, esi
+        mov      esi, edx
+        test     ecx, ecx
+        jz       .unlock
 
 ; slot: header, then one cp866 byte per character at most
         push     ecx esi

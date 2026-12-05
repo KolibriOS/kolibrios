@@ -872,6 +872,59 @@ parse_digits:
 
 
 ;;============================================================================;;
+; format_size ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Writes a byte count as "823 B", "12.4 KB", "1.2 MB" or "3 GB".             ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = bytes                                                           ;;
+;>      edi = destination buffer                                              ;;
+;< OUT: edi = at the NUL                                                      ;;
+;;============================================================================;;
+format_size:
+        push     eax ebx ecx edx esi
+        mov      esi, str_size_b
+        cmp      eax, 1024
+        jb       .whole
+
+; pick the unit
+        mov      ebx, 1024
+        mov      esi, str_size_kb
+        cmp      eax, 1024 * 1024
+        jb       .tenths
+        mov      ebx, 1024 * 1024
+        mov      esi, str_size_mb
+        cmp      eax, 1024 * 1024 * 1024
+        jb       .tenths
+        mov      ebx, 1024 * 1024 * 1024
+        mov      esi, str_size_gb
+
+.tenths:
+        mov      ecx, 10
+        mul      ecx
+        div      ebx                            ; in tenths of the unit
+        xor      edx, edx
+        div      ecx
+        call     itoa_decimal
+
+; one decimal below 100
+        cmp      eax, 100
+        jae      .unit
+        mov      byte [edi], '.'
+        inc      edi
+        lea      eax, [edx + '0']
+        stosb
+        jmp      .unit
+
+.whole:
+        call     itoa_decimal
+
+.unit:
+        call     copy_asciiz
+        pop      esi edx ecx ebx eax
+        ret
+
+
+;;============================================================================;;
 ; parse_mxc ;/////////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Checks an mxc:// URL and copies its "server/id" part.                      ;;
