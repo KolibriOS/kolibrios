@@ -96,66 +96,46 @@ login_clicked:
         cmp      dword [login_in_progress], 0
         jnz      .done
 
+        call     action_slot
+        test     ebp, ebp
+        jz       .done
+        mov      dword [ebp + ActionJob.kind], ACTION_LOGIN
+        call     action_push
+
+; "Logging in..." until the worker answers
         mov      dword [login_in_progress], 1
-        mov      dword [login_error_flag], 0
-
-; show "Logging in..." before the network blocks
-        mov      eax, str_logging_in
-        mov      [login_status_ptr], eax
-        mov      eax, str_logging_in.size
-        mov      [login_status_len], eax
         call     draw_login_window
-
-        call     matrix_login
-        test     eax, eax
-        jnz      .show_error
-
-        DEBUGF   1, " . Uploading filters and fetching filter id...\n"
-        mov      esi, filter_body_initial
-        mov      edx, filter_body_initial.size
-        mov      edi, filter_id_initial
-        call     matrix_upload_filter
-        test     eax, eax
-        jz       @f
-        DEBUGF   1, " !Error: uploading the initial sync filter\n"
-
-  @@:
-        mov      esi, filter_body
-        mov      edx, filter_body.size
-        mov      edi, filter_id_buf
-        call     matrix_upload_filter
-        test     eax, eax
-        jz       @f
-        DEBUGF   1, " !Error: uploading filter\n"
-
-  @@:
-        DEBUGF   1, " . Fetching sync data..."
-        call     matrix_sync
-        test     eax, eax
-        jz       @f
-        DEBUGF   1, " !Error: fetching sync data\n"
-
-  @@:
-        mov      dword [login_in_progress], 0
-        mov      [current_window], WINDOW_MAIN
-        call     draw_main_window
-        call     start_sync_worker
-        call     start_pag_worker
-        ret
-
-.show_error:
-        mov      dword [pass_input_box.size], 0
-        mov      dword [pass_input_box.pos], 0
-        and      dword [pass_input_box.flags], not ed_focus
-        or       dword [user_input_box.flags], ed_focus
-        mov      dword [login_in_progress], 0
-
-        call     draw_login_window
-        ret
 
 .done:
         ret
 
+
+;;============================================================================;;
+;;----------------------------------------------------------------------------;;
+; login_done ;////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Takes the worker's answer to the login: opens the main window and starts   ;;
+;? the workers, or shows the error with the password cleared.                 ;;
+;;----------------------------------------------------------------------------;;
+;? Event handler, entered with jmp; it never returns.                         ;;
+;;============================================================================;;
+login_done:
+        mov      dword [action_result_ready], 0
+        mov      dword [login_in_progress], 0
+        cmp      dword [action_result], 0
+        jne      .failed
+
+        mov      [current_window], WINDOW_MAIN
+        call     start_sync_worker
+        call     start_pag_worker
+        jmp      redraw
+
+.failed:
+        mov      dword [pass_input_box.size], 0
+        mov      dword [pass_input_box.pos], 0
+        and      dword [pass_input_box.flags], not ed_focus
+        or       dword [user_input_box.flags], ed_focus
+        jmp      redraw
 
 
 ;;============================================================================;;

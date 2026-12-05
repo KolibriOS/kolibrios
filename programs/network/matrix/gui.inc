@@ -2490,13 +2490,18 @@ draw_login_window:
 
         mcall    SF_DRAW_TEXT, ecx, [color_btn_text], str_login, str_login.size
 
-; draw the status/error message
+; draw the status/error message, "Logging in..." while the worker logs in
+        mov      edx, str_logging_in
+        mov      esi, str_logging_in.size
+        cmp      dword [login_in_progress], 0
+        jne      @f
         mov      edx, [login_status_ptr]
         test     edx, edx
         jz       .no_status
+        mov      esi, [login_status_len]
 
 ; may be the server's error text, so measure it in characters
-        mov      esi, [login_status_len]
+  @@:
         call     utf8_length
         mov      esi, eax
         imul     eax, FONT_CHAR_W
@@ -2509,8 +2514,12 @@ draw_login_window:
         add      ecx, eax
 
 ; pick color and draw the message
+        cmp      dword [login_in_progress], 0
+        jne      @f
         cmp      dword [login_error_flag], 0
         jne      .err_msg
+
+  @@:
 
         mcall    SF_DRAW_TEXT, ecx, [color_txt_secondary], edx, esi
         jmp      .no_status

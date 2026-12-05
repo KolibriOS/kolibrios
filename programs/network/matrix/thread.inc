@@ -530,8 +530,14 @@ action_worker_thread:
 
   @@:
         cmp      eax, ACTION_LEAVE
-        jne      .job_done
+        jne      @f
         call     action_leave
+        jmp      .job_done
+
+  @@:
+        cmp      eax, ACTION_LOGIN
+        jne      .job_done
+        call     action_login
 
 .job_done:
         mov      dword [action_busy], 0
@@ -802,6 +808,53 @@ action_leave:
 
   @@:
         call     release_state_lock
+        xor      eax, eax
+
+.answer:
+        mov      [action_result], eax
+        mov      dword [action_result_ready], 1
+        ret
+
+
+;;============================================================================;;
+; action_login ;//////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Logs in with the login screen's fields, uploads the filters and runs the   ;;
+;? first sync, then answers login_done. Uses sync_context: the sync worker    ;;
+;? starts only after this.                                                    ;;
+;;============================================================================;;
+action_login:
+        call     matrix_login
+        test     eax, eax
+        jnz      .answer
+
+        DEBUGF   1, " . Uploading filters and fetching filter id...\n"
+        mov      esi, filter_body_initial
+        mov      edx, filter_body_initial.size
+        mov      edi, filter_id_initial
+        call     matrix_upload_filter
+        test     eax, eax
+        jz       @f
+        DEBUGF   1, " !Error: uploading the initial sync filter\n"
+
+  @@:
+        mov      esi, filter_body
+        mov      edx, filter_body.size
+        mov      edi, filter_id_buf
+        call     matrix_upload_filter
+        test     eax, eax
+        jz       @f
+        DEBUGF   1, " !Error: uploading filter\n"
+
+  @@:
+        DEBUGF   1, " . Fetching sync data..."
+        call     matrix_sync
+        test     eax, eax
+        jz       @f
+        DEBUGF   1, " !Error: fetching sync data\n"
+
+; a failed first sync isn't a failed login: the sync worker retries
+  @@:
         xor      eax, eax
 
 .answer:

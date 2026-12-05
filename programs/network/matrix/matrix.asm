@@ -36,6 +36,7 @@ ACTION_SEND                             equ 1
 ACTION_DELETE                           equ 2
 ACTION_JOIN                             equ 3
 ACTION_LEAVE                            equ 4
+ACTION_LOGIN                            equ 5
 
 ; current_window
 WINDOW_LOGIN                            equ 0
@@ -284,9 +285,14 @@ mainloop:
         call     send_restore
 
   @@:
-; the worker answered the open dialog
+; the worker answered the login or the open dialog
         cmp      dword [action_result_ready], 0
-        jne      dialog_job_done
+        je       @f
+        cmp      dword [current_window], WINDOW_LOGIN
+        je       login_done
+        jmp      dialog_job_done
+
+  @@:
 
         cmp      dword [dialog_kind], DLG_NONE
         jne      .mainloop_dialog
@@ -318,27 +324,16 @@ mainloop:
         call     redraw_sidebar
 
 .mainloop_dialog:
-; poll fast while the dialog waits for the worker
+.wait_event:
+; poll fast while the login or a dialog waits for the worker
         mov      ebx, SYNC_UI_TIMEOUT
-        cmp      dword [dialog_busy], 0
-        je       @f
+        mov      eax, [dialog_busy]
+        or       eax, [login_in_progress]
+        jz       @f
         mov      ebx, BUSY_UI_TIMEOUT
 
   @@:
         mcall    SF_WAIT_EVENT_TIMEOUT
-        
-        cmp      eax, EV_REDRAW
-        je       redraw_event
-        cmp      eax, EV_KEY
-        je       key_pressed
-        cmp      eax, EV_BUTTON
-        je       button
-        cmp      eax, EV_MOUSE
-        je       mouse
-        jmp      mainloop
-
-.wait_event:
-        mcall    SF_WAIT_EVENT_TIMEOUT, SYNC_UI_TIMEOUT
 
         cmp      eax, EV_REDRAW
         je       redraw_event
@@ -359,6 +354,10 @@ key_pressed:
 
         cmp      dword [current_window], WINDOW_MAIN
         je       .main_key
+
+; the worker reads the fields while logging in
+        cmp      dword [login_in_progress], 0
+        jne      mainloop
 
 ; Tab cycles focus between login input fields
         cmp      ah, KEY_TAB
@@ -415,6 +414,8 @@ mouse:
 
         cmp      dword [current_window], WINDOW_MAIN
         je       .main_mouse
+        cmp      dword [login_in_progress], 0
+        jne      mainloop
 
         push     dword user_input_box
         call     [edit_box_mouse]
