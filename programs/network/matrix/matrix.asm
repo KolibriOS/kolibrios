@@ -66,6 +66,9 @@ ROOM_TOPIC_MAX_LEN                      equ 256
 ROOM_ARRAY_CAPACITY                     equ 100
 ENCRYPTED_ROOM_CAPACITY                 equ 100
 EVENT_ID_MAX_LEN                        equ 64
+MEDIA_SERVER_MAX                        equ 255     ; mxc://server/id
+MEDIA_ID_MAX                            equ 255
+FILE_NAME_MAX                           equ 255
 
 MESSAGE_FLAG_DELETED                    equ 1
 MESSAGE_FLAG_EDITED                     equ 2
@@ -101,6 +104,7 @@ MENU_ACTION_COPY                        equ 1           ; what a menu line does
 MENU_ACTION_DELETE                      equ 2
 MENU_ACTION_EDIT                        equ 3
 MENU_ACTION_REPLY                       equ 4
+MENU_ACTION_SAVE                        equ 5
 
 ; compose_mode
 COMPOSE_NONE                            equ 0
@@ -966,6 +970,10 @@ str_menu_items_own              db 'Reply', 13, 10, 'Copy', 13, 10, 'Delete', 0 
 menu_actions_own                dd MENU_ACTION_REPLY, MENU_ACTION_COPY, MENU_ACTION_DELETE
 str_menu_items_edit             db 'Reply', 13, 10, 'Copy', 13, 10, 'Edit', 13, 10, 'Delete', 0 ; and editable
 menu_actions_edit               dd MENU_ACTION_REPLY, MENU_ACTION_COPY, MENU_ACTION_EDIT, MENU_ACTION_DELETE
+str_menu_items_file             db 'Reply', 13, 10, 'Copy', 13, 10, 'Save', 0                   ; files
+menu_actions_file               dd MENU_ACTION_REPLY, MENU_ACTION_COPY, MENU_ACTION_SAVE
+str_menu_items_own_file         db 'Reply', 13, 10, 'Copy', 13, 10, 'Save', 13, 10, 'Delete', 0 ; our own files
+menu_actions_own_file           dd MENU_ACTION_REPLY, MENU_ACTION_COPY, MENU_ACTION_SAVE, MENU_ACTION_DELETE
 dialog_failed                   dd 0
 redact_txn_counter              dd 0
 str_lmenu                       db 'LMENU', 0
@@ -1192,6 +1200,8 @@ szZ key_notification_count,     'notification_count'
 szZ key_highlight_count,        'highlight_count'
 szZ key_transaction_id,         'transaction_id'
 szZ key_msgtype,                'msgtype'
+szZ key_url,                    'url'
+szZ key_filename,               'filename'
 szZ str_m_emote,                'm.emote'
 szZ str_m_image,                'm.image'
 szZ str_m_video,                'm.video'
@@ -1239,6 +1249,10 @@ szZ key_topic,                  'topic'
 szZ key_errcode,                'errcode'
 szZ str_M_NOT_FOUND,            'M_NOT_FOUND'
 szZ str_M_FORBIDDEN,            'M_FORBIDDEN'
+
+; --- mxc:// characters allowed besides letters and digits ---
+mxc_server_chars                db '.-:[]', 0
+mxc_id_chars                    db '_-', 0
 
 ; --- HTTP date ---
 szZ str_date_header,            'date'
@@ -1332,6 +1346,7 @@ compose_room_id                 rb ROOM_ID_MAX_LEN                      ; the me
 compose_event_id                rb EVENT_ID_MAX_LEN
 edit_draft                      rb SEND_INPUT_MAX                       ; the typed text, back after the edit
 edit_scratch                    rb SEND_INPUT_MAX
+media_scratch                   rb MEDIA_SERVER_MAX + MEDIA_ID_MAX + FILE_NAME_MAX + 3  ; a mapped message's media
 edit_original                   rb SEND_INPUT_MAX                       ; the text when editing began
 send_restore_event              rb EVENT_ID_MAX_LEN                     ; the edited or replied-to message, "" if none
 join_input_text                 rb 256

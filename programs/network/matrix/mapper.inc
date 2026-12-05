@@ -1265,6 +1265,78 @@ irp type, str_m_image, str_m_video, str_m_audio, str_m_file
 
 
 ;;============================================================================;;
+; map_media ;/////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Reads a file message's mxc:// URL and file name into media_scratch.        ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = json_value* (the event)                                         ;;
+;< OUT: eax = media_scratch, or 0 if there is no valid URL                    ;;
+;;============================================================================;;
+map_media:
+        push     ebx ecx edx esi edi
+
+        mov      eax, key_content
+        call     get_json_key_value
+        test     edx, edx
+        jz       .none
+        mov      ebx, edx
+
+; encrypted files carry "file" instead, so no URL
+        mov      eax, key_url
+        call     get_json_string
+        test     edx, edx
+        jz       .none
+        mov      esi, [edx + json_value.u_ptr]
+        mov      ecx, [edx + json_value.u_length]
+        mov      edi, media_scratch
+        call     parse_mxc
+        test     eax, eax
+        jnz      .none
+
+; file name: "filename", else the body
+        mov      eax, key_filename
+        call     get_json_string
+        test     edx, edx
+        jnz      .have_name
+        mov      eax, key_body
+        call     get_json_string
+        test     edx, edx
+        jz       .no_name
+
+.have_name:
+        mov      esi, [edx + json_value.u_ptr]
+        mov      ecx, [edx + json_value.u_length]
+        cmp      ecx, FILE_NAME_MAX
+        jbe      .copy_name
+
+; too long: cut at a character boundary
+        mov      ecx, FILE_NAME_MAX
+
+  @@:
+        mov      al, [esi + ecx]
+        and      al, 0xC0
+        cmp      al, 0x80
+        jne      .copy_name
+        dec      ecx
+        jnz      @b
+
+.copy_name:
+        rep      movsb
+
+.no_name:
+        mov      byte [edi], 0
+        mov      eax, media_scratch
+        jmp      .done
+
+.none:
+        xor      eax, eax
+
+.done:
+        pop      edi esi edx ecx ebx
+        ret
+
+
+;;============================================================================;;
 ; apply_matrix_event ;////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Applies one Matrix event to a room's message list. Handles redactions,     ;;
@@ -1587,6 +1659,16 @@ apply_matrix_event:
         mov     ebx, [aev_event]
         call    message_kind
         mov     [esp + Message.flags], eax
+
+; the file it links to
+        mov     dword [esp + Message.media_ptr], 0
+        test    eax, MESSAGE_FLAG_FILE
+        jz      @f
+        mov     ebx, [aev_event]
+        call    map_media
+        mov     [esp + Message.media_ptr], eax
+
+  @@:
 
 ; the event it replies to
         mov     ebx, [aev_event]

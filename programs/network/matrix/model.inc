@@ -20,6 +20,7 @@ struct Message
         edit_ts         dd ?
         txn_id          dd ?                    ; transaction ID while MESSAGE_FLAG_PENDING
         reply_to        rb EVENT_ID_MAX_LEN     ; event it replies to, "" if none
+        media_ptr       dd ?                    ; "server/id", NUL, file name, NUL; 0 if none
 ends
 
 struct MsgHit                                   ; where a message was drawn

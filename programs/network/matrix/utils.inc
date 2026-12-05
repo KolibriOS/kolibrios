@@ -872,6 +872,131 @@ parse_digits:
 
 
 ;;============================================================================;;
+; parse_mxc ;/////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Checks an mxc:// URL and copies its "server/id" part.                      ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = URL                                                             ;;
+;>      ecx = URL length                                                      ;;
+;>      edi = destination buffer                                              ;;
+;< OUT: eax = 0 if valid, -1 if not                                           ;;
+;<      edi = past the NUL                                                    ;;
+;;============================================================================;;
+parse_mxc:
+        push     ebx ecx edx esi
+
+        cmp      ecx, 6
+        jbe      .bad
+        cmp      dword [esi], 'mxc:'
+        jne      .bad
+        cmp      word [esi + 4], '//'
+        jne      .bad
+        add      esi, 6
+        sub      ecx, 6
+
+; "." or ".." would climb out of the download path
+        cmp      byte [esi], '.'
+        je       .bad
+
+; server name, up to the slash
+        mov      ebx, mxc_server_chars
+        xor      edx, edx
+
+.server:
+        lodsb
+        cmp      al, '/'
+        je       .server_done
+        call     media_char_ok
+        jc       .bad
+        stosb
+        inc      edx
+        cmp      edx, MEDIA_SERVER_MAX
+        ja       .bad
+        dec      ecx
+        jnz      .server
+        jmp      .bad                           ; no media ID
+
+.server_done:
+        test     edx, edx
+        jz       .bad
+        stosb
+        dec      ecx                            ; the slash
+        jz       .bad
+        cmp      ecx, MEDIA_ID_MAX
+        ja       .bad
+
+; media ID, the rest
+        mov      ebx, mxc_id_chars
+
+.id:
+        lodsb
+        call     media_char_ok
+        jc       .bad
+        stosb
+        dec      ecx
+        jnz      .id
+
+        mov      byte [edi], 0
+        inc      edi
+        xor      eax, eax
+        jmp      .done
+
+.bad:
+        or       eax, -1
+
+.done:
+        pop      esi edx ecx ebx
+        ret
+
+
+;;============================================================================;;
+; media_char_ok ;/////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Checks a character of an mxc:// URL part.                                  ;;
+;;----------------------------------------------------------------------------;;
+;> IN : al = character                                                        ;;
+;>      ebx = ASCIIZ extra characters allowed besides letters and digits      ;;
+;< OUT: CF = 1 if not allowed                                                 ;;
+;;============================================================================;;
+media_char_ok:
+        cmp      al, '0'
+        jb       .extra
+        cmp      al, '9'
+        jbe      .ok
+        cmp      al, 'A'
+        jb       .extra
+        cmp      al, 'Z'
+        jbe      .ok
+        cmp      al, 'a'
+        jb       .extra
+        cmp      al, 'z'
+        jbe      .ok
+
+.extra:
+        push     ebx
+
+.scan:
+        cmp      byte [ebx], 0
+        je       .no
+        cmp      al, [ebx]
+        je       .yes
+        inc      ebx
+        jmp      .scan
+
+.yes:
+        pop      ebx
+
+.ok:
+        clc
+        ret
+
+.no:
+        pop      ebx
+        stc
+        ret
+
+
+;;============================================================================;;
 ; parse_mxid ;////////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Parses a Matrix ID (MXID) of the form "@localpart:domain" to extract the   ;;

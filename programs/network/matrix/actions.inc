@@ -216,6 +216,7 @@ send_clicked:
         mov      dword [esp + Message.origin_ts], 0                             ; set when the server confirms it
         mov      dword [esp + Message.flags], MESSAGE_FLAG_PENDING
         mov      dword [esp + Message.edit_ts], 0
+        mov      dword [esp + Message.media_ptr], 0
         mov      [esp + Message.txn_id], eax
         mov      byte  [esp + Message.event_id], 0
         mov      dword [esp + Message.sender_ptr], user_id_buf
@@ -462,7 +463,7 @@ message_menu_poll:
 ; message_menu_pick_items ;///////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Picks the menu's lines for the message it opens on (menu_body_ptr): Copy,  ;;
-;? Reply on sent messages, Edit and Delete on our own.                        ;;
+;? Reply on sent messages, Save on files, Edit and Delete on our own.         ;;
 ;;============================================================================;;
 message_menu_pick_items:
         pushad
@@ -483,6 +484,8 @@ message_menu_pick_items:
         mov      dword [menu_run_items], str_menu_items_reply
         mov      dword [menu_actions], menu_actions_reply
         mov      dword [menu_action_count], 2
+        cmp      dword [ebx + Message.media_ptr], 0
+        jne      .file
         call     message_can_delete
         test     eax, eax
         jz       .done
@@ -494,6 +497,19 @@ message_menu_pick_items:
         jz       .done
         mov      dword [menu_run_items], str_menu_items_edit
         mov      dword [menu_actions], menu_actions_edit
+        mov      dword [menu_action_count], 4
+        jmp      .done
+
+; a file can't be edited
+.file:
+        mov      dword [menu_run_items], str_menu_items_file
+        mov      dword [menu_actions], menu_actions_file
+        mov      dword [menu_action_count], 3
+        call     message_can_delete
+        test     eax, eax
+        jz       .done
+        mov      dword [menu_run_items], str_menu_items_own_file
+        mov      dword [menu_actions], menu_actions_own_file
         mov      dword [menu_action_count], 4
 
 .done:

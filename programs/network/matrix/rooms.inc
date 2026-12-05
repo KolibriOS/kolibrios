@@ -170,6 +170,7 @@ remove_room_from_array:
 
 .free_loop:
         push    ebx ecx esi
+        call    free_message_media
         mov     edx, [esi + Message.sender_ptr]
         test    edx, edx
         jz      .next_msg
@@ -412,13 +413,15 @@ replace_message_body:
 ; mark_message_deleted ;//////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Replaces a message's text block with the deleted-message placeholder.      ;;
-;? A redaction removes the whole content, the reply relation too.             ;;
+;? A redaction removes the whole content, the reply relation and file too.    ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Message*                                                        ;;
 ;< OUT: eax = 0 on success, -1 on allocation failure                          ;;
 ;;============================================================================;;
 mark_message_deleted:
         mov      byte [ebx + Message.reply_to], 0
+        mov      esi, ebx
+        call     free_message_media
         mov      esi, str_message_deleted
         mov      ecx, str_message_deleted.size
         mov      edx, MESSAGE_FLAG_DELETED
@@ -627,6 +630,10 @@ append_message_to_room:
         lea      edi, [eax + Message.reply_to]
         call     copy_asciiz
 
+        mov      esi, [append_frame.src]
+        mov      edi, eax
+        call     copy_message_media
+
         inc      dword [ebx + Room.msg_count]
 
         xor      eax, eax
@@ -801,6 +808,10 @@ prepend_message_to_room:
         lea      edi, [eax + Message.reply_to]
         call     copy_asciiz
 
+        mov      esi, [prepend_frame.src]
+        mov      edi, eax
+        call     copy_message_media
+
         inc      dword [ebx + Room.msg_count]
 
         xor      eax, eax
@@ -920,6 +931,7 @@ remove_message:
         add      edx, [ebx + Room.msg_array]
         dec      dword [ebx + Room.msg_count]
 
+        call     free_message_media
         mov      ecx, [esi + Message.sender_ptr]
         test     ecx, ecx
         jz       @f
@@ -937,6 +949,68 @@ remove_message:
         rep      movsb
 
         popa
+        ret
+
+
+;;============================================================================;;
+; copy_message_media ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Gives a new message its own copy of the source's media.                    ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = source Message*                                                 ;;
+;>      edi = new Message*                                                    ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+copy_message_media:
+        pushad
+        mov      ebp, edi
+        mov      dword [ebp + Message.media_ptr], 0
+        mov      edx, [esi + Message.media_ptr]
+        test     edx, edx
+        jz       .done
+
+; "server/id" and the file name, each with its NUL
+        mov      eax, edx
+        call     strlen_asciiz
+        lea      ecx, [eax + 1]
+        lea      eax, [edx + ecx]
+        call     strlen_asciiz
+        lea      ecx, [ecx + eax + 1]
+
+        push     ecx
+        mcall    SF_SYS_MISC, SSF_MEM_ALLOC, ecx
+        pop      ecx
+        test     eax, eax
+        jz       .done                          ; the message just has no Save
+        mov      [ebp + Message.media_ptr], eax
+        mov      esi, edx
+        mov      edi, eax
+        cld
+        rep      movsb
+
+.done:
+        popad
+        ret
+
+
+;;============================================================================;;
+; free_message_media ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Frees a message's media, if any.                                           ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = Message*                                                        ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+free_message_media:
+        pushad
+        xor      ecx, ecx
+        xchg     ecx, [esi + Message.media_ptr]
+        test     ecx, ecx
+        jz       .done
+        mcall    SF_SYS_MISC, SSF_MEM_FREE, ecx
+
+.done:
+        popad
         ret
 
 
