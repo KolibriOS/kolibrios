@@ -15,6 +15,7 @@ FILE* fopen_r(const char* restrict _name, const char* restrict _mode, FILE* rest
 		return NULL;
 	}
 
+	bool create_file = false;
 	bool file_not_exits = false;
 	ksys_bdfe_t info;
 	{
@@ -31,6 +32,7 @@ FILE* fopen_r(const char* restrict _name, const char* restrict _mode, FILE* rest
 			break;
 		case KSYS_FS_ERR_5:
 			file_not_exits = true;
+            info.size = 0;
 			break;
 		default:
 			errno = err;
@@ -45,6 +47,7 @@ FILE* fopen_r(const char* restrict _name, const char* restrict _mode, FILE* rest
 
 	if (strchr(_mode, 'r')) {
 		out->flags.read = true;
+		create_file = false;
 
 		if (file_not_exits) {
 			errno = ENOENT;
@@ -54,16 +57,18 @@ FILE* fopen_r(const char* restrict _name, const char* restrict _mode, FILE* rest
 	}
 	if (strchr(_mode, 'w')) {
 		out->flags.write = true;
+		create_file = true;
 	}
 	if (strchr(_mode, 'a')) {
 		out->flags.val |= _FILEMODE_W | _FILEMODE_A;
+		create_file = false;
 	}
 	if (strchr(_mode, '+')) {
 		out->flags.val |= _FILEMODE_R | _FILEMODE_W;
 	}
 
 	if (out->flags.write) {
-		if (file_not_exits) {
+		if (create_file || file_not_exits) {
 			int err = _ksys_file_create(_name);
 			if (err != KSYS_FS_ERR_SUCCESS) {
 				errno = err;
