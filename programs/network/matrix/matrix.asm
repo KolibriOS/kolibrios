@@ -28,10 +28,12 @@ PAG_QUEUE_CAP                           equ 4
 ACTION_WORKER_STACK_SIZE                equ 16384 * 4
 ACTION_QUEUE_CAP                        equ 8                   ; a power of 2
 SYNC_UI_TIMEOUT                         equ 20
+BUSY_UI_TIMEOUT                         equ 2                   ; while a dialog waits for the worker
 STACK_CANARY                            equ 0xDEADBEEF
 
 ; ActionJob.kind
 ACTION_SEND                             equ 1
+ACTION_DELETE                           equ 2
 
 ; current_window
 WINDOW_LOGIN                            equ 0
@@ -280,6 +282,10 @@ mainloop:
         call     send_restore
 
   @@:
+; the worker answered the open dialog
+        cmp      dword [action_result_ready], 0
+        jne      dialog_job_done
+
         cmp      dword [dialog_kind], DLG_NONE
         jne      .mainloop_dialog
 
@@ -310,7 +316,14 @@ mainloop:
         call     redraw_sidebar
 
 .mainloop_dialog:
-        mcall    SF_WAIT_EVENT_TIMEOUT, SYNC_UI_TIMEOUT
+; poll fast while the dialog waits for the worker
+        mov      ebx, SYNC_UI_TIMEOUT
+        cmp      dword [dialog_busy], 0
+        je       @f
+        mov      ebx, BUSY_UI_TIMEOUT
+
+  @@:
+        mcall    SF_WAIT_EVENT_TIMEOUT
         
         cmp      eax, EV_REDRAW
         je       redraw_event
@@ -972,6 +985,7 @@ szZ str_dg_join_empty_err,      'Please enter a room ID or alias'
 szZ str_dg_delete_title,        'Delete message?'
 szZ str_dg_delete_confirm,      'Delete'
 szZ str_dg_delete_failed,       "Couldn't delete the message. Try again?"
+szZ str_dg_deleting,            'Deleting...'
 szZ str_redact_path_p2,         '/redact/'
 szZ str_not_sent,               'not sent'
 szZ str_dg_join_net_err,        'Could not reach the server'
@@ -1040,6 +1054,9 @@ action_queue_head               dd 0
 action_queue_tail               dd 0
 action_queue_lock               dd 0
 action_busy                     dd 0        ; 1 while the worker runs a job
+action_result                   dd 0
+action_result_ready             dd 0        ; 1: action_result is new
+dialog_busy                     dd 0
 pag_current_prev_batch          rb 512
 pag_last_at_top                 dd 0
 pag_work_room_ptr               dd 0

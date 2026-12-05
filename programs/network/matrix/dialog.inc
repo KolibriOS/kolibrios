@@ -244,8 +244,8 @@ dialog_draw_leave_body:
 ;;============================================================================;;
 ; dialog_draw_delete_body ;///////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Draws the delete-dialog body: the message's first line, and the error if   ;;
-;? the last try failed.                                                       ;;
+;? Draws the delete-dialog body: the message's first line, then "Deleting..." ;;
+;? or the error if the last try failed.                                       ;;
 ;;============================================================================;;
 dialog_draw_delete_body:
         pushad
@@ -275,15 +275,25 @@ dialog_draw_delete_body:
         call     draw_text_ellipsized
 
 .error_line:
+        mov      edx, str_dg_deleting
+        mov      esi, str_dg_deleting.size
+        mov      ebp, [color_txt_secondary]
+        cmp      dword [dialog_busy], 0
+        jne      .status
         cmp      dword [delete_failed], 0
         je       .done
+        mov      edx, str_dg_delete_failed
+        mov      esi, str_dg_delete_failed.size
+        mov      ebp, COLOR_TXT_ERROR
+
+.status:
         mov      ecx, [dialog_left]
         add      ecx, DIALOG_PAD
         shl      ecx, 16
         mov      eax, [dialog_top]
         add      eax, DIALOG_DELETE_ERR_TOP
         add      ecx, eax
-        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_ERROR, str_dg_delete_failed, str_dg_delete_failed.size
+        mcall    SF_DRAW_TEXT, ecx, ebp, edx, esi
 
 .done:
         popad
@@ -460,6 +470,10 @@ dialog_draw:
 ;<      or to the dialog's confirm action.                                    ;;
 ;;============================================================================;;
 dialog_handle_key:
+; no input while the worker runs the dialog's job
+        cmp      dword [dialog_busy], 0
+        jne      mainloop
+
 ; forward to the edit box first (if join)
         cmp      dword [dialog_kind], DLG_JOIN
         jne      .check_special
@@ -515,6 +529,8 @@ dialog_handle_key:
 ;<      or to the dialog's confirm action.                                    ;;
 ;;============================================================================;;
 dialog_handle_button:
+        cmp      dword [dialog_busy], 0
+        jne      mainloop
         cmp      ah, BTN_DIALOG_CANCEL_ID
         je       .cancel
         cmp      ah, BTN_DIALOG_PRIMARY_ID
@@ -558,6 +574,8 @@ dialog_handle_button:
 ;? Routes mouse events to the dialog's edit box, if any.                      ;;
 ;;============================================================================;;
 dialog_handle_mouse:
+        cmp      dword [dialog_busy], 0
+        jne      .done
         cmp      dword [dialog_kind], DLG_JOIN
         jne      .done
 
@@ -566,3 +584,26 @@ dialog_handle_mouse:
 
 .done:
         ret
+
+
+;;============================================================================;;
+; dialog_job_done ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Takes the worker's answer to the open dialog's job: closes the dialog on   ;;
+;? success, otherwise shows its error.                                        ;;
+;;----------------------------------------------------------------------------;;
+;? Event handler, entered with jmp; it never returns.                         ;;
+;;============================================================================;;
+dialog_job_done:
+        mov      dword [action_result_ready], 0
+        mov      dword [dialog_busy], 0
+        cmp      dword [action_result], 0
+        jne      .failed
+        call     dialog_close
+        jmp      redraw
+
+.failed:
+        cmp      dword [dialog_kind], DLG_DELETE
+        jne      redraw
+        mov      dword [delete_failed], 1
+        jmp      redraw

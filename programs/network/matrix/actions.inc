@@ -201,19 +201,9 @@ send_clicked:
         jz       .clear_and_draw
 
 ; queue full: keep the text in the box
-        call     acquire_action_queue_lock
-        mov      eax, [action_queue_tail]
-        inc      eax
-        and      eax, ACTION_QUEUE_CAP - 1
-        mov      edx, [action_queue_head]
-        call     release_action_queue_lock
-        cmp      eax, edx
-        je       redraw
-
-; fill the free slot at the tail, only this thread writes there
-        mov      ebp, [action_queue_tail]
-        imul     ebp, sizeof.ActionJob
-        add      ebp, action_queue
+        call     action_slot
+        test     ebp, ebp
+        jz       redraw
         mov      dword [ebp + ActionJob.kind], ACTION_SEND
 
         call     acquire_state_lock
@@ -257,13 +247,7 @@ send_clicked:
         add      esp, sizeof.Message
         call     release_state_lock
 
-; hand the job to the worker
-        call     acquire_action_queue_lock
-        mov      eax, [action_queue_tail]
-        inc      eax
-        and      eax, ACTION_QUEUE_CAP - 1
-        mov      [action_queue_tail], eax
-        call     release_action_queue_lock
+        call     action_push
 
 .clear_and_draw:
         mov      [send_input_box.size], 0
@@ -531,39 +515,24 @@ delete_ask:
 ;;----------------------------------------------------------------------------;;
 ; delete_do_it ;//////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Deletes the delete dialog's message on the server, then marks it deleted   ;;
-;? here at once (the sync brings the same redaction later). On failure the    ;;
-;? dialog stays open with an error, to retry or cancel.                       ;;
+;? Queues the delete dialog's message for deleting; the dialog shows          ;;
+;? "Deleting..." until the worker answers (dialog_job_done).                  ;;
 ;;----------------------------------------------------------------------------;;
 ;? Event handler, entered with jmp; it never returns.                         ;;
 ;;============================================================================;;
 delete_do_it:
-        call     action_wait_idle
-        mov      eax, delete_room_id
-        mov      ebx, delete_event_id
-        call     matrix_redact_event
-        test     eax, eax
-        jz       .deleted
-        mov      dword [delete_failed], 1
-        jmp      redraw
-
-.deleted:
-        call     acquire_state_lock
-        mov      eax, delete_room_id
-        call     find_room_by_id
-        test     ebx, ebx
-        jz       .unlock
-        mov      eax, delete_event_id
-        call     find_message_by_event_id
-        test     ebx, ebx
-        jz       .unlock
-        test     dword [ebx + Message.flags], MESSAGE_FLAG_DELETED
-        jnz      .unlock
-        call     mark_message_deleted
-
-.unlock:
-        call     release_state_lock
-        call     dialog_close
+        call     action_slot
+        test     ebp, ebp
+        jz       redraw
+        mov      dword [ebp + ActionJob.kind], ACTION_DELETE
+        mov      esi, delete_room_id
+        lea      edi, [ebp + ActionJob.room_id]
+        call     copy_asciiz
+        mov      esi, delete_event_id
+        lea      edi, [ebp + ActionJob.text]
+        call     copy_asciiz
+        call     action_push
+        mov      dword [dialog_busy], 1
         jmp      redraw
 
 

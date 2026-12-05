@@ -510,11 +510,18 @@ action_worker_thread:
         mov      dword [action_busy], 1
         call     release_action_queue_lock
 
-        cmp      dword [action_current.kind], ACTION_SEND
+        mov      eax, [action_current.kind]
+        cmp      eax, ACTION_SEND
         jne      @f
         call     action_send
+        jmp      .job_done
 
   @@:
+        cmp      eax, ACTION_DELETE
+        jne      .job_done
+        call     action_delete
+
+.job_done:
         mov      dword [action_busy], 0
         jmp      .loop
 
@@ -676,4 +683,91 @@ action_send:
 .unlock:
         call     release_state_lock
         mov      dword [sync_dirty], 1
+        ret
+
+
+;;============================================================================;;
+; action_slot ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Finds the free job slot at the queue's tail, for the UI thread to fill.    ;;
+;;----------------------------------------------------------------------------;;
+;< OUT: ebp = ActionJob*, 0 if the queue is full                              ;;
+;;============================================================================;;
+action_slot:
+        push     eax ebx edx
+        call     acquire_action_queue_lock
+        mov      eax, [action_queue_tail]
+        mov      ebp, eax
+        inc      eax
+        and      eax, ACTION_QUEUE_CAP - 1
+        mov      edx, [action_queue_head]
+        call     release_action_queue_lock
+        cmp      eax, edx
+        je       .full
+
+; only the UI thread writes the slot at the tail
+        imul     ebp, sizeof.ActionJob
+        add      ebp, action_queue
+        jmp      .done
+
+.full:
+        xor      ebp, ebp
+
+.done:
+        pop      edx ebx eax
+        ret
+
+
+;;============================================================================;;
+; action_push ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Hands the slot from action_slot, now filled, to the worker.                ;;
+;;============================================================================;;
+action_push:
+        push     eax ebx
+        call     acquire_action_queue_lock
+        mov      eax, [action_queue_tail]
+        inc      eax
+        and      eax, ACTION_QUEUE_CAP - 1
+        mov      [action_queue_tail], eax
+        call     release_action_queue_lock
+        pop      ebx eax
+        ret
+
+
+;;============================================================================;;
+; action_delete ;/////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Deletes action_current's message on the server and marks it deleted here   ;;
+;? at once (the sync brings the same redaction later). Answers the dialog.    ;;
+;;============================================================================;;
+action_delete:
+        mov      eax, action_current.room_id
+        mov      ebx, action_current.text       ; event ID
+        call     matrix_redact_event
+        push     eax
+        test     eax, eax
+        jnz      .answer
+
+        call     acquire_state_lock
+        mov      eax, action_current.room_id
+        call     find_room_by_id
+        test     ebx, ebx
+        jz       .unlock
+        mov      eax, action_current.text
+        call     find_message_by_event_id
+        test     ebx, ebx
+        jz       .unlock
+        test     dword [ebx + Message.flags], MESSAGE_FLAG_DELETED
+        jnz      .unlock
+        call     mark_message_deleted
+
+.unlock:
+        call     release_state_lock
+        mov      dword [sync_dirty], 1
+
+.answer:
+        pop      eax
+        mov      [action_result], eax
+        mov      dword [action_result_ready], 1
         ret
