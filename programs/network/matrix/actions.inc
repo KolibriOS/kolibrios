@@ -671,6 +671,38 @@ edit_save:
 
 
 ;;============================================================================;;
+; edit_target_gone ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Tells whether the message being edited, or its room, is gone or deleted.   ;;
+;;----------------------------------------------------------------------------;;
+;< OUT: eax = 1 if so, 0 if not                                               ;;
+;;============================================================================;;
+edit_target_gone:
+        push     ebx edx
+        call     acquire_state_lock
+        mov      eax, edit_room_id
+        call     find_room_by_id
+        test     ebx, ebx
+        jz       .gone
+        mov      eax, edit_event_id
+        call     find_message_by_event_id
+        test     ebx, ebx
+        jz       .gone
+        test     dword [ebx + Message.flags], MESSAGE_FLAG_DELETED
+        jnz      .gone
+        xor      eax, eax
+        jmp      .done
+
+.gone:
+        mov      eax, 1
+
+.done:
+        call     release_state_lock
+        pop      edx ebx
+        ret
+
+
+;;============================================================================;;
 ;;----------------------------------------------------------------------------;;
 ; edit_cancel ;///////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;

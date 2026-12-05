@@ -296,6 +296,16 @@ mainloop:
         call     send_restore
 
   @@:
+; the message being edited was deleted, or its room left
+        cmp      dword [edit_active], 0
+        je       @f
+        call     edit_target_gone
+        test     eax, eax
+        jz       @f
+        call     edit_cancel
+        jmp      redraw
+
+  @@:
 ; the worker answered the login or the open dialog
         cmp      dword [action_result_ready], 0
         je       @f

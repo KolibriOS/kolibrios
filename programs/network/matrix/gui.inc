@@ -1064,6 +1064,46 @@ draw_room_status_strip:
 
 
 ;;============================================================================;;
+; draw_edit_mark ;////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws an accent bar left of the message being edited, if this is it.       ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Message* (its box in msg_box_top / msg_box_bottom)              ;;
+;;============================================================================;;
+draw_edit_mark:
+        cmp      dword [edit_active], 0
+        je       .done
+        pushad
+        lea      esi, [ebx + Message.event_id]
+        mov      edi, edit_event_id
+
+.compare:
+        mov      al, [esi]
+        cmp      al, [edi]
+        jne      .not_it
+        inc      esi
+        inc      edi
+        test     al, al
+        jnz      .compare
+
+        mov      ebx, [msg_box_left]
+        shl      ebx, 16
+        add      ebx, EDIT_MARK_W
+        mov      ecx, [msg_box_top]
+        mov      eax, [msg_box_bottom]
+        sub      eax, ecx
+        shl      ecx, 16
+        add      ecx, eax
+        mcall    SF_DRAW_RECT, ebx, ecx, COLOR_RAW_ACCENT
+
+.not_it:
+        popad
+
+.done:
+        ret
+
+
+;;============================================================================;;
 ; draw_edit_bar ;/////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Draws the edit mode bar between the chat and the input row.                ;;
@@ -1839,6 +1879,8 @@ draw_message_list:
         pop      edi ebx
 
 .draw_sender:
+        call     draw_edit_mark
+
 ; draw sender name
         call     draw_sender
         call     draw_timestamp
