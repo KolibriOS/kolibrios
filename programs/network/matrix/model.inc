@@ -62,6 +62,14 @@ struct Room
         last_event_ts   dd ?                    ; time of the newest timeline event, seconds
 ends
 
+struct ActionJob                                ; a request for the action worker
+        kind            dd ?                    ; ACTION_*
+        txn             dd ?
+        text_len        dd ?
+        room_id         rb ROOM_ID_MAX_LEN
+        text            rb SEND_INPUT_MAX * 3   ; UTF-8
+ends
+
 struct Member
         used            dd ?                    ; 0 = free slot, 1 = occupied
         mxid_len        dd ?

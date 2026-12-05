@@ -447,3 +447,107 @@ maybe_enqueue_pagination:
 .done:
         pop      ebx
         ret
+
+
+;;============================================================================;;
+; acquire_action_queue_lock / release_action_queue_lock ;/////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Serialises access to the action job queue.                                 ;;
+;;============================================================================;;
+acquire_action_queue_lock:
+        mov      eax, 1
+
+.spin:
+        xchg     eax, [action_queue_lock]
+        test     eax, eax
+        jz       .locked
+        mcall    SF_SLEEP, 1
+        mov      eax, 1
+        jmp      .spin
+
+.locked:
+        ret
+
+release_action_queue_lock:
+        mov      dword [action_queue_lock], 0
+        ret
+
+
+;;============================================================================;;
+; action_worker_thread ;//////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Runs the user's requests (ActionJob) one at a time, in queue order.        ;;
+;;============================================================================;;
+action_worker_thread:
+        DEBUGF   1, " . action worker started\n"
+
+.loop:
+        cmp      dword [action_worker_stack], STACK_CANARY
+        je       @f
+        DEBUGF   1, "!! action worker stack overflow !!\n"
+        mov      dword [action_worker_stack], STACK_CANARY
+
+  @@:
+        cmp      dword [action_stop], 0
+        jnz      .done
+
+; copy the job out under the queue lock
+        call     acquire_action_queue_lock
+        mov      eax, [action_queue_head]
+        cmp      eax, [action_queue_tail]
+        je       .idle
+
+        imul     esi, eax, sizeof.ActionJob
+        add      esi, action_queue
+        mov      edi, action_current
+        mov      ecx, sizeof.ActionJob
+        cld
+        rep      movsb
+
+        inc      eax
+        and      eax, ACTION_QUEUE_CAP - 1
+        mov      [action_queue_head], eax
+        call     release_action_queue_lock
+
+; no job kinds yet
+        jmp      .loop
+
+.idle:
+        call     release_action_queue_lock
+        mcall    SF_SLEEP, 1
+        jmp      .loop
+
+.done:
+        DEBUGF   1, " . action worker stopped\n"
+        mov      dword [action_worker_alive], 0
+        mov      dword [action_worker_tid], 0
+        mcall    SF_TERMINATE_PROCESS
+
+
+;;============================================================================;;
+; start_action_worker ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Starts the action worker thread.                                           ;;
+;;============================================================================;;
+start_action_worker:
+        cmp      dword [action_worker_tid], 0
+        jnz      .done
+
+        mov      dword [action_worker_alive], 1
+        mov      dword [action_worker_stack], STACK_CANARY
+
+        mcall    SF_CREATE_THREAD, SSF_CREATE_THREAD, action_worker_thread, \
+                 action_worker_stack + ACTION_WORKER_STACK_SIZE
+
+        cmp      eax, -1
+        jne      .created
+        mov      dword [action_worker_alive], 0
+        DEBUGF   1, " !Error: failed to create action worker\n"
+        jmp      .done
+
+.created:
+        mov      [action_worker_tid], eax
+        DEBUGF   1, " . action worker created, tid=%d\n", eax
+
+.done:
+        ret

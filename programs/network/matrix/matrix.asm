@@ -25,6 +25,8 @@ JSON_ARENA_SIZE_PAG                     equ 512 * 1024
 SYNC_WORKER_STACK_SIZE                  equ 16384 * 4
 PAG_WORKER_STACK_SIZE                   equ 16384 * 4
 PAG_QUEUE_CAP                           equ 4
+ACTION_WORKER_STACK_SIZE                equ 16384 * 4
+ACTION_QUEUE_CAP                        equ 8                   ; a power of 2
 SYNC_UI_TIMEOUT                         equ 20
 STACK_CANARY                            equ 0xDEADBEEF
 
@@ -224,6 +226,8 @@ START:
         call     alloc_response_buffer
         test     eax, eax
         jnz      exit
+
+        call     start_action_worker
 
 ; the login screen first (rooms come with the first sync)
         jmp      redraw
@@ -645,6 +649,7 @@ room_clicked:
 exit:
         DEBUGF   1, " . stopping sync worker (alive=%d)\n", [sync_worker_alive]
         mov      dword [sync_stop], 1
+        mov      dword [action_stop], 1
         mov      dword [wait_ticks], 0
 
 ; workers abort their own requests on sync_stop
@@ -652,6 +657,8 @@ exit:
         cmp      dword [sync_worker_alive], 0
         jne      .still_waiting
         cmp      dword [pag_worker_alive], 0
+        jne      .still_waiting
+        cmp      dword [action_worker_alive], 0
         je       .worker_stopped
 
 .still_waiting:
@@ -1005,6 +1012,13 @@ pag_queue_head                  dd 0
 pag_queue_tail                  dd 0
 pag_queue_lock                  dd 0
 pag_current_room_id             rb ROOM_ID_MAX_LEN
+
+action_stop                     dd 0
+action_worker_alive             dd 0
+action_worker_tid               dd 0
+action_queue_head               dd 0
+action_queue_tail               dd 0
+action_queue_lock               dd 0
 pag_current_prev_batch          rb 512
 pag_last_at_top                 dd 0
 pag_work_room_ptr               dd 0
@@ -1172,6 +1186,10 @@ sync_worker_stack               rb SYNC_WORKER_STACK_SIZE
 
 pag_context                     rb sizeof.network_context
 pag_worker_stack                rb PAG_WORKER_STACK_SIZE
+
+action_queue                    rb ACTION_QUEUE_CAP * sizeof.ActionJob
+action_current                  ActionJob
+action_worker_stack             rb ACTION_WORKER_STACK_SIZE
 
 ; buffers
 homeserver_url                  rb 512
