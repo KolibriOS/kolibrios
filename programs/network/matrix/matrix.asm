@@ -35,6 +35,7 @@ STACK_CANARY                            equ 0xDEADBEEF
 ACTION_SEND                             equ 1
 ACTION_DELETE                           equ 2
 ACTION_JOIN                             equ 3
+ACTION_LEAVE                            equ 4
 
 ; current_window
 WINDOW_LOGIN                            equ 0
@@ -916,7 +917,7 @@ str_menu_items                  db 'Copy', 0
 menu_actions_other              dd MENU_ACTION_COPY
 str_menu_items_own              db 'Copy', 13, 10, 'Delete', 0                  ; our own sent messages
 menu_actions_own                dd MENU_ACTION_COPY, MENU_ACTION_DELETE
-delete_failed                   dd 0
+dialog_failed                   dd 0
 redact_txn_counter              dd 0
 str_lmenu                       db 'LMENU', 0
 
@@ -988,6 +989,8 @@ szZ str_dg_delete_confirm,      'Delete'
 szZ str_dg_delete_failed,       "Couldn't delete the message. Try again?"
 szZ str_dg_deleting,            'Deleting...'
 szZ str_dg_joining,             'Joining...'
+szZ str_dg_leaving,             'Leaving...'
+szZ str_dg_leave_failed,        "Couldn't leave the room. Try again?"
 szZ str_redact_path_p2,         '/redact/'
 szZ str_not_sent,               'not sent'
 szZ str_dg_join_net_err,        'Could not reach the server'

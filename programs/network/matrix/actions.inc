@@ -53,8 +53,21 @@ join_clicked:
 ;;----------------------------------------------------------------------------;;
 ;;============================================================================;;
 leave_do_it:
+        call     action_slot
+        test     ebp, ebp
+        jz       redraw
+        mov      dword [ebp + ActionJob.kind], ACTION_LEAVE
+        mov      esi, leave_room_id
+        lea      edi, [ebp + ActionJob.room_id]
+        call     copy_asciiz
+        call     action_push
+        mov      dword [dialog_busy], 1
+        jmp      redraw
+
+
+leave_clicked:
 ; work on a copy of the room ID
-; the sync worker may remove this room and compact room_array while the requests below are in flight
+; the sync worker may move or remove the room while the dialog is open
         call     acquire_state_lock
         mov      esi, [active_room_ptr]
         test     esi, esi
@@ -64,43 +77,12 @@ leave_do_it:
         call     copy_asciiz
         call     release_state_lock
 
-; leave + forget on the server
-        call     action_wait_idle
-        mov      eax, leave_room_id
-        call     matrix_leave_room
-        test     eax, eax
-        jz       .do_forget
-
-        DEBUGF   1, "leave: API call failed, room not removed\n"
-        jmp      .done
-
-.do_forget:
-        mov      eax, leave_room_id
-        call     matrix_forget_room
-
-; local cleanup, unless sync has already removed the room
-        call     acquire_state_lock
-        mov      eax, leave_room_id
-        call     find_room_by_id
-        test     ebx, ebx
-        jz       .already_removed
-
-        call     remove_room
-        jmp      .unlock
-
-.already_removed:
-        DEBUGF   1, "leave: room already removed by sync\n"
+        mov      eax, DLG_LEAVE
+        call     dialog_open
+        jmp      redraw
 
 .unlock:
         call     release_state_lock
-
-.done:
-        jmp      redraw
-
-
-leave_clicked:
-        mov      eax, DLG_LEAVE
-        call     dialog_open
         jmp      redraw
 
 

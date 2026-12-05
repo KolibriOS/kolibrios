@@ -524,8 +524,14 @@ action_worker_thread:
 
   @@:
         cmp      eax, ACTION_JOIN
-        jne      .job_done
+        jne      @f
         call     action_join
+        jmp      .job_done
+
+  @@:
+        cmp      eax, ACTION_LEAVE
+        jne      .job_done
+        call     action_leave
 
 .job_done:
         mov      dword [action_busy], 0
@@ -592,27 +598,6 @@ action_idle:
         pop      ebx
 
 .done:
-        ret
-
-
-;;============================================================================;;
-; action_wait_idle ;//////////////////////////////////////////////////////////;;
-;;----------------------------------------------------------------------------;;
-;? Waits until the action worker has no job left.                             ;;
-;? For UI-thread requests that share send_context with it.                    ;;
-;;============================================================================;;
-action_wait_idle:
-        push     eax ebx
-
-.check:
-        call     action_idle
-        test     eax, eax
-        jz       .done
-        mcall    SF_SLEEP, 1
-        jmp      .check
-
-.done:
-        pop      ebx eax
         ret
 
 
@@ -788,6 +773,38 @@ action_delete:
 action_join:
         mov      eax, action_current.text
         call     matrix_join_room
+        mov      [action_result], eax
+        mov      dword [action_result_ready], 1
+        ret
+
+
+;;============================================================================;;
+; action_leave ;//////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Leaves and forgets action_current's room, removes it here unless sync      ;;
+;? already did, and answers the dialog.                                       ;;
+;;============================================================================;;
+action_leave:
+        mov      eax, action_current.room_id
+        call     matrix_leave_room
+        test     eax, eax
+        jnz      .answer
+
+        mov      eax, action_current.room_id
+        call     matrix_forget_room
+
+        call     acquire_state_lock
+        mov      eax, action_current.room_id
+        call     find_room_by_id
+        test     ebx, ebx
+        jz       @f
+        call     remove_room
+
+  @@:
+        call     release_state_lock
+        xor      eax, eax
+
+.answer:
         mov      [action_result], eax
         mov      dword [action_result_ready], 1
         ret

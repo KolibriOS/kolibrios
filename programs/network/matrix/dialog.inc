@@ -19,7 +19,7 @@
 ;;============================================================================;;
 dialog_open:
         mov      [dialog_kind], eax
-        mov      dword [delete_failed], 0
+        mov      dword [dialog_failed], 0
 
         cmp      eax, DLG_JOIN
         jne      .done
@@ -185,7 +185,8 @@ dialog_draw_frame:
 ;;============================================================================;;
 ; dialog_draw_leave_body ;////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Draws the leave-dialog body: a static question and the room name.          ;;
+;? Draws the leave-dialog body: a static question, the room name, then        ;;
+;? "Leaving..." or the error.                                                 ;;
 ;;============================================================================;;
 dialog_draw_leave_body:
         push     eax ebx ecx edx esi edi ebp
@@ -202,18 +203,19 @@ dialog_draw_leave_body:
         mov      ebp, [color_txt_secondary]
         mcall    SF_DRAW_TEXT, ecx, ebp, edx, esi
 
-; room name
-        mov      ebx, [active_room_ptr]
+; room name (called under the lock by draw_main_window)
+        mov      eax, leave_room_id
+        call     find_room_by_id
         test     ebx, ebx
-        jz       .done
+        jz       .status
 
         lea      edx, [ebx + Room.name]
         mov      esi, [ebx + Room.name_len]
         test     esi, esi
-        jz       .done
+        jz       .status
         dec      esi
         test     esi, esi
-        jz       .done
+        jz       .status
 
         mov      ecx, [dialog_left]
         add      ecx, DIALOG_PAD
@@ -235,6 +237,27 @@ dialog_draw_leave_body:
         shl      edi, 16
         add      ecx, edi
         mcall    SF_DRAW_TEXT, ecx, [color_txt_secondary], str_question_mark, str_question_mark.size
+
+.status:
+        mov      edx, str_dg_leaving
+        mov      esi, str_dg_leaving.size
+        mov      ebp, [color_txt_secondary]
+        cmp      dword [dialog_busy], 0
+        jne      @f
+        cmp      dword [dialog_failed], 0
+        je       .done
+        mov      edx, str_dg_leave_failed
+        mov      esi, str_dg_leave_failed.size
+        mov      ebp, COLOR_TXT_ERROR
+
+  @@:
+        mov      ecx, [dialog_left]
+        add      ecx, DIALOG_PAD
+        shl      ecx, 16
+        mov      eax, [dialog_top]
+        add      eax, DIALOG_LEAVE_STATUS_TOP
+        add      ecx, eax
+        mcall    SF_DRAW_TEXT, ecx, ebp, edx, esi
 
 .done:
         pop      ebp edi esi edx ecx ebx eax
@@ -280,7 +303,7 @@ dialog_draw_delete_body:
         mov      ebp, [color_txt_secondary]
         cmp      dword [dialog_busy], 0
         jne      .status
-        cmp      dword [delete_failed], 0
+        cmp      dword [dialog_failed], 0
         je       .done
         mov      edx, str_dg_delete_failed
         mov      esi, str_dg_delete_failed.size
@@ -509,7 +532,6 @@ dialog_handle_key:
         jmp      mainloop
 
 .confirm_leave:
-        call     dialog_close
         jmp      leave_do_it
 
 .confirm_join:
@@ -558,7 +580,6 @@ dialog_handle_button:
         jmp      mainloop
 
 .confirm_leave:
-        call     dialog_close
         jmp      leave_do_it
 
 .confirm_join:
@@ -609,7 +630,5 @@ dialog_job_done:
         jmp      redraw
 
 .failed:
-        cmp      dword [dialog_kind], DLG_DELETE
-        jne      redraw
-        mov      dword [delete_failed], 1
+        mov      dword [dialog_failed], 1
         jmp      redraw
