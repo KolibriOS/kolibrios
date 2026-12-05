@@ -1742,9 +1742,9 @@ matrix_send_message:
         mov      eax, [send_txn]
         call     itoa_decimal
 
-; convert the raw input into plain-text and HTML versions
-        pop      ecx                          ; message text length
-        pop      esi                          ; message text pointer
+; render the markdown to HTML for formatted_body
+        mov      esi, [esp + 4]               ; message text pointer
+        mov      ecx, [esp]                   ; message text length
         call     markdown_render_out
 
 ; build the request body
@@ -1753,8 +1753,9 @@ matrix_send_message:
         mov      esi, json_send_p1
         call     copy_asciiz
 
-        mov      esi, md_plain_buf
-        mov      ecx, [md_plain_len]
+; body is the markdown as typed
+        pop      ecx
+        pop      esi
         call     append_json_escaped
 
         mov      esi, json_send_p2

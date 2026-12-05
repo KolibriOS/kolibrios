@@ -806,7 +806,6 @@ style_runs                      rb sizeof.style_run * MAX_STYLE_RUNS
 md_current_style                dd 0
 md_run_start                    dd 0
 md_out_style                    dd 0
-md_plain_len                    dd 0
 md_html_len                     dd 0
 md_url_start                    dd 0
 md_body_base                    dd 0
@@ -1189,7 +1188,6 @@ notify_scratch                  rb NOTIFY_LINE_CHARS            ; one line in cp
 reply_line                      rb REPLY_LINE_MAX
 encrypted_room_ids              rb ROOM_ID_MAX_LEN * ENCRYPTED_ROOM_CAPACITY
 
-md_plain_buf                    rb SEND_INPUT_MAX * 3 + 1
 md_html_buf                     rb MD_HTML_BUF_SIZE
 
 ts_buf                          rb 8                          ; "HH:MM" + null terminator

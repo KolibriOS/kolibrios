@@ -341,21 +341,6 @@ md_emit_html_byte:
 
 
 ;;============================================================================;;
-; md_emit_plain_byte ;////////////////////////////////////////////////////////;;
-;;----------------------------------------------------------------------------;;
-;? Writes one byte to the plain output buffer verbatim.                       ;;
-;;----------------------------------------------------------------------------;;
-;> IN : al = byte to write                                                    ;;
-;>      ebp = plain output pointer                                            ;;
-;< OUT: ebp advanced                                                          ;;
-;;============================================================================;;
-md_emit_plain_byte:
-        mov     [ebp], al
-        inc     ebp
-        ret
-
-
-;;============================================================================;;
 ; md_trim_url_end ;///////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Trims trailing sentence punctuation from a URL span, honouring bracket     ;;
@@ -446,14 +431,13 @@ irp char, '.', ',', '!', ';', '?' {
 ;;============================================================================;;
 ; md_emit_url_anchor ;////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Appends a clickable URL to both output buffers. Trailing punctuation       ;;
+;? Appends a clickable URL to the HTML output. Trailing punctuation           ;;
 ;? that commonly follows a link (")", ".", ",", "]", "!", "?") is left        ;;
 ;? outside the link.                                                          ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = current scan position (URL end boundary)                        ;;
 ;< OUT: ebx = position after trimming                                         ;;
 ;<      edi = advanced past the emitted anchor                                ;;
-;<      ebp = advanced past the plain URL bytes                               ;;
 ;;============================================================================;;
 md_emit_url_anchor:
         push    eax ecx edx esi
@@ -501,20 +485,6 @@ md_emit_url_anchor:
         mov     esi, str_tag_a_end              ; </a>
         call    md_emit_html_str
 
-; URL bytes to the plain buffer (trimmed)
-        mov     ecx, [md_url_start]
-        mov     edx, [md_url_end]
-        mov     esi, [md_body_base]
-
-.plain_loop:
-        cmp     ecx, edx
-        jae     .plain_done
-        movzx   eax, byte [esi + ecx]
-        call    md_emit_plain_byte
-        inc     ecx
-        jmp     .plain_loop
-
-.plain_done:
 ; resume scan at trimmed URL end, so trailing bytes (like ")" or ".") get emitted
         mov     ebx, [md_url_end]
 
@@ -525,19 +495,17 @@ md_emit_url_anchor:
 ;;============================================================================;;
 ; markdown_render_out ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Renders a markdown message body into two parallel buffers: one plain,      ;;
-;? and one HTML.                                                              ;;
+;? Renders a markdown message body to HTML, for formatted_body.               ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : esi = body ptr                                                        ;;
 ;>      ecx = body length (trailing NUL excluded)                             ;;
-;< OUT: md_plain_len, md_html_len set; buffers NUL-terminated                 ;;
+;< OUT: md_html_buf NUL-terminated, md_html_len set                           ;;
 ;;============================================================================;;
 markdown_render_out:
-        push    ebx ebp edi esi
+        push    ebx edi esi
 
         mov     [md_body_base], esi
         mov     edi, md_html_buf
-        mov     ebp, md_plain_buf
         mov     dword [md_out_style], 0
         xor     ebx, ebx
 
@@ -579,7 +547,6 @@ markdown_render_out:
         jae     .flush_url
         movzx   eax, byte [esi + ebx]
         call    md_emit_html_byte
-        call    md_emit_plain_byte
         inc     ebx
         jmp     .loop
 
@@ -683,7 +650,6 @@ markdown_render_out:
 .literal:
         movzx   eax, byte [esi + ebx]
         call    md_emit_html_byte
-        call    md_emit_plain_byte
         inc     ebx
         jmp     .loop
 
@@ -700,11 +666,8 @@ markdown_render_out:
 
 .done:
         mov     byte [edi], 0
-        mov     byte [ebp], 0
         sub     edi, md_html_buf
         mov     [md_html_len], edi
-        sub     ebp, md_plain_buf
-        mov     [md_plain_len], ebp
 
-        pop     esi edi ebp ebx
+        pop     esi edi ebx
         ret
