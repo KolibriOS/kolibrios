@@ -507,9 +507,15 @@ action_worker_thread:
         inc      eax
         and      eax, ACTION_QUEUE_CAP - 1
         mov      [action_queue_head], eax
+        mov      dword [action_busy], 1
         call     release_action_queue_lock
 
-; no job kinds yet
+        cmp      dword [action_current.kind], ACTION_SEND
+        jne      @f
+        call     action_send
+
+  @@:
+        mov      dword [action_busy], 0
         jmp      .loop
 
 .idle:
@@ -550,4 +556,92 @@ start_action_worker:
         DEBUGF   1, " . action worker created, tid=%d\n", eax
 
 .done:
+        ret
+
+
+;;============================================================================;;
+; action_wait_idle ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Waits until the action worker has no job left.                             ;;
+;? For UI-thread requests that share send_context with it.                    ;;
+;;============================================================================;;
+action_wait_idle:
+        push     eax ebx
+
+.check:
+        cmp      dword [action_worker_alive], 0
+        je       .done
+        call     acquire_action_queue_lock
+        mov      eax, [action_queue_head]
+        sub      eax, [action_queue_tail]
+        or       eax, [action_busy]
+        call     release_action_queue_lock
+        test     eax, eax
+        jz       .done
+        mcall    SF_SLEEP, 1
+        jmp      .check
+
+.done:
+        pop      ebx eax
+        ret
+
+
+;;============================================================================;;
+; action_send ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Sends action_current's message, then confirms its local echo, or marks it  ;;
+;? not sent.                                                                  ;;
+;;============================================================================;;
+action_send:
+        mov      eax, [action_current.txn]
+        mov      [send_txn], eax
+        mov      ebx, action_current.room_id
+        mov      esi, action_current.text
+        mov      ecx, [action_current.text_len]
+        call     matrix_send_message
+        mov      ebp, eax
+
+        call     acquire_state_lock
+        mov      eax, action_current.room_id
+        call     find_room_by_id
+        test     ebx, ebx
+        jz       .unlock
+        mov      edi, ebx                       ; room
+        mov      eax, [action_current.txn]
+        call     find_pending_message
+        test     ebx, ebx
+        jz       .unlock                        ; sync already confirmed it
+        mov      esi, ebx                       ; the echo
+
+        test     ebp, ebp
+        jnz      .failed
+
+; sent: the echo takes the event ID, unless sync already brought the message
+        mov      ebx, edi
+        lea      eax, [send_context + network_context.ctx_event_id]
+        call     find_message_by_event_id
+        test     ebx, ebx
+        mov      ebx, edi
+        jnz      .drop_echo                     ; sync added its own copy
+
+        push     esi
+        lea      edi, [esi + Message.event_id]
+        lea      esi, [send_context + network_context.ctx_event_id]
+        call     copy_asciiz
+        pop      esi
+        and      dword [esi + Message.flags], not MESSAGE_FLAG_PENDING
+        mov      dword [esi + Message.txn_id], 0
+        jmp      .unlock
+
+.drop_echo:
+        call     remove_message
+        jmp      .unlock
+
+.failed:
+        DEBUGF   1, " !Error: failed to send message\n"
+        or       dword [esi + Message.flags], MESSAGE_FLAG_FAILED
+
+.unlock:
+        call     release_state_lock
+        mov      dword [sync_dirty], 1
         ret

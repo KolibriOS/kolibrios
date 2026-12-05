@@ -182,6 +182,7 @@ SIDEBAR_NOTICE_H                        equ (SIDEBAR_NOTICE_GAP + SIDEBAR_NOTICE
 TIMEZONE_OFFSET_MIN                     equ 0       ; fallback
 TIMESTAMP_WIDTH_CHARS                   equ 5       ; "HH:MM"
 TIMESTAMP_GAP_CHARS                     equ 1       ; space between sender name and timestamp
+SENDER_SUFFIX_CHARS                     equ 8       ; room after the name: "HH:MM" or "not sent"
 
 ;; --- login screen ---
 LOGIN_FIELD_WIDTH                       equ 260

@@ -716,7 +716,7 @@ format_timestamp:
 ;;============================================================================;;
 ; draw_timestamp ;////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Draws a message's timestamp in the chat window.                            ;;
+;? Draws a message's timestamp, or "not sent" for a failed echo.              ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Message*                                                        ;;
 ;>      edi = Y pixel (the sender line's Y)                                   ;;
@@ -726,24 +726,30 @@ format_timestamp:
 draw_timestamp:
         push    ebx edi
 
-        mov     eax, [ebx + Message.origin_ts]
-        test    eax, eax
-        jz      .done                                   ; no timestamp yet
-
-        call    format_timestamp
-
-; compute X position
+; X after the sender name
         mov      eax, [ds_drawn_len]
         imul     eax, FONT_CHAR_W
         add      eax, [chat_text_x]
         add      eax, TIMESTAMP_GAP_CHARS * FONT_CHAR_W
         shl      eax, 16
         add      eax, edi
-        mov      ecx, eax
+        push     eax
 
-        mov      edx, ts_buf
-        mov      esi, TIMESTAMP_WIDTH_CHARS
-        mcall    SF_DRAW_TEXT, ecx, [color_txt_secondary], edx, esi
+        mov      eax, [ebx + Message.origin_ts]
+        test     eax, eax
+        jz       .no_time
+
+        call     format_timestamp
+        pop      ecx
+        mcall    SF_DRAW_TEXT, ecx, [color_txt_secondary], ts_buf, TIMESTAMP_WIDTH_CHARS
+        jmp      .done
+
+; no time until the server confirms it
+.no_time:
+        pop      ecx
+        test     dword [ebx + Message.flags], MESSAGE_FLAG_FAILED
+        jz       .done
+        mcall    SF_DRAW_TEXT, ecx, COLOR_TXT_ERROR, str_not_sent, str_not_sent.size
 
 .done:
         pop     edi ebx
@@ -2245,7 +2251,7 @@ draw_sender:
 .have_name:
 ; leave room for the timestamp on the same line
         mov     eax, [chat_wrap_chars]
-        sub     eax, TIMESTAMP_WIDTH_CHARS + TIMESTAMP_GAP_CHARS
+        sub     eax, SENDER_SUFFIX_CHARS + TIMESTAMP_GAP_CHARS
         jns     @f
         xor     eax, eax
 

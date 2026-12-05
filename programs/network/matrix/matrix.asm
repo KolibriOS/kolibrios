@@ -30,6 +30,9 @@ ACTION_QUEUE_CAP                        equ 8                   ; a power of 2
 SYNC_UI_TIMEOUT                         equ 20
 STACK_CANARY                            equ 0xDEADBEEF
 
+; ActionJob.kind
+ACTION_SEND                             equ 1
+
 ; current_window
 WINDOW_LOGIN                            equ 0
 WINDOW_MAIN                             equ 1
@@ -63,6 +66,7 @@ MESSAGE_FLAG_EDITED                     equ 2
 MESSAGE_FLAG_PENDING                    equ 4       ; local echo
 MESSAGE_FLAG_EMOTE                      equ 8
 MESSAGE_FLAG_FILE                       equ 16
+MESSAGE_FLAG_FAILED                     equ 32      ; a local echo that was not sent
 MSG_ARRAY_INITIAL_CAPACITY              equ 16
 
 ; pagination limits
@@ -954,6 +958,7 @@ szZ str_dg_delete_title,        'Delete message?'
 szZ str_dg_delete_confirm,      'Delete'
 szZ str_dg_delete_failed,       "Couldn't delete the message. Try again?"
 szZ str_redact_path_p2,         '/redact/'
+szZ str_not_sent,               'not sent'
 szZ str_dg_join_net_err,        'Could not reach the server'
 szZ str_dg_join_parse_err,      'Unexpected server response'
 szZ str_dg_join_not_found,      'Room not found'
@@ -1019,6 +1024,7 @@ action_worker_tid               dd 0
 action_queue_head               dd 0
 action_queue_tail               dd 0
 action_queue_lock               dd 0
+action_busy                     dd 0        ; 1 while the worker runs a job
 pag_current_prev_batch          rb 512
 pag_last_at_top                 dd 0
 pag_work_room_ptr               dd 0
@@ -1169,9 +1175,7 @@ login_body_len                  dd 0
 user_id_len                     dd 0
 send_body_len                   dd 0
 send_txn_counter                dd 0
-input_utf8_len                  dd 0
 send_txn                        dd 0        ; transaction ID of the message being sent
-send_typed_len                  dd 0
 draw_dimmed                     dd 0
 send_retry_len                  dd 0
 
@@ -1213,7 +1217,6 @@ leave_room_id                   rb ROOM_ID_MAX_LEN
 delete_room_id                  rb ROOM_ID_MAX_LEN              ; the message the delete dialog is about
 delete_event_id                 rb EVENT_ID_MAX_LEN
 receipt_room_id                 rb ROOM_ID_MAX_LEN
-send_room_id                    rb ROOM_ID_MAX_LEN
 receipt_event_id                rb EVENT_ID_MAX_LEN
 badge_text                      rb 4                            ; "99+" and a NUL
 msg_hits                        rb MSG_HIT_MAX * sizeof.MsgHit

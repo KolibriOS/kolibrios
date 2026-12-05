@@ -1198,7 +1198,7 @@ confirm_local_echo:
         call     copy_asciiz
         mov      eax, [msg_origin_ts]
         mov      [ebx + Message.origin_ts], eax
-        and      dword [ebx + Message.flags], not MESSAGE_FLAG_PENDING
+        and      dword [ebx + Message.flags], not (MESSAGE_FLAG_PENDING or MESSAGE_FLAG_FAILED)
         mov      dword [ebx + Message.txn_id], 0
         mov      eax, 1
         jmp      .done
