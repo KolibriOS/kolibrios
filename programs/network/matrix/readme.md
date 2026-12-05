@@ -66,10 +66,9 @@ The current version of Matrix Client application (v0.1b) is using the Matrix Cli
 - Inbound `formatted_body` HTML parser is needed to show other clients's rich formatting.
 
 **Messages**
-- UI for editing or deleting your own messages.
-- Show replies, and open or download attachments.
+- Upload or download attachments.
 - E2EE support (Currently, this app supports unencrypted rooms only; encrypted rooms are not shown ).
 
 **Scrolling & timing**
-- As of now, timestamps show UTC until the first fresh event arrives and offset is inferred from a live message, since there's no way to read the system's UTC offset directly.
+- KolibriOS has no timezone setting, so the UTC offset is inferred by comparing the system clock with the server's `Date` header (or a live message, if the server sends none).
 - Pixel-based scrolling would be nice for smooth scrolling.

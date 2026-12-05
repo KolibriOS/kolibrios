@@ -188,6 +188,35 @@ build_auth_header:
 
 
 ;;============================================================================;;
+; tz_from_http ;//////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Sets the UTC offset from a response's Date header, if not set yet.         ;;
+;;----------------------------------------------------------------------------;;
+;> IN : edx = http_msg*                                                       ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+tz_from_http:
+        cmp      dword [tz_detected], 0
+        jnz      .done
+
+        push     eax esi
+        invoke   HTTP_find_header_field, edx, str_date_header
+        test     eax, eax
+        jz       .pop
+        mov      esi, eax
+        call     parse_http_date
+        test     eax, eax
+        jz       .pop
+        call     tz_from_utc
+
+.pop:
+        pop      esi eax
+
+.done:
+        ret
+
+
+;;============================================================================;;
 ; api_get ;///////////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Handles a GET request to the configured homeserver.                        ;;
@@ -263,6 +292,7 @@ api_get:
         jmp      .cleanup
 
 .check_status:
+        call     tz_from_http
         mov      eax, [edx + http_msg.status]
         mov      [ebp + network_context.ctx_http_status], eax
         cmp      eax, HTTP_OK
@@ -411,6 +441,8 @@ api_post:
         jmp      .cleanup
 
 .complete:
+        call     tz_from_http
+
 ; the status is left to the caller, which may need the error body
         mov      eax, [edx + http_msg.status]
         mov      [ebp + network_context.ctx_http_status], eax
@@ -554,6 +586,8 @@ api_put:
         jmp      .cleanup
 
 .complete:
+        call     tz_from_http
+
 ; the status is left to the caller, which may need the error body
         mov      eax, [edx + http_msg.status]
         mov      [ebp + network_context.ctx_http_status], eax

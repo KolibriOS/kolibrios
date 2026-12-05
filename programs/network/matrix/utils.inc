@@ -624,7 +624,7 @@ civil_to_days:
 ;;============================================================================;;
 ; tz_detect ;/////////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Detects the user's UTC offset.                                             ;;
+;? Detects the user's UTC offset from a fresh event.                          ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = Unix seconds (UTC) from the event                               ;;
 ;< OUT: none                                                                  ;;
@@ -644,99 +644,64 @@ tz_detect:
         cmp      eax, [tz_last_tried_sec]
         jbe      .done
         mov      [tz_last_tried_sec], eax
+        call     tz_from_utc
 
-        push     ebx ecx edx esi edi
+.done:
+        ret
 
-        mov      [tz_server_sec], eax
+
+;;============================================================================;;
+; tz_from_utc ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Sets the UTC offset from the local clock and a known UTC time.             ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = Unix seconds (UTC) of the current moment                        ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+tz_from_utc:
+        push     eax ebx ecx edx esi edi
 
 ; read local date
-        mcall    SF_GET_SYS_DATE
-
-        mov      ebx, eax
-        shr      ebx, 16
-        and      ebx, 0xFF              ; DD (BCD)
-        mov      ecx, eax
-        shr      ecx, 8
-        and      ecx, 0xFF              ; MM (BCD)
-        and      eax, 0xFF              ; YY (BCD)
-
-; decode DD
-        mov      edx, ebx
-        shr      edx, 4
-        and      ebx, 0x0F
-        imul     edx, 10
-        add      ebx, edx               ; day (binary)
-
-; decode MM
-        mov      edx, ecx
-        shr      edx, 4
-        and      ecx, 0x0F
-        imul     edx, 10
-        add      ecx, edx               ; month (binary)
-
-; decode YY
-        mov      edx, eax
-        shr      edx, 4
-        and      eax, 0x0F
-        imul     edx, 10
-        add      eax, edx               ; YY (binary)
-        cmp      eax, 70
+        mcall    SF_GET_SYS_DATE                ; 0x00DDMMYY (BCD)
+        mov      edi, eax
+        shr      eax, 16
+        call     bcd_to_bin
+        mov      ecx, eax                       ; day
+        mov      eax, edi
+        shr      eax, 8
+        call     bcd_to_bin
+        mov      ebx, eax                       ; month
+        mov      eax, edi
+        call     bcd_to_bin
+        add      eax, 2000                      ; 70..99 are 1970..1999
+        cmp      eax, 2070
         jb       @f
-        add      eax, 1900
-        jmp      .have_year
+        sub      eax, 100
 
   @@:
-        add      eax, 2000
-
-.have_year:
-        xchg     ebx, ecx               ; ebx = month, ecx = day
-        call     civil_to_days          ; eax = days since 1970
-
-        imul     eax, 86400
-        mov      [tz_local_days_sec], eax
+        call     civil_to_days
+        imul     edi, eax, 86400                ; local midnight
 
 ; read local time
-        mcall    SF_GET_SYS_TIME
+        mcall    SF_GET_SYS_TIME                ; 0x00SSMMHH (BCD)
+        mov      esi, eax
+        call     bcd_to_bin
+        imul     ebx, eax, 3600                 ; hours
+        mov      eax, esi
+        shr      eax, 8
+        call     bcd_to_bin
+        imul     eax, 60
+        add      ebx, eax                       ; + minutes
+        mov      eax, esi
+        shr      eax, 16
+        call     bcd_to_bin
+        add      ebx, eax                       ; + seconds
 
-        mov      ebx, eax
-        shr      ebx, 16                        ; SS (BCD)
-        mov      ecx, eax
-        shr      ecx, 8
-        and      ecx, 0xFF                      ; MM (BCD)
-        and      eax, 0xFF                      ; HH (BCD)
+; offset = local - UTC
+        lea      eax, [edi + ebx]
+        sub      eax, [esp + 20]                ; the saved eax
 
-; decode HH
-        mov      edx, eax
-        shr      edx, 4
-        and      eax, 0x0F
-        imul     edx, 10
-        add      eax, edx                       ; eax = hour
-
-; decode MM
-        mov      edx, ecx
-        shr      edx, 4
-        and      ecx, 0x0F
-        imul     edx, 10
-        add      ecx, edx                       ; ecx = minute
-
-; decode SS
-        mov      edx, ebx
-        shr      edx, 4
-        and      ebx, 0x0F
-        imul     edx, 10
-        add      ebx, edx                       ; ebx = second
-
-        imul     eax, 3600
-        imul     ecx, 60
-        add      eax, ecx
-        add      eax, ebx
-        add      eax, [tz_local_days_sec]       ; local_unix
-
-; offset = local_unix − server_unix
-        sub      eax, [tz_server_sec]
-
-; reject if outside ±14 h (50400 s)
-; clocking isn't clocking!
+; reject if outside +-14 h (50400 s)
         cmp      eax, 50400
         jg       .reject
         cmp      eax, -50400
@@ -765,15 +730,144 @@ tz_detect:
         mov      [timezone_offset_min], eax
         mov      dword [tz_detected], 1
         DEBUGF   1, "tz: offset=%d min\n", eax
-        pop      edi esi edx ecx ebx
+        pop      edi esi edx ecx ebx eax
         ret
 
 .reject:
         DEBUGF   1, "tz: rejected (offset out of range)\n"
-        pop      edi esi edx ecx ebx
+        pop      edi esi edx ecx ebx eax
         ret
 
+
+;;============================================================================;;
+; bcd_to_bin ;////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Converts a BCD byte to binary.                                             ;;
+;;----------------------------------------------------------------------------;;
+;> IN : al = BCD byte                                                         ;;
+;< OUT: eax = value                                                           ;;
+;;============================================================================;;
+bcd_to_bin:
+        push     edx
+        movzx    eax, al
+        mov      edx, eax
+        shr      edx, 4
+        and      eax, 0x0F
+        imul     edx, 10
+        add      eax, edx
+        pop      edx
+        ret
+
+
+;;============================================================================;;
+; parse_http_date ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Parses an HTTP date ("Sun, 06 Nov 1994 08:49:37 GMT").                     ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = date text                                                       ;;
+;< OUT: eax = Unix seconds (UTC), 0 if malformed                              ;;
+;;============================================================================;;
+parse_http_date:
+        push     ebx ecx edx esi edi ebp
+
+; skip the weekday
+        cmp      word [esi + 3], ', '
+        jne      .fail
+        add      esi, 5
+
+        mov      ecx, 2
+        call     parse_digits
+        cmp      dl, ' '
+        jne      .fail
+        mov      ebx, eax
+        shl      ebx, 8                         ; day in bh
+
+; month name to 1..12
+        lodsd
+        mov      edx, eax
+        shr      edx, 24
+        cmp      dl, ' '
+        jne      .fail
+        and      eax, 0x00FFFFFF
+        mov      edi, http_months
+        mov      ecx, 12
+        repne    scasd
+        jne      .fail
+        mov      bl, 12
+        sub      bl, cl                         ; month in bl
+
+        mov      ecx, 4
+        call     parse_digits
+        cmp      dl, ' '
+        jne      .fail
+        mov      edi, eax                       ; year
+
+; time of day in seconds
+        mov      ecx, 2
+        call     parse_digits
+        cmp      dl, ':'
+        jne      .fail
+        imul     ebp, eax, 3600
+        mov      ecx, 2
+        call     parse_digits
+        cmp      dl, ':'
+        jne      .fail
+        imul     eax, 60
+        add      ebp, eax
+        mov      ecx, 2
+        call     parse_digits
+        cmp      dl, ' '
+        jne      .fail
+        add      ebp, eax
+
+        mov      eax, edi
+        movzx    ecx, bh
+        movzx    ebx, bl
+        call     civil_to_days
+        imul     eax, 86400
+        add      eax, ebp
+        jmp      .done
+
+.fail:
+        xor      eax, eax
+
 .done:
+        pop      ebp edi esi edx ecx ebx
+        ret
+
+
+;;============================================================================;;
+; parse_digits ;//////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Parses a fixed number of decimal digits.                                   ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = text                                                            ;;
+;>      ecx = digit count                                                     ;;
+;< OUT: eax = value                                                           ;;
+;<      dl = byte after the digits, 0 if one is missing                       ;;
+;<      esi = past that byte                                                  ;;
+;? Clobbers ecx, edx.                                                         ;;
+;;============================================================================;;
+parse_digits:
+        xor      eax, eax
+
+.digit:
+        movzx    edx, byte [esi]
+        sub      edx, '0'
+        cmp      edx, 9
+        ja       .bad
+        inc      esi
+        imul     eax, 10
+        add      eax, edx
+        dec      ecx
+        jnz      .digit
+
+        mov      dl, [esi]
+        inc      esi
+        ret
+
+.bad:
+        xor      edx, edx
         ret
 
 

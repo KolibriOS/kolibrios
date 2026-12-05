@@ -769,22 +769,23 @@ import  boxlib, edit_box_draw,          'edit_box_draw',        \
 align 4
 json_imports:
 library jsonlib, '/kolibrios/lib/json.obj'
-import  jsonlib, json_init,          'json_init',               \
-                 json_parse,         'json_parse',              \
-                 json_parse_ex,      'json_parse_ex',           \
-                 json_value_free,    'json_value_free',         \
-                 json_value_free_ex, 'json_value_free_ex'
+import  jsonlib, json_init,                     'json_init',               \
+                 json_parse,                    'json_parse',              \
+                 json_parse_ex,                 'json_parse_ex',           \
+                 json_value_free,               'json_value_free',         \
+                 json_value_free_ex,            'json_value_free_ex'
 
 align 4
 http_imports:
 library httplib, 'http.obj'
-import  httplib, HTTP_get,           'get',                     \
-                  HTTP_post,         'post',                    \
-                  HTTP_put,          'put',                     \
-                  HTTP_send,         'send',                    \
-                  HTTP_receive,      'receive',                 \
-                  HTTP_free,         'free',                    \
-                  HTTP_disconnect,   'disconnect'
+import  httplib, HTTP_get,                      'get',                     \
+                  HTTP_post,                    'post',                    \
+                  HTTP_put,                     'put',                     \
+                  HTTP_send,                    'send',                    \
+                  HTTP_receive,                 'receive',                 \
+                  HTTP_free,                    'free',                    \
+                  HTTP_disconnect,              'disconnect',              \
+                  HTTP_find_header_field,       'find_header_field'
 
 
 ;------------------------------
@@ -1106,9 +1107,7 @@ wait_ticks                      dd 0
 
 timezone_offset_min             dd TIMEZONE_OFFSET_MIN
 tz_detected                     dd 0
-tz_server_sec                   dd 0
 tz_last_tried_sec               dd 0
-tz_local_days_sec               dd 0
 
 pag_worker_alive                dd 0
 pag_worker_tid                  dd 0
@@ -1240,6 +1239,11 @@ szZ key_topic,                  'topic'
 szZ key_errcode,                'errcode'
 szZ str_M_NOT_FOUND,            'M_NOT_FOUND'
 szZ str_M_FORBIDDEN,            'M_FORBIDDEN'
+
+; --- HTTP date ---
+szZ str_date_header,            'date'
+http_months                     dd 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', \
+                                   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
 
 ; --- API endpoints ---
 szZ str_wellknown_path,         '/.well-known/matrix/client'
