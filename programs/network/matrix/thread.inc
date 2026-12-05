@@ -518,8 +518,14 @@ action_worker_thread:
 
   @@:
         cmp      eax, ACTION_DELETE
-        jne      .job_done
+        jne      @f
         call     action_delete
+        jmp      .job_done
+
+  @@:
+        cmp      eax, ACTION_JOIN
+        jne      .job_done
+        call     action_join
 
 .job_done:
         mov      dword [action_busy], 0
@@ -768,6 +774,20 @@ action_delete:
 
 .answer:
         pop      eax
+        mov      [action_result], eax
+        mov      dword [action_result_ready], 1
+        ret
+
+
+;;============================================================================;;
+; action_join ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Joins the room in action_current.text and answers the dialog; a failure    ;;
+;? leaves its message in join_error_ptr/len.                                  ;;
+;;============================================================================;;
+action_join:
+        mov      eax, action_current.text
+        call     matrix_join_room
         mov      [action_result], eax
         mov      dword [action_result_ready], 1
         ret

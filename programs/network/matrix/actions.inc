@@ -19,35 +19,26 @@ join_do_it:
         cmp      dword [dialog_join_box.size], 0
         je       .empty
 
+        call     action_slot
+        test     ebp, ebp
+        jz       redraw
+        mov      dword [ebp + ActionJob.kind], ACTION_JOIN
+
 ; typed text is cp866, the server wants UTF-8
         mov      esi, dialog_join_input
         mov      ecx, [dialog_join_box.size]
-        mov      edi, input_utf8
+        lea      edi, [ebp + ActionJob.text]
         call     cp866_to_utf8
         mov      byte [edi], 0
 
-        call     action_wait_idle
-        mov      eax, input_utf8
-        call     matrix_join_room
-        test     eax, eax
-        jnz      .fail
-
-; clear and close
-        mov      dword [dialog_join_box.size], 0
-        mov      dword [dialog_join_box.pos], 0
-        mov      byte  [dialog_join_input], 0
-        mov      dword [join_error_ptr], 0
-        mov      dword [join_error_len], 0
-        call     dialog_close
+        call     action_push
+        mov      dword [dialog_busy], 1
         jmp      redraw
 
 .empty:
         mov      dword [join_error_ptr], str_dg_join_empty_err
         mov      eax, str_dg_join_empty_err.size
         mov      [join_error_len], eax
-        jmp      redraw
-
-.fail:
         jmp      redraw
 
 join_clicked:

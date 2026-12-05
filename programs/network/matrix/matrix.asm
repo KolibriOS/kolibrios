@@ -34,6 +34,7 @@ STACK_CANARY                            equ 0xDEADBEEF
 ; ActionJob.kind
 ACTION_SEND                             equ 1
 ACTION_DELETE                           equ 2
+ACTION_JOIN                             equ 3
 
 ; current_window
 WINDOW_LOGIN                            equ 0
@@ -986,6 +987,7 @@ szZ str_dg_delete_title,        'Delete message?'
 szZ str_dg_delete_confirm,      'Delete'
 szZ str_dg_delete_failed,       "Couldn't delete the message. Try again?"
 szZ str_dg_deleting,            'Deleting...'
+szZ str_dg_joining,             'Joining...'
 szZ str_redact_path_p2,         '/redact/'
 szZ str_not_sent,               'not sent'
 szZ str_dg_join_net_err,        'Could not reach the server'

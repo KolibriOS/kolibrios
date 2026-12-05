@@ -325,19 +325,25 @@ dialog_draw_join_body:
         push     dword dialog_join_box
         call     [edit_box_draw]
 
-; error line, if any
+; "Joining..." while busy, else the error, if any
+        mov      edx, str_dg_joining
+        mov      esi, str_dg_joining.size
+        mov      ebp, [color_txt_secondary]
+        cmp      dword [dialog_busy], 0
+        jne      .status
         mov      edx, [join_error_ptr]
         test     edx, edx
         jz       .done
-
         mov      esi, [join_error_len]
+        mov      ebp, COLOR_TXT_ERROR
+
+.status:
         mov      ecx, [dialog_left]
         add      ecx, DIALOG_PAD
         shl      ecx, 16
         mov      eax, [dialog_top]
         add      eax, DIALOG_JOIN_ERR_TOP
         add      ecx, eax
-        mov      ebp, COLOR_TXT_ERROR
         mcall    SF_DRAW_TEXT, ecx, ebp, edx, esi
 
 .done:
