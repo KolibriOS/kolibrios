@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 KolibriOS team
+
+# Check a pull request's title and description against CONTRIBUTING.md.
+
+name: 'check-pr-desc'
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+    branches:
+      - 'main'
+
+jobs:
+  check-pr-desc:
+    name: 'Check the PR description against CONTRIBUTING.md'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install the markdown parser
+        run: python3 -m pip install --break-system-packages markdown-it-py==4.3.0
+
+      - name: Check the PR description
+        env:
+          PR_TITLE: ${{ gitea.event.pull_request.title }}
+          PR_BODY: ${{ gitea.event.pull_request.body }}
+          PR_NUMBER: ${{ gitea.event.pull_request.number }}
+        run: ./_tools/check_patch.py --description
