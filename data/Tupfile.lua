@@ -955,7 +955,8 @@ for i,v in ipairs(img_files) do
 end
 
 -- generate tup rule for kolibri.img
-tup.definerule{inputs = input_deps, command = make_img_command1, outputs = {"kolibri.img"}}
+-- (in tup's Lua `+=` collects the parts in a table, the rule needs one string)
+tup.definerule{inputs = input_deps, command = table.concat(make_img_command1), outputs = {"kolibri.img"}}
 
 -- generate command and dependencies for mkisofs
 iso_files_list = ""

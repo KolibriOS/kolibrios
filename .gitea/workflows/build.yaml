@@ -27,7 +27,7 @@ jobs:
     steps:
       # full history is needed for the revision id (commit count)
       - name: Checkout
-        uses: builtin:checkout
+        uses: actions/checkout@v4
         with:
           submodules: true
           fetch-depth: 0
@@ -271,7 +271,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: builtin:checkout
+        uses: actions/checkout@v4
 
       - name: Download artifacts
         uses: actions/download-artifact@v8
