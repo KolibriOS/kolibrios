@@ -1,0 +1,409 @@
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;                                                             ;;
+;; Copyright (C) KolibriOS team 2026. All rights reserved.     ;;
+;; Distributed under terms of the GNU General Public License   ;;
+;;                                                             ;;
+;;              GNU GENERAL PUBLIC LICENSE                     ;;
+;;                 Version 2, June 1991                        ;;
+;;                                                             ;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+
+;;============================================================================;;
+; acquire_transfer_lock ;/////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Locks the transfers table. Clobbers eax.                                   ;;
+;;============================================================================;;
+acquire_transfer_lock:
+        push     ebx                                            ; mcall sets it
+        mov      eax, 1
+
+.spin:
+        xchg     eax, [transfer_lock]
+        test     eax, eax
+        jz       .locked
+        mcall    SF_SLEEP, 1
+        mov      eax, 1
+        jmp      .spin
+
+.locked:
+        pop      ebx
+        ret
+
+release_transfer_lock:
+        mov      dword [transfer_lock], 0
+        ret
+
+
+;;============================================================================;;
+; transfer_queue ;////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Queues a download of the pending file (download_* buffers) to save_path,   ;;
+;? starting the transfer worker if needed. On the UI thread.                  ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+transfer_queue:
+        pushad
+        call     start_transfer_worker
+        call     acquire_transfer_lock
+        call     transfer_slot
+        test     edi, edi
+        jz       .full
+
+        inc      dword [transfer_seq]
+        mov      eax, [transfer_seq]
+        mov      [edi + Transfer.seq], eax
+        mov      dword [edi + Transfer.received], 0
+        mov      dword [edi + Transfer.total], -1
+        mov      ebx, edi
+        mov      esi, download_room_id
+        lea      edi, [ebx + Transfer.room_id]
+        call     copy_asciiz
+        mov      esi, download_event_id
+        lea      edi, [ebx + Transfer.event_id]
+        call     copy_asciiz
+        mov      esi, download_link
+        lea      edi, [ebx + Transfer.link]
+        call     copy_asciiz
+        mov      esi, save_path
+        lea      edi, [ebx + Transfer.path]
+        call     copy_asciiz
+        mov      dword [ebx + Transfer.state], TRANSFER_QUEUED
+        call     release_transfer_lock
+        DEBUGF   1, " . download: queued %s\n", save_path
+        popad
+        ret
+
+.full:
+        call     release_transfer_lock
+        DEBUGF   1, " !Error: download: %u transfers already waiting\n", TRANSFER_MAX
+        popad
+        ret
+
+
+;;============================================================================;;
+; transfer_slot ;/////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Finds a slot for a new transfer: a free one, else the oldest finished one. ;;
+;? The caller holds transfer_lock.                                            ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: edi = Transfer*, or 0 if all are waiting or running                   ;;
+;;============================================================================;;
+transfer_slot:
+        push     eax ecx esi
+        xor      edi, edi
+        or       eax, -1                                        ; oldest seq so far
+        mov      esi, transfers
+        mov      ecx, TRANSFER_MAX
+
+.next:
+        cmp      dword [esi + Transfer.state], TRANSFER_FREE
+        je       .free
+        cmp      dword [esi + Transfer.state], TRANSFER_DONE
+        jb       .skip                                          ; waiting or running
+        cmp      [esi + Transfer.seq], eax
+        jae      .skip
+        mov      eax, [esi + Transfer.seq]
+        mov      edi, esi
+
+.skip:
+        add      esi, sizeof.Transfer
+        dec      ecx
+        jnz      .next
+        jmp      .done
+
+.free:
+        mov      edi, esi
+
+.done:
+        pop      esi ecx eax
+        ret
+
+
+;;============================================================================;;
+; transfer_worker_thread ;////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Runs the queued transfers one at a time, oldest first, on its own          ;;
+;? connection, so a big file never holds up messages.                         ;;
+;;============================================================================;;
+transfer_worker_thread:
+        DEBUGF   1, " . transfer worker started\n"
+
+.loop:
+        cmp      dword [transfer_worker_stack], STACK_CANARY
+        je       @f
+        DEBUGF   1, "!! transfer worker stack overflow !!\n"
+        mov      dword [transfer_worker_stack], STACK_CANARY
+
+  @@:
+        cmp      dword [sync_stop], 0
+        jnz      .done
+
+; the oldest waiting one
+        call     acquire_transfer_lock
+        xor      ebx, ebx
+        or       eax, -1
+        mov      esi, transfers
+        mov      ecx, TRANSFER_MAX
+
+.find:
+        cmp      dword [esi + Transfer.state], TRANSFER_QUEUED
+        jne      .find_next
+        cmp      [esi + Transfer.seq], eax
+        jae      .find_next
+        mov      eax, [esi + Transfer.seq]
+        mov      ebx, esi
+
+.find_next:
+        add      esi, sizeof.Transfer
+        dec      ecx
+        jnz      .find
+        test     ebx, ebx
+        jz       .idle
+
+; running: the UI leaves the slot alone, so it is read without the lock
+        mov      dword [ebx + Transfer.state], TRANSFER_RUNNING
+        call     release_transfer_lock
+        call     transfer_download
+        mov      ecx, TRANSFER_DONE
+        test     eax, eax
+        jz       @f
+        mov      ecx, TRANSFER_FAILED
+
+  @@:
+        call     acquire_transfer_lock
+        mov      [ebx + Transfer.state], ecx
+        call     release_transfer_lock
+        jmp      .loop
+
+.idle:
+        call     release_transfer_lock
+        mcall    SF_SLEEP, 5
+        jmp      .loop
+
+.done:
+        DEBUGF   1, " . transfer worker stopped\n"
+        mov      dword [transfer_worker_alive], 0
+        mov      dword [transfer_worker_tid], 0
+        mcall    SF_TERMINATE_PROCESS
+
+
+;;============================================================================;;
+; start_transfer_worker ;/////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Starts the transfer worker thread, on the first transfer.                  ;;
+;;============================================================================;;
+start_transfer_worker:
+        cmp      dword [transfer_worker_tid], 0
+        jnz      .done
+
+        mov      dword [transfer_worker_alive], 1
+        mov      dword [transfer_worker_stack], STACK_CANARY
+
+        mcall    SF_THREAD_CONTROL, SSF_CREATE_THREAD, transfer_worker_thread, \
+                 transfer_worker_stack + TRANSFER_WORKER_STACK_SIZE
+
+        cmp      eax, -1
+        jne      .created
+        mov      dword [transfer_worker_alive], 0
+        DEBUGF   1, " !Error: failed to create transfer worker\n"
+        jmp      .done
+
+.created:
+        mov      [transfer_worker_tid], eax
+
+.done:
+        ret
+
+
+;;============================================================================;;
+; transfer_download ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Downloads a file to its path, writing each 512 KiB buffer of http.obj as   ;;
+;? it fills, so memory use doesn't grow with the file. The file is created    ;;
+;? only once the server answers 200, and removed if the download fails.       ;;
+;? Gives up once sync_stop is set (exit).                                     ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Transfer* (running)                                             ;;
+;< OUT: eax = 0 if saved, -1 if not                                           ;;
+;;============================================================================;;
+transfer_download:
+        pushad
+        mov      ebp, transfer_context
+        mov      dword [transfer_written], 0
+        mov      dword [transfer_created], 0
+        mov      dword [transfer_header_ok], 0
+
+; /_matrix/client/v1/media/download/server/id, on our own homeserver
+        mov      esi, str_media_download_path
+        lea      edi, [ebp + network_context.ctx_path]
+        call     copy_asciiz
+        lea      esi, [ebx + Transfer.link]
+        call     copy_asciiz
+        lea      eax, [ebp + network_context.ctx_path]
+        call     build_api_url
+        mov      esi, eax
+        call     build_auth_header
+        invoke   HTTP_get, esi, 0, FLAG_STREAM or FLAG_REUSE_BUFFER, eax
+        test     eax, eax
+        jz       .no_connection
+        mov      [transfer_http], eax
+
+.receive:
+        cmp      dword [sync_stop], 0
+        jne      .stopped
+        invoke   HTTP_receive, [transfer_http]
+        mov      edx, [transfer_http]
+        test     [edx + http_msg.flags], 0xFFFF0000             ; FLAG_*_ERROR and the like
+        jnz      .http_error
+        test     [edx + http_msg.flags], FLAG_GOT_HEADER
+        jz       .wait
+
+; nothing is written unless the server sends the file
+        cmp      dword [transfer_header_ok], 0
+        jne      .progress
+        mov      ecx, [edx + http_msg.status]
+        cmp      ecx, HTTP_OK
+        jne      .bad_status
+        mov      dword [transfer_header_ok], 1
+        or       ecx, -1
+        test     [edx + http_msg.flags], FLAG_CONTENT_LENGTH
+        jz       @f
+        mov      ecx, [edx + http_msg.content_length]
+
+  @@:
+        mov      [ebx + Transfer.total], ecx
+
+.progress:
+        mov      ecx, [edx + http_msg.content_received]
+        mov      [ebx + Transfer.received], ecx
+
+; 0: the buffer is full or the file complete
+.wait:
+        test     eax, eax
+        jz       .buffer_ready
+        push     ebx                                            ; the Transfer: mcall sets ebx
+        mcall    SF_SLEEP, 1
+        pop      ebx
+        jmp      .receive
+
+.buffer_ready:
+        cmp      dword [transfer_header_ok], 0
+        je       .http_error
+        call     transfer_write
+        test     eax, eax
+        jnz      .write_error
+        test     [edx + http_msg.flags], FLAG_GOT_ALL_DATA
+        jz       .receive
+        lea      esi, [ebx + Transfer.path]
+        DEBUGF   1, " . download: saved %u bytes to %s\n", [transfer_written], esi
+        xor      eax, eax
+        jmp      .free
+
+.bad_status:
+        lea      esi, [ebx + Transfer.link]
+        DEBUGF   1, " !Error: download: HTTP status %u for %s\n", ecx, esi
+        jmp      .failed
+
+.http_error:
+        DEBUGF   1, " !Error: download: transfer failed, flags 0x%x\n", [edx + http_msg.flags]
+        jmp      .failed
+
+.write_error:
+        DEBUGF   1, " !Error: download: can't write the file (error %d)\n", eax
+        jmp      .failed
+
+.stopped:
+        DEBUGF   1, " . download: stopped at exit\n"
+
+.failed:
+        call     transfer_remove_partial
+        or       eax, -1
+
+.free:
+        push     eax
+        invoke   HTTP_free, [transfer_http]
+        pop      eax
+        jmp      .done
+
+.no_connection:
+        DEBUGF   1, " !Error: download: can't connect\n"
+        or       eax, -1
+
+.done:
+        mov      [esp + 28], eax
+        popad
+        ret
+
+
+;;============================================================================;;
+; transfer_write ;////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Writes what http.obj received since the last write, from the start of its  ;;
+;? (reused) buffer: creates the file the first time, then appends.            ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Transfer*                                                       ;;
+;>      edx = http_msg*                                                       ;;
+;< OUT: eax = 0 if written, else the file system error (-1: disk full)        ;;
+;;============================================================================;;
+transfer_write:
+        push     ebx ecx
+        mov      ecx, [edx + http_msg.content_received]
+        sub      ecx, [transfer_written]
+        mov      eax, SSF_WRITE_FILE
+        cmp      dword [transfer_created], 0
+        jne      @f
+        mov      eax, SSF_CREATE_FILE                           ; or replace
+
+  @@:
+        mov      [transfer_file_req], eax
+        mov      eax, [transfer_written]
+        mov      [transfer_file_req + 4], eax                   ; offset
+        mov      [transfer_file_req + 12], ecx
+        mov      eax, [edx + http_msg.content_ptr]
+        mov      [transfer_file_req + 16], eax
+        lea      eax, [ebx + Transfer.path]
+        mov      [transfer_file_req.path], eax
+        mcall    SF_FILE, transfer_file_req
+        test     eax, eax
+        jnz      .done
+        mov      dword [transfer_created], 1
+        add      [transfer_written], ebx
+        cmp      ebx, ecx
+        je       .done
+        or       eax, -1                                        ; only part of it fit
+
+.done:
+        pop      ecx ebx
+        ret
+
+
+;;============================================================================;;
+; transfer_remove_partial ;///////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Deletes a download's file if it was created: it is incomplete.             ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Transfer*                                                       ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+transfer_remove_partial:
+        pushad
+        cmp      dword [transfer_created], 0
+        je       .done
+        mov      edi, transfer_file_req
+        xor      eax, eax
+        mov      ecx, 5
+        cld
+        rep      stosd
+        mov      dword [transfer_file_req], SSF_DELETE
+        lea      eax, [ebx + Transfer.path]
+        mov      [transfer_file_req.path], eax
+        mcall    SF_FILE, transfer_file_req
+        DEBUGF   1, " . download: partial file removed (%d)\n", eax
+
+.done:
+        popad
+        ret

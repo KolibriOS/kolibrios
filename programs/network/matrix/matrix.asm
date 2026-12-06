@@ -26,6 +26,7 @@ SYNC_WORKER_STACK_SIZE                  equ 16384 * 4
 PAG_WORKER_STACK_SIZE                   equ 16384 * 4
 PAG_QUEUE_CAP                           equ 4
 ACTION_WORKER_STACK_SIZE                equ 16384 * 4
+TRANSFER_WORKER_STACK_SIZE              equ 16384 * 4
 ACTION_QUEUE_CAP                        equ 8                   ; a power of 2
 SYNC_UI_TIMEOUT                         equ 20
 BUSY_UI_TIMEOUT                         equ 2                   ; while a dialog waits for the worker
@@ -70,6 +71,15 @@ MEDIA_SERVER_MAX                        equ 255     ; mxc://server/id
 MEDIA_ID_MAX                            equ 255
 FILE_NAME_MAX                           equ 255
 SAVE_PATH_MAX                           equ 4096
+MEDIA_LINK_MAX                          equ MEDIA_SERVER_MAX + MEDIA_ID_MAX + 2   ; "server/id" and NUL
+
+; transfers
+TRANSFER_MAX                            equ 8
+TRANSFER_FREE                           equ 0
+TRANSFER_QUEUED                         equ 1
+TRANSFER_RUNNING                        equ 2
+TRANSFER_DONE                           equ 3
+TRANSFER_FAILED                         equ 4
 
 ; MediaInfo kinds, from the msgtype
 MEDIA_FILE                              equ 0
@@ -180,6 +190,7 @@ include "json.inc"
 include "mapper.inc"
 include "utils.inc"
 include "network.inc"
+include "transfer.inc"
 
 START:
 
@@ -760,6 +771,8 @@ exit:
         jne      .still_waiting
         cmp      dword [pag_worker_alive], 0
         jne      .still_waiting
+        cmp      dword [transfer_worker_alive], 0
+        jne      .still_waiting
         cmp      dword [action_worker_alive], 0
         je       .worker_stopped
 
@@ -1000,6 +1013,13 @@ save_dialog_filter              dd 0                            ; no filter
 save_dialog_area_name           db 'FFFFFFFF_open_dialog', 0    ; the PID goes in
 save_dialog_ready               dd 0                            ; 1: proc_lib loaded
 file_info_req                   dd SSF_GET_INFO, 0, 0, 0, file_info_buf
+                                db 0
+.path                           dd 0
+transfer_lock                   dd 0
+transfer_seq                    dd 0
+transfer_worker_tid             dd 0
+transfer_worker_alive           dd 0
+transfer_file_req               dd 0, 0, 0, 0, 0                ; sysfn 70.2 / 70.3 / 70.8
                                 db 0
 .path                           dd 0
 align 4
@@ -1338,6 +1358,7 @@ szZ str_size_mb,                ' MB'
 szZ str_size_gb,                ' GB'
 szZ str_icons_path,             '/sys/icons18.png'
 szZ str_opendial_path,          '/sys/File Managers/opendial'
+szZ str_media_download_path,    '/_matrix/client/v1/media/download/'
 szZ str_save_default_dir,       '/tmp0/1/'
 szZ bad_name_chars,             '/\:*?"<>|'
 szZ str_icon_ini_path,          '/sys/File managers/icon2ext.ini'
@@ -1429,6 +1450,8 @@ pag_worker_stack                rb PAG_WORKER_STACK_SIZE
 action_queue                    rb ACTION_QUEUE_CAP * sizeof.ActionJob
 action_current                  ActionJob
 action_worker_stack             rb ACTION_WORKER_STACK_SIZE
+transfer_context                rb sizeof.network_context
+transfer_worker_stack           rb TRANSFER_WORKER_STACK_SIZE
 
 ; buffers
 homeserver_url                  rb 512
@@ -1486,6 +1509,14 @@ save_dialog_dir                 rb SAVE_PATH_MAX
 save_path                       rb SAVE_PATH_MAX                        ; chosen in the Save dialog, cp866
 replace_path                    rb SAVE_PATH_MAX * 3                    ; save_path in UTF-8, for the replace dialog
 file_info_buf                   rb 40
+download_room_id                rb ROOM_ID_MAX_LEN                      ; the file asked for, until it is queued
+download_event_id               rb EVENT_ID_MAX_LEN
+download_link                   rb MEDIA_LINK_MAX
+transfers                       rb TRANSFER_MAX * sizeof.Transfer
+transfer_http                   dd ?                                    ; the transfer worker's request
+transfer_written                dd ?
+transfer_created                dd ?                                    ; 1: the file exists
+transfer_header_ok              dd ?                                    ; 1: status 200 seen
 save_name                       rb FILE_NAME_MAX + 1
 encrypted_room_ids              rb ROOM_ID_MAX_LEN * ENCRYPTED_ROOM_CAPACITY
 

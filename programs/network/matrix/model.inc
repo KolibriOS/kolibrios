@@ -50,6 +50,17 @@ struct FileHit                                  ; where a download button was dr
         top             dd ?
 ends
 
+struct Transfer                                 ; a download (later an upload), TRANSFER_* state
+        state           dd ?
+        seq             dd ?                    ; queue order
+        received        dd ?                    ; bytes so far
+        total           dd ?                    ; bytes, -1 if unknown
+        room_id         rb ROOM_ID_MAX_LEN      ; the file's message
+        event_id        rb EVENT_ID_MAX_LEN
+        link            rb MEDIA_LINK_MAX       ; "server/id"
+        path            rb SAVE_PATH_MAX        ; cp866
+ends
+
 struct Room
         id              rb ROOM_ID_MAX_LEN
         id_len          dd ?

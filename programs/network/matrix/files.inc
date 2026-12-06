@@ -268,7 +268,7 @@ file_button_click:
 ; file_download_start ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Downloads a file message's file, from its button or the menu's Download:   ;;
-;? asks where to save it. For now it only logs the path.                      ;;
+;? asks where to save it, then queues it.                                     ;;
 ;? On the UI thread, without state_lock: the dialog waits for the user.       ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = the message's body_ptr                                          ;;
@@ -282,6 +282,9 @@ file_download_start:
         mov      ebx, [active_room_ptr]
         test     ebx, ebx
         jz       .unlock
+        lea      esi, [ebx + Room.id]
+        mov      edi, download_room_id
+        call     copy_asciiz
         call     find_message_by_body
         test     ebx, ebx
         jz       .unlock
@@ -290,6 +293,15 @@ file_download_start:
         call     message_can_download
         test     eax, eax
         jz       .unlock
+
+; what to download: kept until the path is chosen
+        lea      esi, [ebx + Message.event_id]
+        mov      edi, download_event_id
+        call     copy_asciiz
+        mov      esi, [ebx + Message.media_ptr]
+        add      esi, sizeof.MediaInfo
+        mov      edi, download_link
+        call     copy_asciiz
 
 ; the sender chose the name: clean it before suggesting it
         mov      eax, [ebx + Message.media_ptr]
@@ -340,10 +352,10 @@ file_download_start:
 ; download_begin ;////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Starts downloading to save_path, once it is chosen (and a file there may   ;;
-;? be replaced). For now it only logs the path.                               ;;
+;? be replaced).                                                              ;;
 ;;============================================================================;;
 download_begin:
-        DEBUGF   1, " . download: save as %s\n", save_path
+        call     transfer_queue
         ret
 
 
