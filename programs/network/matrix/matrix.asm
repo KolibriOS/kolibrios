@@ -72,6 +72,8 @@ MEDIA_ID_MAX                            equ 255
 FILE_NAME_MAX                           equ 255
 SAVE_PATH_MAX                           equ 4096
 MEDIA_LINK_MAX                          equ MEDIA_SERVER_MAX + MEDIA_ID_MAX + 2   ; "server/id" and NUL
+UPLOAD_MAX                              equ 50 * 1024 * 1024    ; until the server's own limit is asked
+FILE_ATTR_FOLDER                        equ 0x10                ; sysfn 70.5 attributes
 
 ; transfers
 TRANSFER_MAX                            equ 8
@@ -248,7 +250,7 @@ START:
         mov      [cursor_hand], eax
 
         call     icons_load
-        call     save_dialog_init
+        call     file_dialog_init
 
         mov      eax, sync_context
         mov      ecx, JSON_ARENA_SIZE_SYNC
@@ -711,6 +713,9 @@ button:
         cmp      ah, BTN_SEND_ID
         je       send_clicked
 
+        cmp      ah, BTN_FILE_ID
+        je       file_send_clicked
+
 ; anything else outside the room buttons is stale
         cmp      ah, ROOM_BUTTON_ID_BASE
         jb       mainloop
@@ -886,6 +891,7 @@ send_btn_y                      dd 0
 separator_send_y                dd 0
 send_btn_lbl_x                  dd 0
 send_btn_lbl_y                  dd 0
+file_btn_x                      dd 0
 chat_input_left                 dd 0
 chat_input_width                dd 0
 chat_wrap_chars                 dd 0
@@ -1001,27 +1007,27 @@ cursor_hand_file                file 'pointer.cur'              ; hand cursor
 
 ; the system Save dialog (proc_lib's OpenDialog)
 align 4
-save_dialog:
-.type                           dd 1                            ; Save
-.procinfo                       dd save_dialog_procinfo
-.com_area_name                  dd save_dialog_area_name
+file_dialog:
+.type                           dd 1                            ; 0 Open, 1 Save
+.procinfo                       dd file_dialog_procinfo
+.com_area_name                  dd file_dialog_area_name
 .com_area                       dd 0
-.opendir_path                   dd save_dialog_dir              ; the folder it shows: the last one used
+.opendir_path                   dd file_dialog_dir              ; the folder it shows: the last one used
 .dir_default_path               dd str_save_default_dir
 .start_path                     dd str_opendial_path
-.draw_window                    dd save_dialog_redraw
+.draw_window                    dd file_dialog_redraw
 .status                         dd 0                            ; 1: a path was chosen
-.openfile_path                  dd save_path
+.openfile_path                  dd dialog_path
 .filename_area                  dd save_name
-.filter_area                    dd save_dialog_filter
+.filter_area                    dd file_dialog_filter
 .x_size                         dw 420
 .x_start                        dw 0
 .y_size                         dw 320
 .y_start                        dw 0
-save_dialog_filter              dd 0                            ; no filter
+file_dialog_filter              dd 0                            ; no filter
                                 db 0
-save_dialog_area_name           db 'FFFFFFFF_open_dialog', 0    ; the PID goes in
-save_dialog_ready               dd 0                            ; 1: proc_lib loaded
+file_dialog_area_name           db 'FFFFFFFF_open_dialog', 0    ; the PID goes in
+file_dialog_ready               dd 0                            ; 1: proc_lib loaded
 file_info_req                   dd SSF_GET_INFO, 0, 0, 0, file_info_buf
                                 db 0
 .path                           dd 0
@@ -1528,11 +1534,12 @@ card_text_chars                 dd ?                                    ; charac
 card_width                      dd ?
 card_body                       dd ?                                    ; its message's body_ptr
 card_can_download               dd ?                                    ; 1: it has a download button
-save_dialog_procinfo            rb 1024
-save_dialog_dir                 rb SAVE_PATH_MAX
-save_path                       rb SAVE_PATH_MAX                        ; chosen in the Save dialog, cp866
-replace_path                    rb SAVE_PATH_MAX * 3                    ; save_path in UTF-8, for the replace dialog
+file_dialog_procinfo            rb 1024
+file_dialog_dir                 rb SAVE_PATH_MAX
+dialog_path                     rb SAVE_PATH_MAX                        ; chosen in the Open or Save dialog, cp866
+replace_path                    rb SAVE_PATH_MAX * 3                    ; dialog_path in UTF-8, for the replace dialog
 file_info_buf                   rb 40
+file_pick_size                  dd ?                                    ; bytes of the file picked to send
 download_room_id                rb ROOM_ID_MAX_LEN                      ; the file asked for, until it is queued
 download_event_id               rb EVENT_ID_MAX_LEN
 download_link                   rb MEDIA_LINK_MAX

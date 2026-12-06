@@ -127,6 +127,8 @@ layout_compute:
         mov      [chat_input_left], eax
 
         mov      eax, [send_btn_x]
+        sub      eax, CHAT_FILE_BTN_GAP + CHAT_FILE_BTN_W
+        mov      [file_btn_x], eax
         sub      eax, [chat_text_x]
         sub      eax, CHAT_INPUT_SEND_GAP
         mov      [chat_input_width], eax
@@ -3124,6 +3126,8 @@ draw_main_window:
         shl      ecx, 16
         add      ecx, [send_btn_lbl_y]
         mcall    SF_DRAW_TEXT, ecx, [color_btn_text], edx, esi
+
+        call     draw_file_send_button
 
 ; draw edit box
         push     dword send_input_box

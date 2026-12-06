@@ -428,11 +428,11 @@ file_download_start:
         call     clean_file_name
         call     release_state_lock
 
-        cmp      dword [save_dialog_ready], 0
+        cmp      dword [file_dialog_ready], 0
         je       .no_dialog
-        mov      dword [save_dialog.status], 0
-        invoke   OpenDialog_Start, save_dialog
-        mov      eax, [save_dialog.status]
+        mov      dword [file_dialog.status], 0
+        invoke   OpenDialog_Start, file_dialog
+        mov      eax, [file_dialog.status]
         cmp      eax, 1
         je       .chosen
         cmp      eax, 2
@@ -442,7 +442,7 @@ file_download_start:
 
 ; opendial doesn't ask before replacing a file: we do
 .chosen:
-        mov      esi, save_path
+        mov      esi, dialog_path
         call     file_exists
         test     eax, eax
         jz       .new_file
@@ -468,7 +468,7 @@ file_download_start:
 ;;============================================================================;;
 ; download_begin ;////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Starts downloading to save_path, once it is chosen (and a file there may   ;;
+;? Starts downloading to dialog_path, once it is chosen (and a file there may ;;
 ;? be replaced).                                                              ;;
 ;;============================================================================;;
 download_begin:
@@ -498,16 +498,16 @@ file_exists:
 ;;============================================================================;;
 ; replace_ask ;///////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Asks whether to replace the file at save_path.                             ;;
+;? Asks whether to replace the file at dialog_path.                           ;;
 ;;============================================================================;;
 replace_ask:
         pushad
 
 ; the dialog draws UTF-8
-        mov      eax, save_path
+        mov      eax, dialog_path
         call     strlen_asciiz
         mov      ecx, eax
-        mov      esi, save_path
+        mov      esi, dialog_path
         mov      edi, replace_path
         call     cp866_to_utf8
         mov      byte [edi], 0
@@ -602,12 +602,12 @@ dialog_draw_replace_body:
 
 
 ;;============================================================================;;
-; save_dialog_init ;//////////////////////////////////////////////////////////;;
+; file_dialog_init ;//////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Loads proc_lib for the Save dialog. On the UI thread: the dialog talks to  ;;
 ;? the thread that set it up. Failure only costs downloads.                   ;;
 ;;============================================================================;;
-save_dialog_init:
+file_dialog_init:
         pushad
         stdcall  dll.Load, proc_imports
         test     eax, eax
@@ -615,12 +615,12 @@ save_dialog_init:
 
 ; a path to start from: with none, proc_lib writes to a stray address
         mov      esi, str_save_default_dir
-        mov      edi, save_path
+        mov      edi, dialog_path
         mov      ecx, str_save_default_dir.size + 1
         cld
         rep      movsb
-        invoke   OpenDialog_Init, save_dialog
-        mov      dword [save_dialog_ready], 1
+        invoke   OpenDialog_Init, file_dialog
+        mov      dword [file_dialog_ready], 1
         popad
         ret
 
@@ -631,11 +631,11 @@ save_dialog_init:
 
 
 ;;============================================================================;;
-; save_dialog_redraw ;////////////////////////////////////////////////////////;;
+; file_dialog_redraw ;////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Redraws the window while the Save dialog is open.                          ;;
 ;;============================================================================;;
-save_dialog_redraw:
+file_dialog_redraw:
         call     draw_main_window
         ret
 
@@ -905,4 +905,111 @@ file_card_line:
 
 .done:
         pop      edi eax
+        ret
+
+
+;;============================================================================;;
+; draw_file_send_button ;/////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws the send-a-file button, left of Send.                                ;;
+;;============================================================================;;
+draw_file_send_button:
+        pushad
+        mov      ecx, [file_btn_x]
+        shl      ecx, 16
+        add      ecx, CHAT_FILE_BTN_W
+        mov      edx, [send_btn_y]
+        shl      edx, 16
+        add      edx, CHAT_SEND_BTN_H
+        mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_FILE_ID, [color_btn]
+
+        mov      edx, [file_btn_x]
+        add      edx, (CHAT_FILE_BTN_W - FILE_ICON_SIZE) / 2
+        shl      edx, 16
+        add      edx, [send_btn_y]
+        add      edx, (CHAT_SEND_BTN_H - FILE_ICON_SIZE) / 2
+        mov      eax, [color_btn_text]
+        and      eax, 0x00FFFFFF
+        mov      esi, icon_upload
+        call     draw_mono_icon_bits
+        popad
+        ret
+
+
+;;============================================================================;;
+; file_send_clicked ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? The send-a-file button: asks which file, then checks it can be sent.       ;;
+;? For now it only logs the file.                                             ;;
+;;----------------------------------------------------------------------------;;
+;? Event handler, entered with jmp; it never returns.                         ;;
+;;============================================================================;;
+file_send_clicked:
+        call     file_pick
+        test     eax, eax
+        jz       mainloop
+        DEBUGF   1, " . send file: %s, %u bytes\n", dialog_path, [file_pick_size]
+        jmp      mainloop
+
+
+;;============================================================================;;
+; file_pick ;/////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Asks for a file to send in the Open dialog and checks it: a file, not a    ;;
+;? folder, of at most UPLOAD_MAX bytes. On the UI thread, without state_lock. ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: eax = 1 if one was picked: dialog_path, file_pick_size; 0 if not      ;;
+;;============================================================================;;
+file_pick:
+        pushad
+        mov      dword [esp + 28], 0
+        cmp      dword [file_dialog_ready], 0
+        je       .no_dialog
+
+        mov      dword [file_dialog.type], 0                    ; Open
+        mov      dword [file_dialog.filename_area], 0           ; no name to suggest
+        mov      dword [file_dialog.status], 0
+        invoke   OpenDialog_Start, file_dialog
+        mov      dword [file_dialog.type], 1
+        mov      dword [file_dialog.filename_area], save_name
+        mov      eax, [file_dialog.status]
+        cmp      eax, 2
+        je       .no_dialog
+        cmp      eax, 1
+        jne      .done                                          ; cancelled
+
+; what it is, and how big
+        mov      dword [file_info_req.path], dialog_path
+        mcall    SF_FILE, file_info_req
+        test     eax, eax
+        jnz      .no_info
+        test     dword [file_info_buf], FILE_ATTR_FOLDER
+        jnz      .folder
+        cmp      dword [file_info_buf + 36], 0                  ; size, high dword
+        jne      .too_big
+        mov      eax, dword [file_info_buf + 32]
+        cmp      eax, UPLOAD_MAX
+        ja       .too_big
+        mov      [file_pick_size], eax
+        mov      dword [esp + 28], 1
+        jmp      .done
+
+.no_info:
+        DEBUGF   1, " !Error: send file: can't read %s (error %d)\n", dialog_path, eax
+        jmp      .done
+
+.folder:
+        DEBUGF   1, " !Error: send file: %s is a folder\n", dialog_path
+        jmp      .done
+
+.too_big:
+        DEBUGF   1, " !Error: send file: %s is over %u bytes\n", dialog_path, UPLOAD_MAX
+        jmp      .done
+
+.no_dialog:
+        DEBUGF   1, " !Error: can't open the Open dialog\n"
+
+.done:
+        popad
         ret

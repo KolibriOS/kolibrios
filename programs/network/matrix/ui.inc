@@ -160,6 +160,8 @@ CHAT_SEND_BTN_W                         equ 60
 CHAT_SEND_BTN_H                         equ BUTTON_H
 CHAT_SEND_BTN_GAP                       equ 8       ; gap between send button and chat scrollbar
 CHAT_INPUT_SEND_GAP                     equ 8       ; gap between input box and send button
+CHAT_FILE_BTN_W                         equ BUTTON_H
+CHAT_FILE_BTN_GAP                       equ 6
 SEND_ROW_H                              equ 44      ; send row separator to the bottom of the client area
 COMPOSE_BAR_H                           equ 20      ; above the send row while editing or replying
 COMPOSE_MARK_W                          equ 3       ; bar left of the message edited or replied to
@@ -231,6 +233,7 @@ BTN_LOGIN_ID                            equ 11
 BTN_SYNC_ID                             equ 12
 BTN_JOIN_ID                             equ 13
 BTN_LEAVE_ID                            equ 14
+BTN_FILE_ID                             equ 15
 BTN_CLOSE_ID                            equ 1       ; window close button
 
 ;; --- key codes ---

@@ -38,7 +38,7 @@ release_transfer_lock:
 ;;============================================================================;;
 ; transfer_queue ;////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Queues a download of the pending file (download_* buffers) to save_path,   ;;
+;? Queues a download of the pending file (download_* buffers) to dialog_path, ;;
 ;? starting the transfer worker if needed. On the UI thread.                  ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : none                                                                  ;;
@@ -71,13 +71,13 @@ transfer_queue:
         mov      esi, download_link
         lea      edi, [ebx + Transfer.link]
         call     copy_asciiz
-        mov      esi, save_path
+        mov      esi, dialog_path
         lea      edi, [ebx + Transfer.path]
         call     copy_asciiz
         mov      dword [ebx + Transfer.state], TRANSFER_QUEUED
         mov      dword [transfer_dirty], 1
         call     release_transfer_lock
-        DEBUGF   1, " . download: queued %s\n", save_path
+        DEBUGF   1, " . download: queued %s\n", dialog_path
         popad
         ret
 

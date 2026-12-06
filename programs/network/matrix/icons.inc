@@ -72,6 +72,27 @@ icon_download:
                   '..................'
 
 
+; the send-a-file button: the download arrow, upwards
+icon_upload:
+        icon_rows '..................', \
+                  '........XX........', \
+                  '.......XXXX.......', \
+                  '......XXXXXX......', \
+                  '.....XX.XX.XX.....', \
+                  '....XX..XX..XX....', \
+                  '........XX........', \
+                  '........XX........', \
+                  '........XX........', \
+                  '........XX........', \
+                  '........XX........', \
+                  '..................', \
+                  '..XX..........XX..', \
+                  '..XX..........XX..', \
+                  '..XXXXXXXXXXXXXX..', \
+                  '..XXXXXXXXXXXXXX..', \
+                  '..................', \
+                  '..................'
+
 ; the button while a download waits or runs: cancels it
 icon_cancel:
         icon_rows '..................', \
@@ -444,5 +465,54 @@ draw_mono_icon:
         mov      edi, icon_palette
         xor      ebp, ebp                               ; rows follow each other
         mcall    SF_PUT_IMAGE_EXT
+        popad
+        ret
+
+
+;;============================================================================;;
+; draw_mono_icon_bits ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws only the set pixels of a one-bit icon, over whatever is there: on a  ;;
+;? system button, whose look depends on the skin.                             ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = its rows (icon_rows)                                            ;;
+;>      edx = packed <x, y>                                                   ;;
+;>      eax = colour (0x00RRGGBB)                                             ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+draw_mono_icon_bits:
+        pushad
+        mov      ebx, edx
+        shr      ebx, 16                                        ; x
+        movzx    ecx, dx                                        ; y
+        mov      edx, eax
+        mov      edi, FILE_ICON_SIZE
+
+.row:
+        movzx    eax, byte [esi]
+        shl      eax, 8
+        mov      al, [esi + 1]
+        shl      eax, 8
+        mov      al, [esi + 2]
+        shl      eax, 8                                         ; the first pixel in bit 31
+        add      esi, 3
+        push     ebx
+        mov      ebp, FILE_ICON_SIZE
+
+.pixel:
+        shl      eax, 1
+        jnc      .next
+        push     eax
+        mcall    SF_PUT_PIXEL                                   ; ebx x, ecx y, edx colour
+        pop      eax
+
+.next:
+        inc      ebx
+        dec      ebp
+        jnz      .pixel
+        pop      ebx
+        inc      ecx
+        dec      edi
+        jnz      .row
         popad
         ret
