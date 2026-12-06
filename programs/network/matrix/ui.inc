@@ -195,6 +195,7 @@ FILE_BTN_MARGIN                         equ (FILE_CARD_H - FILE_BTN_SIZE) / 2
 FILE_BTN_ICON_PAD                       equ (FILE_BTN_SIZE - FILE_ICON_SIZE) / 2
 FILE_CARD_GAP                           equ 6           ; between the card and a caption
 FILE_NAME_TAIL_CHARS                    equ 3           ; kept before the extension of a cut name
+FILE_REF_ICON_CHARS                     equ 3           ; a file's icon in a reply line: 18 px and a gap
 
 ;; --- sidebar room limit notice ---
 SIDEBAR_NOTICE_GAP                      equ 6

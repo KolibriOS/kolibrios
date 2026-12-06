@@ -298,6 +298,59 @@ file_download_start:
 
 
 ;;============================================================================;;
+; draw_file_ref ;/////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws a file in a reply line: its icon, then its name cut in the middle.   ;;
+;? The icon can't be typed, so a text reply can't pass for a file.            ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Message* (with media)                                           ;;
+;>      ecx = packed <x, y> of the text                                       ;;
+;>      eax = characters of room                                              ;;
+;>      edx = background                                                      ;;
+;< OUT: eax = characters used, the icon counting FILE_REF_ICON_CHARS          ;;
+;;============================================================================;;
+draw_file_ref:
+        pushad
+        mov      dword [esp + 28], 0
+        sub      eax, FILE_REF_ICON_CHARS
+        cmp      eax, ELLIPSIS_CHARS + 1
+        jl       .done                                          ; no room
+        mov      edi, eax                                       ; edi = room for the name
+        mov      ebp, [ebx + Message.media_ptr]
+
+; the icon, centred on the text
+        push     ecx
+        mov      ebx, edx
+        lea      edx, [ecx - 1]
+        mov      eax, [ebp + MediaInfo.icon]
+        call     draw_file_icon
+        pop      ecx
+
+; then the name
+        add      ecx, (FILE_REF_ICON_CHARS * FONT_CHAR_W) shl 16
+        mov      eax, ebp
+        call     media_name
+        mov      edx, eax
+        call     strlen_asciiz
+        mov      esi, eax
+        call     utf8_length
+        cmp      eax, edi
+        jbe      @f
+        mov      eax, edi
+
+  @@:
+        add      eax, FILE_REF_ICON_CHARS
+        mov      [esp + 28], eax
+        mov      eax, edi
+        mov      ebx, [color_txt_secondary]
+        call     draw_name_ellipsized
+
+.done:
+        popad
+        ret
+
+
+;;============================================================================;;
 ; draw_name_ellipsized ;//////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Draws a file name, cutting a long one in the middle so its extension       ;;

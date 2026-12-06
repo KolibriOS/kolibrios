@@ -1170,7 +1170,28 @@ draw_compose_bar:
         call     .part
         pop      ebx
 
+; a file: ": ", its icon and name
+        cmp      dword [ebx + Message.media_ptr], 0
+        je       .reply_text
+        push     ebx
+        mov      word [reply_line], ': '
+        mov      edx, reply_line
+        mov      esi, 2
+        mov      eax, ebp
+        mov      ebx, [color_txt_secondary]
+        call     .part
+        pop      ebx
+        mov      eax, ebp
+        mov      edx, [color_bg_status]
+        call     draw_file_ref
+        sub      ebp, eax
+        imul     eax, FONT_CHAR_W
+        shl      eax, 16
+        add      ecx, eax
+        jmp      .hint
+
 ; ": " and the first line, one character more than fits so a longer one gets "..."
+.reply_text:
         mov      edi, reply_line
         mov      word [edi], ': '
         add      edi, 2
@@ -2533,7 +2554,40 @@ draw_reply_context:
         mov      word [edi], ': '
         add      edi, 2
 
+; a file: its icon and name after that
+        cmp      dword [ebx + Message.media_ptr], 0
+        je       .text
+        push     ebx
+        mov      esi, edi
+        sub      esi, reply_line
+        mov      edx, reply_line
+        mov      ecx, [chat_text_x]
+        shl      ecx, 16
+        add      ecx, ebp
+        mov      eax, [chat_wrap_chars]
+        mov      ebx, [color_txt_secondary]
+        call     draw_text_ellipsized
+        pop      ebx
+        mov      edx, eax
+        imul     edx, FONT_CHAR_W
+        shl      edx, 16
+        add      ecx, edx
+        neg      eax
+        add      eax, [chat_wrap_chars]
+
+; on the message's background: the highlight if it has it
+        mov      edx, [color_bg]
+        mov      esi, [ebx + Message.body_ptr]
+        cmp      esi, [hover_body_ptr]
+        jne      @f
+        mov      edx, [color_bg_hover]
+
+  @@:
+        call     draw_file_ref
+        jmp      .done
+
 ; its first line, one character more than fits so a longer one gets "..."
+.text:
         call     message_text
         test     esi, esi
         jz       .draw
