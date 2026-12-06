@@ -984,8 +984,16 @@ file_send_clicked:
         call     release_state_lock
 
         call     dialog_path_to_utf8
+        call     path_name
+        sub      edi, ebx
+        cmp      edi, FILE_NAME_MAX
+        ja       .long_name
         mov      eax, DLG_SEND_FILE
         call     dialog_open
+        jmp      redraw
+
+.long_name:
+        DEBUGF   1, " !Error: send file: the name is over %u bytes\n", FILE_NAME_MAX
         jmp      redraw
 
 .unlock:
@@ -996,13 +1004,13 @@ file_send_clicked:
 ;;============================================================================;;
 ; send_file_do_it ;///////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? The send-file dialog's Send. For now it only logs the file.                ;;
+;? The send-file dialog's Send: queues the upload.                            ;;
 ;;----------------------------------------------------------------------------;;
 ;? Event handler, entered with jmp; it never returns.                         ;;
 ;;============================================================================;;
 send_file_do_it:
         call     dialog_close
-        DEBUGF   1, " . send file: %s, %u bytes, to %s\n", dialog_path, [file_pick_size], upload_room_id
+        call     upload_queue
         jmp      redraw
 
 

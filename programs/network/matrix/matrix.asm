@@ -22,6 +22,7 @@ version                                 equ '0.1b'
 JSON_ARENA_SIZE_SYNC                    equ 32 * 1024 * 1024    ; the parse tree needs about 2x the JSON size
 JSON_ARENA_SIZE_SEND                    equ 64 * 1024
 JSON_ARENA_SIZE_PAG                     equ 512 * 1024
+JSON_ARENA_SIZE_TRANSFER                equ 16 * 1024
 SYNC_WORKER_STACK_SIZE                  equ 16384 * 4
 PAG_WORKER_STACK_SIZE                   equ 16384 * 4
 PAG_QUEUE_CAP                           equ 4
@@ -74,6 +75,7 @@ SAVE_PATH_MAX                           equ 4096
 MEDIA_LINK_MAX                          equ MEDIA_SERVER_MAX + MEDIA_ID_MAX + 2   ; "server/id" and NUL
 UPLOAD_MAX                              equ 50 * 1024 * 1024    ; until the server's own limit is asked
 FILE_ATTR_FOLDER                        equ 0x10                ; sysfn 70.5 attributes
+UPLOAD_CHUNK                            equ 64 * 1024           ; read and sent at a time
 
 ; transfers
 TRANSFER_MAX                            equ 8
@@ -82,6 +84,8 @@ TRANSFER_QUEUED                         equ 1
 TRANSFER_RUNNING                        equ 2
 TRANSFER_DONE                           equ 3
 TRANSFER_FAILED                         equ 4
+TRANSFER_DOWNLOAD                       equ 0
+TRANSFER_UPLOAD                         equ 1
 TRANSFER_ERR_NETWORK                    equ 0           ; why it failed, for the card
 TRANSFER_ERR_NOT_FOUND                  equ 1
 TRANSFER_ERR_WRITE                      equ 2
@@ -266,6 +270,12 @@ START:
 
         mov      eax, pag_context
         mov      ecx, JSON_ARENA_SIZE_PAG
+        call     json_arena_init
+        test     eax, eax
+        jnz      exit
+
+        mov      eax, transfer_context
+        mov      ecx, JSON_ARENA_SIZE_TRANSFER
         call     json_arena_init
         test     eax, eax
         jnz      exit
@@ -1038,7 +1048,7 @@ transfer_worker_alive           dd 0
 transfer_dirty                  dd 0                            ; 1: a transfer changed state, repaint the cards
 transfer_painted                dd 0                            ; when the cards last showed progress (ticks)
 transfer_error_texts            dd str_transfer_failed, str_transfer_not_found, str_transfer_write_failed
-transfer_file_req               dd 0, 0, 0, 0, 0                ; sysfn 70.2 / 70.3 / 70.8
+transfer_file_req               dd 0, 0, 0, 0, 0                ; sysfn 70.0 / 70.2 / 70.3 / 70.8
                                 db 0
 .path                           dd 0
 align 4
@@ -1315,6 +1325,7 @@ szZ key_highlight_count,        'highlight_count'
 szZ key_transaction_id,         'transaction_id'
 szZ key_msgtype,                'msgtype'
 szZ key_url,                    'url'
+szZ key_content_uri,            'content_uri'
 szZ key_filename,               'filename'
 szZ key_info,                   'info'
 szZ key_size,                   'size'
@@ -1391,6 +1402,8 @@ szZ str_size_gb,                ' GB'
 szZ str_icons_path,             '/sys/icons18.png'
 szZ str_opendial_path,          '/sys/File Managers/opendial'
 szZ str_media_download_path,    '/_matrix/client/v1/media/download/'
+szZ str_media_upload_path,      '/_matrix/media/v3/upload?filename='
+szZ content_type_octet,         'application/octet-stream'
 szZ str_save_default_dir,       '/tmp0/1/'
 szZ bad_name_chars,             '/\:*?"<>|'
 szZ str_icon_ini_path,          '/sys/File managers/icon2ext.ini'
@@ -1553,6 +1566,7 @@ transfer_http                   dd ?                                    ; the tr
 transfer_written                dd ?
 transfer_created                dd ?                                    ; 1: the file exists
 transfer_header_ok              dd ?                                    ; 1: status 200 seen
+upload_buf                      rb UPLOAD_CHUNK                         ; the transfer worker's, for uploads
 save_name                       rb FILE_NAME_MAX + 1
 encrypted_room_ids              rb ROOM_ID_MAX_LEN * ENCRYPTED_ROOM_CAPACITY
 

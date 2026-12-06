@@ -48,19 +48,12 @@ transfer_queue:
         pushad
         call     start_transfer_worker
         call     acquire_transfer_lock
-        call     transfer_slot
+        mov      eax, TRANSFER_DOWNLOAD
+        call     transfer_new
         test     edi, edi
         jz       .full
-
-        inc      dword [transfer_seq]
-        mov      eax, [transfer_seq]
-        mov      [edi + Transfer.seq], eax
-        mov      dword [edi + Transfer.received], 0
-        mov      dword [edi + Transfer.total], -1
         mov      eax, [download_size]
         mov      [edi + Transfer.media_size], eax
-        mov      dword [edi + Transfer.error], TRANSFER_ERR_NETWORK
-        mov      dword [edi + Transfer.cancel], 0
         mov      ebx, edi
         mov      esi, download_room_id
         lea      edi, [ebx + Transfer.room_id]
@@ -85,6 +78,81 @@ transfer_queue:
         call     release_transfer_lock
         DEBUGF   1, " !Error: download: %u transfers already waiting\n", TRANSFER_MAX
         popad
+        ret
+
+
+;;============================================================================;;
+; upload_queue ;//////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Queues the picked file for upload to upload_room_id.                       ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none: dialog_path, dialog_path_utf8, file_pick_size, upload_room_id   ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+upload_queue:
+        pushad
+        call     start_transfer_worker
+        call     acquire_transfer_lock
+        mov      eax, TRANSFER_UPLOAD
+        call     transfer_new
+        test     edi, edi
+        jz       .full
+
+        mov      eax, [file_pick_size]
+        mov      [edi + Transfer.media_size], eax
+        mov      [edi + Transfer.total], eax
+        mov      byte [edi + Transfer.event_id], 0
+        mov      byte [edi + Transfer.link], 0
+        mov      ebp, edi
+        mov      esi, upload_room_id
+        lea      edi, [ebp + Transfer.room_id]
+        call     copy_asciiz
+        mov      esi, dialog_path
+        lea      edi, [ebp + Transfer.path]
+        call     copy_asciiz
+        call     path_name
+        mov      esi, ebx
+        lea      edi, [ebp + Transfer.name]
+        call     copy_asciiz
+        mov      dword [ebp + Transfer.state], TRANSFER_QUEUED
+        mov      dword [transfer_dirty], 1
+        call     release_transfer_lock
+        DEBUGF   1, " . upload: queued %s\n", dialog_path
+        popad
+        ret
+
+.full:
+        call     release_transfer_lock
+        DEBUGF   1, " !Error: upload: %u transfers already waiting\n", TRANSFER_MAX
+        popad
+        ret
+
+
+;;============================================================================;;
+; transfer_new ;//////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Takes a slot for a new transfer and sets what every transfer starts with.  ;;
+;? The caller holds transfer_lock.                                            ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = TRANSFER_DOWNLOAD or TRANSFER_UPLOAD                            ;;
+;< OUT: edi = Transfer*, or 0 if all are waiting or running                   ;;
+;;============================================================================;;
+transfer_new:
+        push     eax
+        call     transfer_slot
+        pop      eax
+        test     edi, edi
+        jz       .done
+        mov      [edi + Transfer.kind], eax
+        inc      dword [transfer_seq]
+        mov      eax, [transfer_seq]
+        mov      [edi + Transfer.seq], eax
+        mov      dword [edi + Transfer.received], 0
+        mov      dword [edi + Transfer.total], -1
+        mov      dword [edi + Transfer.error], TRANSFER_ERR_NETWORK
+        mov      dword [edi + Transfer.cancel], 0
+
+.done:
         ret
 
 
@@ -242,6 +310,8 @@ transfer_find:
 
 .next:
         cmp      dword [esi + Transfer.state], TRANSFER_FREE
+        je       .skip
+        cmp      dword [esi + Transfer.kind], TRANSFER_UPLOAD    ; no card yet
         je       .skip
         cmp      [esi + Transfer.seq], edx
         jb       .skip
@@ -439,7 +509,15 @@ transfer_worker_thread:
         mov      dword [ebx + Transfer.state], TRANSFER_RUNNING
         mov      dword [transfer_dirty], 1
         call     release_transfer_lock
+        cmp      dword [ebx + Transfer.kind], TRANSFER_UPLOAD
+        je       .upload
         call     transfer_download
+        jmp      .ran
+
+.upload:
+        call     transfer_upload
+
+.ran:
         mov      ecx, TRANSFER_DONE
         test     eax, eax
         jz       @f
@@ -639,6 +717,234 @@ transfer_download:
 .done:
         mov      [esp + 28], eax
         popad
+        ret
+
+
+;;============================================================================;;
+; transfer_upload ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Uploads a file to the media repository, reading and sending UPLOAD_CHUNK   ;;
+;? bytes at a time, so memory use doesn't grow with the file. Puts the        ;;
+;? "server/id" of the answer in Transfer.link. Gives up once sync_stop is     ;;
+;? set (exit).                                                                ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Transfer* (running)                                             ;;
+;< OUT: eax = 0 if uploaded, -1 if not, 1 if cancelled                        ;;
+;;============================================================================;;
+transfer_upload:
+        pushad
+        mov      ebp, transfer_context
+
+; /_matrix/media/v3/upload?filename=name
+        mov      esi, str_media_upload_path
+        lea      edi, [ebp + network_context.ctx_path]
+        call     copy_asciiz
+        lea      esi, [ebx + Transfer.name]
+        call     url_escape
+        lea      eax, [ebp + network_context.ctx_path]
+        call     build_api_url
+        mov      esi, eax
+        call     build_auth_header
+        invoke   HTTP_post, esi, 0, 0, eax, content_type_octet, [ebx + Transfer.media_size]
+        test     eax, eax
+        jz       .no_connection
+        mov      [transfer_http], eax
+
+.next_part:
+        cmp      dword [sync_stop], 0
+        jne      .stopped
+        cmp      dword [ebx + Transfer.cancel], 0
+        jne      .cancelled
+        mov      ecx, [ebx + Transfer.media_size]
+        sub      ecx, [ebx + Transfer.received]
+        jz       .receive
+        cmp      ecx, UPLOAD_CHUNK
+        jbe      @f
+        mov      ecx, UPLOAD_CHUNK
+
+  @@:
+        call     upload_read
+        test     eax, eax
+        jnz      .read_error
+        mov      esi, upload_buf
+
+; a plain socket may take only part of it
+.send:
+        invoke   HTTP_send, [transfer_http], esi, ecx
+        cmp      eax, -1
+        je       .send_error
+        test     eax, eax
+        jnz      @f
+        push     ebx                                            ; the Transfer: mcall sets ebx
+        mcall    SF_SLEEP, 1
+        pop      ebx
+        jmp      .send
+
+  @@:
+        add      esi, eax
+        add      [ebx + Transfer.received], eax
+        sub      ecx, eax
+        jnz      .send
+        jmp      .next_part
+
+; then the server's answer
+.receive:
+        cmp      dword [sync_stop], 0
+        jne      .stopped
+        cmp      dword [ebx + Transfer.cancel], 0
+        jne      .cancelled
+        invoke   HTTP_receive, [transfer_http]
+        test     eax, eax
+        jz       .answered
+        push     ebx
+        mcall    SF_SLEEP, 1
+        pop      ebx
+        jmp      .receive
+
+.answered:
+        mov      edx, [transfer_http]
+        test     [edx + http_msg.flags], 0xFFFF0000             ; FLAG_*_ERROR and the like
+        jnz      .http_error
+        test     [edx + http_msg.flags], FLAG_GOT_ALL_DATA
+        jz       .http_error
+        mov      ecx, [edx + http_msg.status]
+        cmp      ecx, HTTP_OK
+        jne      .status_error
+        call     upload_read_uri
+        test     eax, eax
+        jnz      .bad_answer
+        lea      esi, [ebx + Transfer.link]
+        DEBUGF   1, " . upload: sent %u bytes, mxc://%s\n", [ebx + Transfer.received], esi
+        xor      eax, eax
+        jmp      .free
+
+.status_error:
+        DEBUGF   1, " !Error: upload: HTTP status %u\n", ecx
+        jmp      .failed
+
+.bad_answer:
+        DEBUGF   1, " !Error: upload: no content_uri in the answer\n"
+        jmp      .failed
+
+.http_error:
+        DEBUGF   1, " !Error: upload: transfer failed, flags 0x%x\n", [edx + http_msg.flags]
+        jmp      .failed
+
+.send_error:
+        DEBUGF   1, " !Error: upload: send failed after %u bytes\n", [ebx + Transfer.received]
+        jmp      .failed
+
+.read_error:
+        DEBUGF   1, " !Error: upload: can't read the file (error %d)\n", eax
+        jmp      .failed
+
+.cancelled:
+        DEBUGF   1, " . upload: cancelled\n"
+        mov      eax, 1
+        jmp      .free
+
+.stopped:
+        DEBUGF   1, " . upload: stopped at exit\n"
+
+.failed:
+        or       eax, -1
+
+.free:
+        push     eax
+        invoke   HTTP_free, [transfer_http]
+        pop      eax
+        jmp      .done
+
+.no_connection:
+        DEBUGF   1, " !Error: upload: can't connect\n"
+        or       eax, -1
+
+.done:
+        mov      [esp + 28], eax
+        popad
+        ret
+
+
+;;============================================================================;;
+; upload_read ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Reads an upload's next part, from where the sending is, into upload_buf.   ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Transfer*                                                       ;;
+;>      ecx = bytes                                                           ;;
+;< OUT: eax = 0 if read, else the file system error (-1: the file shrank)     ;;
+;;============================================================================;;
+upload_read:
+        push     ebx
+        mov      dword [transfer_file_req], SSF_READ_FILE
+        mov      eax, [ebx + Transfer.received]
+        mov      [transfer_file_req + 4], eax                   ; offset
+        mov      dword [transfer_file_req + 8], 0
+        mov      [transfer_file_req + 12], ecx
+        mov      dword [transfer_file_req + 16], upload_buf
+        lea      eax, [ebx + Transfer.path]
+        mov      [transfer_file_req.path], eax
+        mcall    SF_FILE, transfer_file_req
+        cmp      ebx, ecx
+        jne      @f
+        xor      eax, eax                                       ; all of it, even at the end
+        jmp      .done
+
+  @@:
+        test     eax, eax
+        jnz      .done
+        or       eax, -1
+
+.done:
+        pop      ebx
+        ret
+
+
+;;============================================================================;;
+; upload_read_uri ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Reads "content_uri" from the upload's answer into Transfer.link, as        ;;
+;? "server/id".                                                               ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Transfer*                                                       ;;
+;>      edx = http_msg*, complete                                             ;;
+;< OUT: eax = 0 if read, -1 if not                                            ;;
+;;============================================================================;;
+upload_read_uri:
+        push     ebx ecx edx esi edi
+        mov      edi, ebx                                       ; edi = Transfer
+        mov      esi, edx
+        mov      eax, transfer_context
+        call     json_arena_reset
+        cinvoke  json_parse_ex, transfer_context + network_context.ctx_json_settings, \
+                 [esi + http_msg.content_ptr], [esi + http_msg.content_received], 0
+        test     eax, eax
+        jz       .bad
+        push     eax                                            ; the root
+
+        mov      ebx, eax
+        mov      eax, key_content_uri
+        call     get_json_string
+        or       eax, -1
+        test     edx, edx
+        jz       .free
+        mov      esi, [edx + json_value.u_ptr]
+        mov      ecx, [edx + json_value.u_length]
+        add      edi, Transfer.link
+        call     parse_mxc
+
+.free:
+        pop      ebx
+        push     eax
+        cinvoke  json_value_free_ex, transfer_context + network_context.ctx_json_settings, ebx
+        pop      eax
+        jmp      .done
+
+.bad:
+        or       eax, -1
+
+.done:
+        pop      edi esi edx ecx ebx
         ret
 
 
