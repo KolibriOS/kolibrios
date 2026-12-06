@@ -768,6 +768,62 @@ draw_timestamp:
 
 
 ;;============================================================================;;
+; draw_send_placeholder ;/////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Placeholder in the empty send box. Called after every box_lib call that    ;;
+;? may draw the box: it clears the background, placeholder included.          ;;
+;;============================================================================;;
+draw_send_placeholder:
+        pushad
+        mov      edi, send_input_box
+        mov      edx, str_send_placeholder
+        mov      esi, str_send_placeholder.size
+        call     draw_input_placeholder
+        popad
+        ret
+
+
+;;============================================================================;;
+; draw_user_placeholder ;/////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? The username box's placeholder, as draw_send_placeholder.                  ;;
+;;============================================================================;;
+draw_user_placeholder:
+        pushad
+        mov      edi, user_input_box
+        mov      edx, str_user_placeholder
+        mov      esi, str_user_placeholder.size
+        call     draw_input_placeholder
+        popad
+        ret
+
+
+;;============================================================================;;
+; draw_input_placeholder ;////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws a placeholder in an edit box if it is empty.                         ;;
+;;----------------------------------------------------------------------------;;
+;> IN : edi = edit_box                                                        ;;
+;>      edx = text                                                            ;;
+;>      esi = its length                                                      ;;
+;< OUT: none                                                                  ;;
+;? Clobbers eax, ebx, ecx.                                                    ;;
+;;============================================================================;;
+draw_input_placeholder:
+        cmp      dword ed_size, 0
+        jne      .done
+        mov      ecx, ed_left
+        add      ecx, EDIT_BOX_TEXT_PAD_X
+        shl      ecx, 16
+        add      ecx, ed_top
+        add      ecx, EDIT_BOX_TEXT_PAD_Y
+        mcall    SF_DRAW_TEXT, ecx, [color_txt_secondary], edx, esi
+
+.done:
+        ret
+
+
+;;============================================================================;;
 ; draw_text_ellipsized ;//////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Draws text at a position, ellipsizing with "..." if it exceeds max_chars.  ;;
@@ -2723,21 +2779,7 @@ draw_login_window:
         push     dword user_input_box
         call     [edit_box_draw]
 
-; username placeholder text
-        cmp      dword [user_input_box.size], 0
-        jne      @f
-
-        mov      edx, str_user_placeholder
-        mov      esi, str_user_placeholder.size
-        mov      ecx, [user_input_box.left]
-        add      ecx, EDIT_BOX_TEXT_PAD_X
-        shl      ecx, 16
-        mov      eax, [user_input_box.top]
-        add      eax, EDIT_BOX_TEXT_PAD_Y
-        add      ecx, eax
-        mcall    SF_DRAW_TEXT, ecx, [color_txt_secondary], edx, esi
-
-  @@:
+        call     draw_user_placeholder
         push     dword pass_input_box
         call     [edit_box_draw]
 
@@ -3087,21 +3129,8 @@ draw_main_window:
         push     dword send_input_box
         call     [edit_box_draw]
 
-; placeholder when the input is empty
-        cmp      dword [send_input_box.size], 0
-        jne      @f
+        call     draw_send_placeholder
 
-        mov      edx, str_send_placeholder
-        mov      esi, str_send_placeholder.size
-        mov      ecx, [send_input_box.left]
-        add      ecx, EDIT_BOX_TEXT_PAD_X
-        shl      ecx, 16
-        mov      eax, [send_input_box.top]
-        add      eax, EDIT_BOX_TEXT_PAD_Y
-        add      ecx, eax
-        mcall    SF_DRAW_TEXT, ecx, [color_txt_secondary], edx, esi
-
-  @@:
 .input_done:
 ; separators, on top of content
         call     draw_separators

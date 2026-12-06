@@ -411,6 +411,7 @@ key_pressed:
 
         push     dword user_input_box
         call     [edit_box_key]
+        call     draw_user_placeholder
         push     dword pass_input_box
         call     [edit_box_key]
 
@@ -455,6 +456,7 @@ key_pressed:
 
         push     dword send_input_box
         call     [edit_box_key]
+        call     draw_send_placeholder
         cmp      ah, KEY_ENTER
         je       send_clicked
 
@@ -471,6 +473,7 @@ mouse:
 
         push     dword user_input_box
         call     [edit_box_mouse]
+        call     draw_user_placeholder
         push     dword pass_input_box
         call     [edit_box_mouse]
         jmp      mainloop
@@ -481,6 +484,7 @@ mouse:
         jz       .no_input_box
         push     dword send_input_box
         call     [edit_box_mouse]
+        call     draw_send_placeholder
 
 .no_input_box:
 ; right click on a message opens its menu
