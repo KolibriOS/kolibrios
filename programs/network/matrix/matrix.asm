@@ -80,6 +80,10 @@ TRANSFER_QUEUED                         equ 1
 TRANSFER_RUNNING                        equ 2
 TRANSFER_DONE                           equ 3
 TRANSFER_FAILED                         equ 4
+TRANSFER_ERR_NETWORK                    equ 0           ; why it failed, for the card
+TRANSFER_ERR_NOT_FOUND                  equ 1
+TRANSFER_ERR_WRITE                      equ 2
+TRANSFER_REPAINT_TICKS                  equ 20          ; progress on the cards, at most this often
 
 ; MediaInfo kinds, from the msgtype
 MEDIA_FILE                              equ 0
@@ -370,6 +374,11 @@ mainloop:
         call     redraw_chat
 
 .check_sidebar_dirty:
+        cmp      dword [current_window], WINDOW_MAIN
+        jne      @f
+        call     transfer_poll
+
+  @@:
         cmp      dword [current_window], WINDOW_MAIN
         jne      .wait_event
 
@@ -1019,6 +1028,9 @@ transfer_lock                   dd 0
 transfer_seq                    dd 0
 transfer_worker_tid             dd 0
 transfer_worker_alive           dd 0
+transfer_dirty                  dd 0                            ; 1: a transfer changed state, repaint the cards
+transfer_painted                dd 0                            ; when the cards last showed progress (ticks)
+transfer_error_texts            dd str_transfer_failed, str_transfer_not_found, str_transfer_write_failed
 transfer_file_req               dd 0, 0, 0, 0, 0                ; sysfn 70.2 / 70.3 / 70.8
                                 db 0
 .path                           dd 0
@@ -1350,6 +1362,12 @@ szZ str_media_image,            'Image'
 szZ str_media_audio,            'Audio'
 szZ str_media_video,            'Video'
 szZ str_media_unavailable,      'Unavailable'
+szZ str_transfer_waiting,       'Waiting...'
+szZ str_transfer_saved,         'Saved'
+szZ str_transfer_of,            ' of '
+szZ str_transfer_failed,        'Download failed'
+szZ str_transfer_not_found,     'Not on the server'
+szZ str_transfer_write_failed,  "Couldn't save the file"
 media_labels                    dd str_media_file, str_media_image, str_media_audio, str_media_video
 media_msgtypes                  dd str_m_image, MEDIA_IMAGE, str_m_audio, MEDIA_AUDIO, str_m_video, MEDIA_VIDEO, 0
 szZ str_size_b,                 ' B'
@@ -1494,10 +1512,11 @@ link_url                        rb LINK_URL_MAX + 1
 notify_param                    rb 256
 notify_scratch                  rb NOTIFY_LINE_CHARS            ; one line in cp866
 reply_line                      rb REPLY_LINE_MAX
-card_line                       rb 32                                   ; a file card's second line
+card_line                       rb 48                                   ; a file card's second line
 icon_palette                    rd 2                                    ; one-bit icons: background, icon
 icon_buf                        rb FILE_ICON_SIZE * FILE_ICON_SIZE * 3  ; one system icon, recoloured
 card_media                      dd ?                                    ; the MediaInfo being drawn
+card_message                    dd ?
 card_left                       dd ?
 card_top                        dd ?
 card_text_chars                 dd ?                                    ; characters that fit next to the icon

@@ -31,6 +31,7 @@ draw_file_card:
         mov      [card_top], edi
         mov      eax, [chat_text_x]
         mov      [card_left], eax
+        mov      [card_message], ebx
         mov      eax, [ebx + Message.media_ptr]
         mov      [card_media], eax
         mov      eax, [ebx + Message.body_ptr]
@@ -104,16 +105,23 @@ draw_file_card:
         mov      ebx, [color_txt]
         call     draw_name_ellipsized
 
-; then the size or state
+; then its download, or the size or state
+        mov      ebx, [card_message]
+        call     transfer_card_text
+        test     eax, eax
+        jnz      @f
         mov      eax, [card_media]
         call     file_card_line
+        mov      ecx, [color_txt_secondary]
+
+  @@:
+        mov      ebx, ecx
         mov      ecx, [card_left]
         add      ecx, FILE_CARD_TEXT_X
         shl      ecx, 16
         add      ecx, [card_top]
         add      ecx, FILE_CARD_PAD_Y + BODY_LINE_H
         mov      eax, [card_text_chars]
-        mov      ebx, [color_txt_secondary]
         call     draw_text_ellipsized
 
         cmp      dword [card_can_download], 0
@@ -196,6 +204,61 @@ draw_file_button:
         lea      edx, [edx + ebp + FILE_BTN_ICON_PAD]
         mov      esi, icon_download
         call     draw_mono_icon
+        popad
+        ret
+
+
+;;============================================================================;;
+; repaint_file_cards ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Redraws the drawn cards that have a download button (file_hits), in place, ;;
+;? for their download's state.                                                ;;
+;;============================================================================;;
+repaint_file_cards:
+        pushad
+        cmp      dword [current_window], WINDOW_MAIN
+        jne      .done
+        cmp      dword [dialog_kind], DLG_NONE
+        jne      .done
+        call     acquire_state_lock
+        call     drawn_state
+        cmp      eax, [drawn_room]
+        jne      .stale
+        cmp      ecx, [drawn_count]
+        jne      .stale
+        cmp      edx, [drawn_offset]
+        jne      .stale
+
+        mov      dword [dwt_record_links], 0                    ; the hits stay as they are
+        mov      esi, file_hits
+        mov      ecx, [file_hit_count]
+
+.card:
+        test     ecx, ecx
+        jz       .unlock
+        push     ecx esi
+        mov      eax, [esi + FileHit.body_ptr]
+        mov      edi, [esi + FileHit.top]
+        sub      edi, FILE_BTN_MARGIN
+        mov      ebx, [active_room_ptr]
+        call     find_message_by_body
+        test     ebx, ebx
+        jz       @f
+        call     draw_file_card
+
+  @@:
+        pop      esi ecx
+        add      esi, sizeof.FileHit
+        dec      ecx
+        jmp      .card
+
+.stale:
+        mov      dword [sync_dirty], 1
+
+.unlock:
+        call     release_state_lock
+
+.done:
         popad
         ret
 

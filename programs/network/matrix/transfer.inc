@@ -59,6 +59,7 @@ transfer_queue:
         mov      dword [edi + Transfer.total], -1
         mov      eax, [download_size]
         mov      [edi + Transfer.media_size], eax
+        mov      dword [edi + Transfer.error], TRANSFER_ERR_NETWORK
         mov      ebx, edi
         mov      esi, download_room_id
         lea      edi, [ebx + Transfer.room_id]
@@ -73,6 +74,7 @@ transfer_queue:
         lea      edi, [ebx + Transfer.path]
         call     copy_asciiz
         mov      dword [ebx + Transfer.state], TRANSFER_QUEUED
+        mov      dword [transfer_dirty], 1
         call     release_transfer_lock
         DEBUGF   1, " . download: queued %s\n", save_path
         popad
@@ -126,6 +128,198 @@ transfer_slot:
 
 
 ;;============================================================================;;
+; transfer_card_text ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? The second line of a file card while its file is downloading or after:     ;;
+;? "Waiting...", "42%  1.3 MB of 3.1 MB", "Saved", or why it failed. The      ;;
+;? newest transfer of the message counts. The caller holds state_lock.        ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Message* in the active room                                     ;;
+;< OUT: eax = 1 if it has one, then:                                          ;;
+;<      edx = text                                                            ;;
+;<      esi = length                                                          ;;
+;<      ecx = colour                                                          ;;
+;<      eax = 0 if not                                                        ;;
+;;============================================================================;;
+transfer_card_text:
+        push     ebx edi ebp
+        mov      ebp, ebx
+        call     acquire_transfer_lock
+
+; the newest one for this message
+        xor      ebx, ebx
+        xor      edx, edx                                       ; its seq
+        mov      esi, transfers
+        mov      ecx, TRANSFER_MAX
+
+.find:
+        cmp      dword [esi + Transfer.state], TRANSFER_FREE
+        je       .find_next
+        cmp      [esi + Transfer.seq], edx
+        jb       .find_next
+        push     esi
+        lea      edi, [ebp + Message.event_id]
+        add      esi, Transfer.event_id
+        call     asciiz_equal
+        pop      esi
+        jne      .find_next
+        push     esi
+        mov      edi, [active_room_ptr]
+        add      edi, Room.id
+        add      esi, Transfer.room_id
+        call     asciiz_equal
+        pop      esi
+        jne      .find_next
+        mov      ebx, esi
+        mov      edx, [esi + Transfer.seq]
+
+.find_next:
+        add      esi, sizeof.Transfer
+        dec      ecx
+        jnz      .find
+        test     ebx, ebx
+        jz       .none
+
+        mov      ecx, [color_txt_secondary]
+        mov      eax, [ebx + Transfer.state]
+        mov      edx, str_transfer_waiting
+        mov      esi, str_transfer_waiting.size
+        cmp      eax, TRANSFER_QUEUED
+        je       .found
+        mov      edx, str_transfer_saved
+        mov      esi, str_transfer_saved.size
+        cmp      eax, TRANSFER_DONE
+        je       .found
+        cmp      eax, TRANSFER_RUNNING
+        je       .progress
+
+; failed: why
+        mov      ecx, COLOR_TXT_ERROR
+        mov      eax, [ebx + Transfer.error]
+        mov      edx, [transfer_error_texts + eax * 4]
+        mov      eax, edx
+        call     strlen_asciiz
+        mov      esi, eax
+        jmp      .found
+
+; "42%  1.3 MB of 3.1 MB", or just "1.3 MB" without a size
+.progress:
+        mov      edi, card_line
+        mov      eax, [ebx + Transfer.total]
+        cmp      eax, -1
+        je       .received
+        test     eax, eax
+        jz       .received
+        mov      ecx, eax
+        mov      eax, 100
+        cmp      [ebx + Transfer.received], ecx
+        jae      @f                                             ; and the division can't overflow
+        mov      eax, [ebx + Transfer.received]
+        mov      edx, 100
+        mul      edx
+        div      ecx
+
+  @@:
+        call     itoa_decimal
+        mov      dword [edi], '%  '
+        add      edi, 3
+        mov      eax, [ebx + Transfer.received]
+        call     format_size
+        mov      esi, str_transfer_of
+        call     copy_asciiz
+        mov      eax, [ebx + Transfer.total]
+        call     format_size
+        jmp      .built
+
+.received:
+        mov      eax, [ebx + Transfer.received]
+        call     format_size
+
+.built:
+        mov      edx, card_line
+        mov      esi, edi
+        sub      esi, edx
+        mov      ecx, [color_txt_secondary]
+
+.found:
+        call     release_transfer_lock
+        mov      eax, 1
+        pop      ebp edi ebx
+        ret
+
+.none:
+        call     release_transfer_lock
+        xor      eax, eax
+        pop      ebp edi ebx
+        ret
+
+
+;;============================================================================;;
+; asciiz_equal ;//////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Compares two NUL-terminated strings.                                       ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi, edi = the strings                                                ;;
+;< OUT: ZF = 1 if equal                                                       ;;
+;;============================================================================;;
+asciiz_equal:
+        push     eax esi edi
+
+.next:
+        mov      al, [esi]
+        cmp      al, [edi]
+        jne      .done
+        inc      esi
+        inc      edi
+        test     al, al
+        jnz      .next
+
+.done:
+        pop      edi esi eax
+        ret
+
+
+;;============================================================================;;
+; transfer_poll ;/////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? From the main loop: repaints the file cards when a transfer changed state, ;;
+;? and every TRANSFER_REPAINT_TICKS while one runs, for its progress.         ;;
+;;============================================================================;;
+transfer_poll:
+        pushad
+        xor      eax, eax
+        xchg     eax, [transfer_dirty]
+        test     eax, eax
+        jnz      .repaint
+
+        mov      esi, transfers
+        mov      ecx, TRANSFER_MAX
+
+.any:
+        cmp      dword [esi + Transfer.state], TRANSFER_RUNNING
+        je       .running
+        add      esi, sizeof.Transfer
+        dec      ecx
+        jnz      .any
+        jmp      .done
+
+.running:
+        mcall    SF_SYSTEM_GET, SSF_TIME_COUNT
+        sub      eax, [transfer_painted]
+        cmp      eax, TRANSFER_REPAINT_TICKS
+        jb       .done
+
+.repaint:
+        mcall    SF_SYSTEM_GET, SSF_TIME_COUNT
+        mov      [transfer_painted], eax
+        call     repaint_file_cards
+
+.done:
+        popad
+        ret
+
+
+;;============================================================================;;
 ; transfer_worker_thread ;////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Runs the queued transfers one at a time, oldest first, on its own          ;;
@@ -168,6 +362,7 @@ transfer_worker_thread:
 
 ; running: the UI leaves the slot alone, so it is read without the lock
         mov      dword [ebx + Transfer.state], TRANSFER_RUNNING
+        mov      dword [transfer_dirty], 1
         call     release_transfer_lock
         call     transfer_download
         mov      ecx, TRANSFER_DONE
@@ -178,6 +373,7 @@ transfer_worker_thread:
   @@:
         call     acquire_transfer_lock
         mov      [ebx + Transfer.state], ecx
+        mov      dword [transfer_dirty], 1
         call     release_transfer_lock
         jmp      .loop
 
@@ -320,6 +516,11 @@ transfer_download:
         jmp      .free
 
 .status_error:
+        cmp      ecx, HTTP_NOT_FOUND
+        jne      @f
+        mov      dword [ebx + Transfer.error], TRANSFER_ERR_NOT_FOUND
+
+  @@:
         lea      esi, [ebx + Transfer.link]
         DEBUGF   1, " !Error: download: HTTP status %u for %s\n", ecx, esi
         jmp      .failed
@@ -330,6 +531,7 @@ transfer_download:
 
 .write_error:
         DEBUGF   1, " !Error: download: can't write the file (error %d)\n", eax
+        mov      dword [ebx + Transfer.error], TRANSFER_ERR_WRITE
         jmp      .failed
 
 .stopped:
