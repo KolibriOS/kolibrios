@@ -974,7 +974,7 @@ link_run                        dd SSF_START_APP, 0, link_url, 0, 0
                                 db '/sys/network/webview', 0
 cursor_hand                     dd 0
 cursor_shown                    dd 0                            ; cursor_hand while over a link, else 0 (the arrow)
-cursor_hand_file                file '../../cmm/browser/TWB/pointer.cur'
+cursor_hand_file                file 'pointer.cur'              ; hand cursor
 
 ; the system Save dialog (proc_lib's OpenDialog)
 align 4

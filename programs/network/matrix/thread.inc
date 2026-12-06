@@ -221,7 +221,7 @@ start_sync_worker:
 
         mov      dword [sync_worker_stack], STACK_CANARY 
 
-        mcall    SF_CREATE_THREAD, SSF_CREATE_THREAD, sync_worker_thread, \
+        mcall    SF_THREAD_CONTROL, SSF_CREATE_THREAD, sync_worker_thread, \
                  sync_worker_stack + SYNC_WORKER_STACK_SIZE
 
         cmp      eax, -1
@@ -396,7 +396,7 @@ start_pag_worker:
 
         mov      dword [pag_worker_stack], STACK_CANARY
 
-        mcall    SF_CREATE_THREAD, SSF_CREATE_THREAD, pag_worker_thread, \
+        mcall    SF_THREAD_CONTROL, SSF_CREATE_THREAD, pag_worker_thread, \
                  pag_worker_stack + PAG_WORKER_STACK_SIZE
 
         cmp      eax, -1
@@ -573,7 +573,7 @@ start_action_worker:
         mov      dword [action_worker_alive], 1
         mov      dword [action_worker_stack], STACK_CANARY
 
-        mcall    SF_CREATE_THREAD, SSF_CREATE_THREAD, action_worker_thread, \
+        mcall    SF_THREAD_CONTROL, SSF_CREATE_THREAD, action_worker_thread, \
                  action_worker_stack + ACTION_WORKER_STACK_SIZE
 
         cmp      eax, -1
