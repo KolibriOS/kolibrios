@@ -102,7 +102,7 @@ draw_file_card:
         add      ecx, FILE_CARD_PAD_Y
         mov      eax, [card_text_chars]
         mov      ebx, [color_txt]
-        call     draw_text_ellipsized
+        call     draw_name_ellipsized
 
 ; then the size or state
         mov      eax, [card_media]
@@ -293,6 +293,88 @@ file_download_start:
 
 .unlock:
         call     release_state_lock
+        popad
+        ret
+
+
+;;============================================================================;;
+; draw_name_ellipsized ;//////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws a file name, cutting a long one in the middle so its extension       ;;
+;? stays visible: "a_long_fi...ame.txt".                                      ;;
+;;----------------------------------------------------------------------------;;
+;> IN : edx = name                                                            ;;
+;>      esi = its length in bytes                                             ;;
+;>      ecx = packed <x, y>                                                   ;;
+;>      eax = max characters                                                  ;;
+;>      ebx = text colour                                                     ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+draw_name_ellipsized:
+        pushad
+        mov      edi, eax                                       ; edi = max
+        call     utf8_length
+        mov      ebp, eax                                       ; ebp = characters
+        cmp      ebp, edi
+        jbe      .plain
+
+; the tail: from the last dot (not a leading one), plus a few characters before it
+        xor      eax, eax
+        mov      ecx, esi
+
+.find_dot:
+        dec      ecx
+        jle      .tail
+        cmp      byte [edx + ecx], '.'
+        jne      .find_dot
+        push     edx esi
+        add      edx, ecx
+        sub      esi, ecx
+        call     utf8_length
+        pop      esi edx
+
+.tail:
+        add      eax, FILE_NAME_TAIL_CHARS
+        mov      ecx, edi
+        sub      ecx, ELLIPSIS_CHARS
+        jle      .plain
+        shr      ecx, 1
+        jz       .plain                                         ; too narrow to cut twice
+        cmp      eax, ecx
+        jbe      @f
+        mov      eax, ecx                                       ; at most half
+
+  @@:
+        push     eax                                            ; tail characters
+
+; the head and "..."
+        neg      eax
+        add      eax, edi
+        push     eax
+        mov      ebx, [esp + 8 + 16]                            ; colour
+        mov      ecx, [esp + 8 + 24]                            ; <x, y>
+        call     draw_text_ellipsized
+        pop      eax
+
+; then the tail after them
+        imul     eax, FONT_CHAR_W
+        shl      eax, 16
+        add      ecx, eax
+        mov      eax, ebp
+        sub      eax, [esp]
+        call     utf8_prefix
+        add      edx, eax
+        sub      esi, eax
+        pop      eax
+        call     draw_text_ellipsized
+        popad
+        ret
+
+.plain:
+        mov      eax, edi
+        mov      ebx, [esp + 16]
+        mov      ecx, [esp + 24]
+        call     draw_text_ellipsized
         popad
         ret
 
