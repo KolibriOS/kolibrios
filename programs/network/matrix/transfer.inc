@@ -634,6 +634,95 @@ upload_echo:
 
 
 ;;============================================================================;;
+; transfers_active ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Counts the transfers waiting or running. Without the lock: a dword read is ;;
+;? atomic, and a count a moment old is fine.                                  ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: eax = how many                                                        ;;
+;;============================================================================;;
+transfers_active:
+        push     ecx esi
+        xor      eax, eax
+        mov      esi, transfers
+        mov      ecx, TRANSFER_MAX
+
+.next:
+        cmp      dword [esi + Transfer.state], TRANSFER_QUEUED
+        jb       @f
+        cmp      dword [esi + Transfer.state], TRANSFER_RUNNING
+        ja       @f
+        inc      eax
+
+  @@:
+        add      esi, sizeof.Transfer
+        dec      ecx
+        jnz      .next
+        pop      esi ecx
+        ret
+
+
+;;============================================================================;;
+; close_clicked ;/////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? The window's close button: asks first if closing would stop transfers,     ;;
+;? else exits. Asked already, or a dialog's job running: exits.               ;;
+;;----------------------------------------------------------------------------;;
+;? Event handler, entered with jmp; it never returns.                         ;;
+;;============================================================================;;
+close_clicked:
+        cmp      dword [dialog_kind], DLG_QUIT
+        je       exit
+        cmp      dword [dialog_busy], 0
+        jne      exit
+        call     transfers_active
+        test     eax, eax
+        jz       exit
+        mov      [quit_transfers], eax
+        mov      eax, DLG_QUIT
+        call     dialog_open
+        jmp      redraw
+
+
+;;============================================================================;;
+; dialog_draw_quit_body ;/////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws the quit dialog's body: "Closing now stops N transfers."             ;;
+;;============================================================================;;
+dialog_draw_quit_body:
+        pushad
+        mov      esi, str_dg_quit_body1
+        mov      edi, card_line
+        call     copy_asciiz
+        mov      eax, [quit_transfers]
+        call     itoa_decimal
+        mov      esi, str_dg_quit_body2
+        call     copy_asciiz
+        cmp      dword [quit_transfers], 1
+        je       @f
+        mov      byte [edi], 's'
+        inc      edi
+
+  @@:
+        mov      byte [edi], '.'
+        inc      edi
+        mov      esi, edi
+        mov      edx, card_line
+        sub      esi, edx
+        mov      ecx, [dialog_left]
+        add      ecx, DIALOG_PAD
+        shl      ecx, 16
+        add      ecx, [dialog_top]
+        add      ecx, DIALOG_BODY_TOP
+        mov      eax, DIALOG_SEND_FILE_TEXT_CHARS
+        mov      ebx, [color_txt_secondary]
+        call     draw_text_ellipsized
+        popad
+        ret
+
+
+;;============================================================================;;
 ; transfer_poll ;/////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? From the main loop: posts finished uploads, and repaints the file cards    ;;
@@ -990,6 +1079,10 @@ transfer_upload:
         je       .send_error
         test     eax, eax
         jnz      @f
+        cmp      dword [sync_stop], 0                           ; stalled: still let exit and cancel in
+        jne      .stopped
+        cmp      dword [ebx + Transfer.cancel], 0
+        jne      .cancelled
         push     ebx                                            ; the Transfer: mcall sets ebx
         mcall    SF_SLEEP, 1
         pop      ebx

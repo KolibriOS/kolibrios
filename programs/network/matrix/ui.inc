@@ -305,4 +305,5 @@ DIALOG_SEND_FILE_TEXT_CHARS             equ (DIALOG_W - DIALOG_PAD * 2) / FONT_C
 DIALOG_SEND_FILE_LINE2_TOP              equ DIALOG_BODY_TOP + SENDER_LINE_H + 4
 
 DLG_SEND_ERROR                          equ 6
+DLG_QUIT                                equ 7
 DIALOG_JOIN_ERR_MAX                     equ 200

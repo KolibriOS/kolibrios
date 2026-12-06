@@ -704,7 +704,7 @@ mouse:
 button:
         mcall    SF_GET_BUTTON
         cmp      ah, BTN_CLOSE_ID
-        je       exit
+        je       close_clicked
 
         cmp      dword [dialog_kind], DLG_NONE
         jne      dialog_handle_button
@@ -1189,6 +1189,10 @@ szZ str_send_err_name,          'The name is too long to send'
 szZ str_send_err_read,          "The file can't be read"
 szZ str_send_err_dialog,        "The Open dialog couldn't be started"
 szZ str_send_err_busy,          'Too many files waiting. Try again soon.'
+szZ str_dg_quit_title,          'Stop transfers?'
+szZ str_dg_quit_body1,          'Closing now stops '
+szZ str_dg_quit_body2,          ' file transfer'
+szZ str_dg_quit_confirm,        'Close'
 szZ str_dg_deleting,            'Deleting...'
 szZ str_dg_joining,             'Joining...'
 szZ str_dg_leaving,             'Leaving...'
@@ -1645,6 +1649,7 @@ upload_room_id                  rb ROOM_ID_MAX_LEN                      ; the ro
 upload_txn                      dd ?                                    ; its local echo's
 send_error_text                 rb 64                                   ; the send-error dialog's reason
 send_error_named                dd ?                                    ; 1: it shows the picked file's name
+quit_transfers                  dd ?                                    ; the quit dialog's count
 upload_media                    rb sizeof.MediaInfo + MEDIA_LINK_MAX + FILE_NAME_MAX + 1   ; an echo's, built here
 download_room_id                rb ROOM_ID_MAX_LEN                      ; the file asked for, until it is queued
 download_event_id               rb EVENT_ID_MAX_LEN

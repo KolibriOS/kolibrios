@@ -202,6 +202,12 @@ dialog_draw_frame:
         mov      esi, str_dg_send_error_title.size
 
   @@:
+        cmp      dword [dialog_kind], DLG_QUIT
+        jne      @f
+        mov      edx, str_dg_quit_title
+        mov      esi, str_dg_quit_title.size
+
+  @@:
         mov      ecx, [dialog_left]
         add      ecx, DIALOG_PAD
         shl      ecx, 16
@@ -448,7 +454,7 @@ dialog_draw_buttons:
         add      ecx, eax
         mcall    SF_DRAW_TEXT, ecx, [color_btn_text], str_dg_cancel, str_dg_cancel.size
 
-; primary button (leave, delete, replace, send, OK or join)
+; primary button (leave, delete, replace, send, OK, close or join)
 .primary:
         mov      ebx, COLOR_BTN_LEAVE
         mov      edx, str_dg_leave_confirm
@@ -480,6 +486,12 @@ dialog_draw_buttons:
         mov      edx, str_dg_ok
         mov      esi, str_dg_ok.size
         mov      ebp, COLOR_BTN_JOIN_CONFIRM_TEXT
+
+  @@:
+        cmp      dword [dialog_kind], DLG_QUIT
+        jne      @f
+        mov      edx, str_dg_quit_confirm                       ; red, like Leave
+        mov      esi, str_dg_quit_confirm.size
 
   @@:
         cmp      dword [dialog_kind], DLG_JOIN
@@ -542,6 +554,8 @@ dialog_draw:
         je       .send_file_body
         cmp      dword [dialog_kind], DLG_SEND_ERROR
         je       .send_error_body
+        cmp      dword [dialog_kind], DLG_QUIT
+        je       .quit_body
         call     dialog_draw_leave_body
         jmp      .buttons
 
@@ -555,6 +569,10 @@ dialog_draw:
 
 .send_error_body:
         call     dialog_draw_send_error_body
+        jmp      .buttons
+
+.quit_body:
+        call     dialog_draw_quit_body
         jmp      .buttons
 
 .delete_body:
@@ -621,6 +639,8 @@ dialog_handle_key:
         je       send_file_do_it
         cmp      eax, DLG_SEND_ERROR
         je       .cancel
+        cmp      eax, DLG_QUIT
+        je       exit
         jmp      mainloop
 
 .confirm_leave:
@@ -675,6 +695,8 @@ dialog_handle_button:
         je       send_file_do_it
         cmp      eax, DLG_SEND_ERROR
         je       .cancel
+        cmp      eax, DLG_QUIT
+        je       exit
         jmp      mainloop
 
 .confirm_leave:
