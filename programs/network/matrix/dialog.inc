@@ -602,45 +602,10 @@ dialog_handle_key:
 
 .check_special:
         cmp      ah, KEY_ESC
-        je       .cancel
+        je       dialog_close_redraw
         cmp      ah, KEY_ENTER
-        je       .confirm
+        je       dialog_confirm
         jmp      mainloop
-
-.cancel:
-        call     dialog_close
-        jmp      redraw
-
-.confirm:
-        mov      eax, [dialog_kind]
-        cmp      eax, DLG_LEAVE
-        je       .confirm_leave
-        cmp      eax, DLG_JOIN
-        je       .confirm_join
-        cmp      eax, DLG_DELETE
-        je       delete_do_it
-        cmp      eax, DLG_REPLACE
-        je       replace_do_it
-        cmp      eax, DLG_SEND_FILE
-        je       send_file_do_it
-        cmp      eax, DLG_SEND_ERROR
-        je       .cancel
-        cmp      eax, DLG_QUIT
-        je       exit
-        jmp      mainloop
-
-.confirm_leave:
-        jmp      leave_do_it
-
-.confirm_join:
-; no point opening a dialog on an empty string
-        cmp      dword [dialog_join_box.size], 0
-        jne      join_do_it
-
-        mov      dword [join_error_ptr], str_dg_join_empty_err
-        mov      eax, str_dg_join_empty_err.size
-        mov      [join_error_len], eax
-        jmp      redraw
 
 
 ;;============================================================================;;
@@ -658,21 +623,25 @@ dialog_handle_button:
         cmp      dword [dialog_busy], 0
         jne      mainloop
         cmp      ah, BTN_DIALOG_CANCEL_ID
-        je       .cancel
+        je       dialog_close_redraw
         cmp      ah, BTN_DIALOG_PRIMARY_ID
-        je       .confirm
+        je       dialog_confirm
         jmp      mainloop
 
-.cancel:
-        call     dialog_close
-        jmp      redraw
 
-.confirm:
+;;============================================================================;;
+; dialog_confirm ;////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Runs the open dialog's primary action, for Enter or its button.            ;;
+;;----------------------------------------------------------------------------;;
+;? Event handler, entered with jmp; it never returns.                         ;;
+;;============================================================================;;
+dialog_confirm:
         mov      eax, [dialog_kind]
         cmp      eax, DLG_LEAVE
-        je       .confirm_leave
+        je       leave_do_it
         cmp      eax, DLG_JOIN
-        je       .confirm_join
+        je       .join
         cmp      eax, DLG_DELETE
         je       delete_do_it
         cmp      eax, DLG_REPLACE
@@ -680,25 +649,30 @@ dialog_handle_button:
         cmp      eax, DLG_SEND_FILE
         je       send_file_do_it
         cmp      eax, DLG_SEND_ERROR
-        je       .cancel
+        je       dialog_close_redraw
         cmp      eax, DLG_QUIT
         je       exit
         jmp      mainloop
 
-.confirm_leave:
-        jmp      leave_do_it
-
-.confirm_join:
+; no point joining an empty name
+.join:
         cmp      dword [dialog_join_box.size], 0
-        jne      .confirm_join_go
-
+        jne      join_do_it
         mov      dword [join_error_ptr], str_dg_join_empty_err
-        mov      eax, str_dg_join_empty_err.size
-        mov      [join_error_len], eax
+        mov      dword [join_error_len], str_dg_join_empty_err.size
         jmp      redraw
 
-.confirm_join_go:
-        jmp      join_do_it
+
+;;============================================================================;;
+; dialog_close_redraw ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Closes the dialog and redraws the window.                                  ;;
+;;----------------------------------------------------------------------------;;
+;? Event handler, entered with jmp; it never returns.                         ;;
+;;============================================================================;;
+dialog_close_redraw:
+        call     dialog_close
+        jmp      redraw
 
 
 ;;============================================================================;;
@@ -732,8 +706,7 @@ dialog_job_done:
         mov      dword [dialog_busy], 0
         cmp      dword [action_result], 0
         jne      .failed
-        call     dialog_close
-        jmp      redraw
+        jmp      dialog_close_redraw
 
 .failed:
         mov      dword [dialog_failed], 1

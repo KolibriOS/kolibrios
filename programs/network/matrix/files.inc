@@ -482,7 +482,7 @@ file_download_start:
         jmp      .done
 
 .new_file:
-        call     download_begin
+        call     transfer_queue
         jmp      .done
 
 .no_dialog:
@@ -494,17 +494,6 @@ file_download_start:
 
 .done:
         popad
-        ret
-
-
-;;============================================================================;;
-; download_begin ;////////////////////////////////////////////////////////////;;
-;;----------------------------------------------------------------------------;;
-;? Starts downloading to dialog_path, once it is chosen (and a file there may ;;
-;? be replaced).                                                              ;;
-;;============================================================================;;
-download_begin:
-        call     transfer_queue
         ret
 
 
@@ -599,7 +588,7 @@ path_name:
 ;;============================================================================;;
 replace_do_it:
         call     dialog_close
-        call     download_begin
+        call     transfer_queue
         jmp      redraw
 
 
