@@ -69,6 +69,7 @@ EVENT_ID_MAX_LEN                        equ 64
 MEDIA_SERVER_MAX                        equ 255     ; mxc://server/id
 MEDIA_ID_MAX                            equ 255
 FILE_NAME_MAX                           equ 255
+SAVE_PATH_MAX                           equ 4096
 
 ; MediaInfo kinds, from the msgtype
 MEDIA_FILE                              equ 0
@@ -231,6 +232,7 @@ START:
         mov      [cursor_hand], eax
 
         call     icons_load
+        call     save_dialog_init
 
         mov      eax, sync_context
         mov      ecx, JSON_ARENA_SIZE_SYNC
@@ -811,6 +813,12 @@ import  httplib, HTTP_get,                      'get',                     \
                   HTTP_find_header_field,       'find_header_field'
 
 align 4
+proc_imports:
+library proclib, 'proc_lib.obj'
+import  proclib, OpenDialog_Init,               'OpenDialog_init',         \
+                 OpenDialog_Start,              'OpenDialog_start'
+
+align 4
 img_imports:
 library imglib, 'libimg.obj'
 import  imglib, img_decode,                     'img_decode',              \
@@ -967,6 +975,30 @@ link_run                        dd SSF_START_APP, 0, link_url, 0, 0
 cursor_hand                     dd 0
 cursor_shown                    dd 0                            ; cursor_hand while over a link, else 0 (the arrow)
 cursor_hand_file                file '../../cmm/browser/TWB/pointer.cur'
+
+; the system Save dialog (proc_lib's OpenDialog)
+align 4
+save_dialog:
+.type                           dd 1                            ; Save
+.procinfo                       dd save_dialog_procinfo
+.com_area_name                  dd save_dialog_area_name
+.com_area                       dd 0
+.opendir_path                   dd save_dialog_dir              ; the folder it shows: the last one used
+.dir_default_path               dd str_save_default_dir
+.start_path                     dd str_opendial_path
+.draw_window                    dd save_dialog_redraw
+.status                         dd 0                            ; 1: a path was chosen
+.openfile_path                  dd save_path
+.filename_area                  dd save_name
+.filter_area                    dd save_dialog_filter
+.x_size                         dw 420
+.x_start                        dw 0
+.y_size                         dw 320
+.y_start                        dw 0
+save_dialog_filter              dd 0                            ; no filter
+                                db 0
+save_dialog_area_name           db 'FFFFFFFF_open_dialog', 0    ; the PID goes in
+save_dialog_ready               dd 0                            ; 1: proc_lib loaded
 align 4
 notify_dirty                    dd 0                            ; 1: some room has notify_pending set
 notify_run                      dd SSF_START_APP, 0, notify_param, 0, 0
@@ -1298,6 +1330,9 @@ szZ str_size_kb,                ' KB'
 szZ str_size_mb,                ' MB'
 szZ str_size_gb,                ' GB'
 szZ str_icons_path,             '/sys/icons18.png'
+szZ str_opendial_path,          '/sys/File Managers/opendial'
+szZ str_save_default_dir,       '/tmp0/1/'
+szZ bad_name_chars,             '/\:*?"<>|'
 szZ str_icon_ini_path,          '/sys/File managers/icon2ext.ini'
 szZ str_icons18_section,        '[icons18]'
 szZ str_ext_png,                'png'
@@ -1438,6 +1473,10 @@ card_text_chars                 dd ?                                    ; charac
 card_width                      dd ?
 card_body                       dd ?                                    ; its message's body_ptr
 card_can_download               dd ?                                    ; 1: it has a download button
+save_dialog_procinfo            rb 1024
+save_dialog_dir                 rb SAVE_PATH_MAX
+save_path                       rb SAVE_PATH_MAX                        ; chosen in the Save dialog, cp866
+save_name                       rb FILE_NAME_MAX + 1                    ; the name it suggests, cleaned
 encrypted_room_ids              rb ROOM_ID_MAX_LEN * ENCRYPTED_ROOM_CAPACITY
 
 md_html_buf                     rb MD_HTML_BUF_SIZE

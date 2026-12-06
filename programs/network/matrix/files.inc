@@ -267,15 +267,18 @@ file_button_click:
 ;;============================================================================;;
 ; file_download_start ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Downloads a file message's file, from its button or the menu's Download.   ;;
-;? For now it only logs the name: the download comes next.                    ;;
+;? Downloads a file message's file, from its button or the menu's Download:   ;;
+;? asks where to save it. For now it only logs the path.                      ;;
+;? On the UI thread, without state_lock: the dialog waits for the user.       ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = the message's body_ptr                                          ;;
 ;< OUT: none                                                                  ;;
 ;;============================================================================;;
 file_download_start:
         pushad
-        call     acquire_state_lock
+        mov      esi, eax
+        call     acquire_state_lock                             ; sets eax
+        mov      eax, esi
         mov      ebx, [active_room_ptr]
         test     ebx, ebx
         jz       .unlock
@@ -287,12 +290,170 @@ file_download_start:
         call     message_can_download
         test     eax, eax
         jz       .unlock
+
+; the sender chose the name: clean it before suggesting it
         mov      eax, [ebx + Message.media_ptr]
         call     media_name
-        DEBUGF   1, " . download: %s\n", eax
+        mov      esi, eax
+        mov      edi, save_name
+        call     clean_file_name
+        call     release_state_lock
+
+        cmp      dword [save_dialog_ready], 0
+        je       .no_dialog
+        mov      dword [save_dialog.status], 0
+        invoke   OpenDialog_Start, save_dialog
+        mov      eax, [save_dialog.status]
+        cmp      eax, 1
+        je       .chosen
+        cmp      eax, 2
+        je       .no_dialog
+        DEBUGF   1, " . download: cancelled\n"
+        jmp      .done
+
+.chosen:
+        DEBUGF   1, " . download: save as %s\n", save_path
+        jmp      .done
+
+.no_dialog:
+        DEBUGF   1, " !Error: can't open the Save dialog\n"
+        jmp      .done
 
 .unlock:
         call     release_state_lock
+
+.done:
+        popad
+        ret
+
+
+;;============================================================================;;
+; save_dialog_init ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Loads proc_lib for the Save dialog. On the UI thread: the dialog talks to  ;;
+;? the thread that set it up. Failure only costs downloads.                   ;;
+;;============================================================================;;
+save_dialog_init:
+        pushad
+        stdcall  dll.Load, proc_imports
+        test     eax, eax
+        jnz      .failed
+
+; a path to start from: with none, proc_lib writes to a stray address
+        mov      esi, str_save_default_dir
+        mov      edi, save_path
+        mov      ecx, str_save_default_dir.size + 1
+        cld
+        rep      movsb
+        invoke   OpenDialog_Init, save_dialog
+        mov      dword [save_dialog_ready], 1
+        popad
+        ret
+
+.failed:
+        DEBUGF   1, " !Error: failed to load proc_lib.obj\n"
+        popad
+        ret
+
+
+;;============================================================================;;
+; save_dialog_redraw ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Redraws the window while the Save dialog is open.                          ;;
+;;============================================================================;;
+save_dialog_redraw:
+        call     draw_main_window
+        ret
+
+
+;;============================================================================;;
+; clean_file_name ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Makes a received file name safe to save under: cp866 (as the dialog and    ;;
+;? paths use), no path or reserved characters, no leading or trailing dots    ;;
+;? and spaces, "file" if nothing is left.                                     ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = UTF-8 name, NUL-terminated, at most FILE_NAME_MAX bytes         ;;
+;>      edi = destination, FILE_NAME_MAX + 1 bytes                            ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+clean_file_name:
+        pushad
+        cld
+        mov      eax, esi
+        call     strlen_asciiz
+        mov      ecx, eax
+        push     edi
+        call     utf8_to_cp866
+        mov      byte [edi], 0
+        pop      edi
+
+; control and reserved characters become '_' (cp866 has '?' for unknown ones)
+        mov      esi, edi
+
+.scan:
+        mov      al, [esi]
+        test     al, al
+        jz       .trim_end
+        cmp      al, ' '
+        jb       .bad
+        cmp      al, 0x7F
+        je       .bad
+        push     edi
+        mov      edi, bad_name_chars
+        mov      ecx, bad_name_chars.size
+        repne    scasb
+        pop      edi
+        jne      .next
+
+.bad:
+        mov      byte [esi], '_'
+
+.next:
+        inc      esi
+        jmp      .scan
+
+; no dots or spaces at the end
+.trim_end:
+        cmp      esi, edi
+        je       .empty
+        mov      al, [esi - 1]
+        cmp      al, '.'
+        je       .cut_end
+        cmp      al, ' '
+        jne      .trim_start
+
+.cut_end:
+        dec      esi
+        mov      byte [esi], 0
+        jmp      .trim_end
+
+; nor at the start: a leading dot hides the file
+.trim_start:
+        mov      esi, edi
+
+.skip:
+        mov      al, [esi]
+        cmp      al, '.'
+        je       .skip_one
+        cmp      al, ' '
+        jne      .move
+
+.skip_one:
+        inc      esi
+        jmp      .skip
+
+.move:
+        lodsb
+        stosb
+        test     al, al
+        jnz      .move
+        popad
+        ret
+
+.empty:
+        mov      dword [edi], 'file'
+        mov      byte [edi + 4], 0
         popad
         ret
 
