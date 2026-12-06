@@ -1180,6 +1180,14 @@ szZ str_dg_replace_exists,      'already exists in '
 szZ str_dg_send_file_title,     'Send file?'
 szZ str_dg_send_file_confirm,   'Send'
 szZ str_dg_send_file_to,        ' to '
+szZ str_dg_send_error_title,    "Can't send file"
+szZ str_dg_ok,                  'OK'
+szZ str_send_err_folder,        "Folders can't be sent"
+szZ str_send_err_big,           "Over the server's limit of "
+szZ str_send_err_name,          'The name is too long to send'
+szZ str_send_err_read,          "The file can't be read"
+szZ str_send_err_dialog,        "The Open dialog couldn't be started"
+szZ str_send_err_busy,          'Too many files waiting. Try again soon.'
 szZ str_dg_deleting,            'Deleting...'
 szZ str_dg_joining,             'Joining...'
 szZ str_dg_leaving,             'Leaving...'
@@ -1576,6 +1584,8 @@ file_info_buf                   rb 40
 file_pick_size                  dd ?                                    ; bytes of the file picked to send
 upload_room_id                  rb ROOM_ID_MAX_LEN                      ; the room to send it to
 upload_txn                      dd ?                                    ; its local echo's
+send_error_text                 rb 64                                   ; the send-error dialog's reason
+send_error_named                dd ?                                    ; 1: it shows the picked file's name
 upload_media                    rb sizeof.MediaInfo + MEDIA_LINK_MAX + FILE_NAME_MAX + 1   ; an echo's, built here
 download_room_id                rb ROOM_ID_MAX_LEN                      ; the file asked for, until it is queued
 download_event_id               rb EVENT_ID_MAX_LEN

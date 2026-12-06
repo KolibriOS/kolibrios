@@ -1039,6 +1039,9 @@ file_send_clicked:
 
 .long_name:
         DEBUGF   1, " !Error: send file: the name is over %u bytes\n", FILE_NAME_MAX
+        mov      esi, str_send_err_name
+        mov      eax, 1
+        call     send_error_open
         jmp      redraw
 
 .unlock:
@@ -1072,8 +1075,13 @@ upload_send:
         mov      [upload_txn], eax
         call     upload_queue
         test     eax, eax
-        jz       .done
+        jnz      @f
+        mov      esi, str_send_err_busy
+        mov      eax, 1
+        call     send_error_open
+        jmp      .done
 
+  @@:
         call     path_name
         mov      esi, ebx
         mov      ebp, edi
@@ -1255,6 +1263,71 @@ dialog_draw_send_file_body:
 
 
 ;;============================================================================;;
+; send_error_open ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Opens the "Can't send file" dialog: the picked file's name, then why.      ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = the reason, ASCIIZ, at most 63 bytes (may be send_error_text)   ;;
+;>      eax = 1 to show the picked file's name, 0 if there is none            ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+send_error_open:
+        pushad
+        mov      [send_error_named], eax
+        cmp      esi, send_error_text
+        je       @f
+        mov      edi, send_error_text
+        call     copy_asciiz
+
+  @@:
+        test     eax, eax
+        jz       @f
+        call     dialog_path_to_utf8
+
+  @@:
+        mov      eax, DLG_SEND_ERROR
+        call     dialog_open
+        popad
+        ret
+
+
+;;============================================================================;;
+; dialog_draw_send_error_body ;///////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws the send-error dialog's body: the file's name, if any, then why.     ;;
+;;============================================================================;;
+dialog_draw_send_error_body:
+        pushad
+        mov      ecx, [dialog_left]
+        add      ecx, DIALOG_PAD
+        shl      ecx, 16
+        add      ecx, [dialog_top]
+        add      ecx, DIALOG_BODY_TOP
+        cmp      dword [send_error_named], 0
+        je       .reason
+
+        call     path_name
+        mov      edx, ebx
+        mov      esi, edi
+        sub      esi, ebx
+        mov      eax, DIALOG_SEND_FILE_TEXT_CHARS
+        mov      ebx, [color_txt]
+        call     draw_name_ellipsized
+        add      ecx, DIALOG_SEND_FILE_LINE2_TOP - DIALOG_BODY_TOP
+
+.reason:
+        mov      edx, send_error_text
+        mov      eax, edx
+        call     strlen_asciiz
+        mov      esi, eax
+        mov      eax, DIALOG_SEND_FILE_TEXT_CHARS
+        mov      ebx, [color_txt_secondary]
+        call     draw_text_ellipsized
+        popad
+        ret
+
+
+;;============================================================================;;
 ; file_pick ;/////////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Asks for a file to send in the Open dialog and checks it: a file, not a    ;;
@@ -1299,18 +1372,33 @@ file_pick:
 
 .no_info:
         DEBUGF   1, " !Error: send file: can't read %s (error %d)\n", dialog_path, eax
-        jmp      .done
+        mov      esi, str_send_err_read
+        jmp      .error
 
 .folder:
         DEBUGF   1, " !Error: send file: %s is a folder\n", dialog_path
-        jmp      .done
+        mov      esi, str_send_err_folder
+        jmp      .error
 
 .too_big:
         DEBUGF   1, " !Error: send file: %s is over %u bytes\n", dialog_path, [upload_limit]
+        mov      esi, str_send_err_big
+        mov      edi, send_error_text
+        call     copy_asciiz
+        mov      eax, [upload_limit]
+        call     format_size
+        mov      esi, send_error_text
+
+.error:
+        mov      eax, 1                                         ; with the name
+        call     send_error_open
         jmp      .done
 
 .no_dialog:
         DEBUGF   1, " !Error: can't open the Open dialog\n"
+        mov      esi, str_send_err_dialog
+        xor      eax, eax
+        call     send_error_open
 
 .done:
         popad

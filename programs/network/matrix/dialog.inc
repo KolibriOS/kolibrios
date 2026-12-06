@@ -96,6 +96,17 @@ dialog_compute_layout:
         add      ecx, DIALOG_BTN_GAP
         mov      [dialog_primary_x], ecx
 
+; OK only: in the middle
+        cmp      dword [dialog_kind], DLG_SEND_ERROR
+        jne      @f
+        mov      ecx, [dialog_w]
+        sub      ecx, DIALOG_BTN_W
+        sar      ecx, 1
+        add      ecx, [dialog_left]
+        mov      [dialog_primary_x], ecx
+
+  @@:
+
 ; join-dialog input box geometry
         cmp      dword [dialog_kind], DLG_JOIN
         jne      .no_join_box
@@ -183,6 +194,12 @@ dialog_draw_frame:
         jne      @f
         mov      edx, str_dg_send_file_title
         mov      esi, str_dg_send_file_title.size
+
+  @@:
+        cmp      dword [dialog_kind], DLG_SEND_ERROR
+        jne      @f
+        mov      edx, str_dg_send_error_title
+        mov      esi, str_dg_send_error_title.size
 
   @@:
         mov      ecx, [dialog_left]
@@ -407,6 +424,8 @@ dialog_draw_join_body:
 ;;============================================================================;;
 dialog_draw_buttons:
         push     eax ebx ecx edx esi edi ebp
+        cmp      dword [dialog_kind], DLG_SEND_ERROR
+        je       .primary                                       ; OK only
 
 ; cancel button
         mov      ecx, [dialog_cancel_x]
@@ -429,7 +448,8 @@ dialog_draw_buttons:
         add      ecx, eax
         mcall    SF_DRAW_TEXT, ecx, [color_btn_text], str_dg_cancel, str_dg_cancel.size
 
-; primary button (leave, delete, replace, send or join)
+; primary button (leave, delete, replace, send, OK or join)
+.primary:
         mov      ebx, COLOR_BTN_LEAVE
         mov      edx, str_dg_leave_confirm
         mov      esi, str_dg_leave_confirm.size
@@ -451,6 +471,14 @@ dialog_draw_buttons:
         mov      ebx, COLOR_BTN_JOIN_CONFIRM
         mov      edx, str_dg_send_file_confirm
         mov      esi, str_dg_send_file_confirm.size
+        mov      ebp, COLOR_BTN_JOIN_CONFIRM_TEXT
+
+  @@:
+        cmp      dword [dialog_kind], DLG_SEND_ERROR
+        jne      @f
+        mov      ebx, COLOR_BTN_JOIN_CONFIRM
+        mov      edx, str_dg_ok
+        mov      esi, str_dg_ok.size
         mov      ebp, COLOR_BTN_JOIN_CONFIRM_TEXT
 
   @@:
@@ -512,6 +540,8 @@ dialog_draw:
         je       .replace_body
         cmp      dword [dialog_kind], DLG_SEND_FILE
         je       .send_file_body
+        cmp      dword [dialog_kind], DLG_SEND_ERROR
+        je       .send_error_body
         call     dialog_draw_leave_body
         jmp      .buttons
 
@@ -521,6 +551,10 @@ dialog_draw:
 
 .send_file_body:
         call     dialog_draw_send_file_body
+        jmp      .buttons
+
+.send_error_body:
+        call     dialog_draw_send_error_body
         jmp      .buttons
 
 .delete_body:
@@ -585,6 +619,8 @@ dialog_handle_key:
         je       replace_do_it
         cmp      eax, DLG_SEND_FILE
         je       send_file_do_it
+        cmp      eax, DLG_SEND_ERROR
+        je       .cancel
         jmp      mainloop
 
 .confirm_leave:
@@ -637,6 +673,8 @@ dialog_handle_button:
         je       replace_do_it
         cmp      eax, DLG_SEND_FILE
         je       send_file_do_it
+        cmp      eax, DLG_SEND_ERROR
+        je       .cancel
         jmp      mainloop
 
 .confirm_leave:
