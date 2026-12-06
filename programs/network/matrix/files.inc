@@ -1258,7 +1258,7 @@ dialog_draw_send_file_body:
 ; file_pick ;/////////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Asks for a file to send in the Open dialog and checks it: a file, not a    ;;
-;? folder, of at most UPLOAD_MAX bytes. On the UI thread, without state_lock. ;;
+;? folder, of at most upload_limit bytes. On the UI thread, no state_lock.    ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : none                                                                  ;;
 ;< OUT: eax = 1 if one was picked: dialog_path, file_pick_size; 0 if not      ;;
@@ -1291,7 +1291,7 @@ file_pick:
         cmp      dword [file_info_buf + 36], 0                  ; size, high dword
         jne      .too_big
         mov      eax, dword [file_info_buf + 32]
-        cmp      eax, UPLOAD_MAX
+        cmp      eax, [upload_limit]
         ja       .too_big
         mov      [file_pick_size], eax
         mov      dword [esp + 28], 1
@@ -1306,7 +1306,7 @@ file_pick:
         jmp      .done
 
 .too_big:
-        DEBUGF   1, " !Error: send file: %s is over %u bytes\n", dialog_path, UPLOAD_MAX
+        DEBUGF   1, " !Error: send file: %s is over %u bytes\n", dialog_path, [upload_limit]
         jmp      .done
 
 .no_dialog:

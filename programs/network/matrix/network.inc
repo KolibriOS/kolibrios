@@ -1483,6 +1483,89 @@ matrix_upload_filter:
 
 
 ;;============================================================================;;
+; matrix_media_config ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Asks the server how big an upload may be: "m.upload.size" of its media     ;;
+;? config, into upload_limit. Stays UPLOAD_MAX if it doesn't say or can't be  ;;
+;? asked (the spec calls a missing limit unknown). On the action worker.      ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+matrix_media_config:
+        pushad
+        mov      dword [upload_limit], UPLOAD_MAX
+        mov      ebp, send_context
+        mov      esi, str_media_config_path
+        call     .ask
+        test     eax, eax
+        jz       .done
+        mov      esi, str_media_config_path_v3
+        call     .ask
+
+.done:
+        DEBUGF   1, " . media: uploads up to %u bytes\n", [upload_limit]
+        popad
+        ret
+
+; esi = path; eax = 0 if the server answered, else -1
+.ask:
+        lea      edi, [ebp + network_context.ctx_path]
+        call     copy_asciiz
+        call     build_auth_header
+        mov      ecx, eax
+        lea      eax, [ebp + network_context.ctx_path]
+        call     api_get
+        cmp      eax, API_OK
+        jne      .failed
+        cmp      dword [ebp + network_context.ctx_http_status], HTTP_OK
+        jne      .failed
+
+        mov      eax, [ebp + network_context.ctx_response_size]
+        cmp      ebx, eax
+        jb       @f
+        lea      ebx, [eax - 1]
+
+  @@:
+        mov      edx, [ebp + network_context.ctx_response_ptr]
+        mov      byte [edx + ebx], 0
+        mov      eax, ebp
+        call     json_arena_reset
+        mov      esi, [ebp + network_context.ctx_response_ptr]
+        cinvoke  json_parse_ex, send_context + network_context.ctx_json_settings, esi, ebx, 0
+        test     eax, eax
+        jz       .failed
+        push     eax                                            ; the root
+
+        mov      ebx, eax
+        mov      eax, key_upload_size
+        call     get_json_integer
+        test     edx, edx
+        jz       .free
+        mov      eax, [edx + json_value.u_length]               ; low half
+        mov      ecx, [edx + json_value.u_ptr]                  ; high half
+        test     ecx, ecx
+        js       .free                                          ; negative: nonsense
+        jz       @f
+        or       eax, -1                                        ; 4 GiB and up: the most a size here can be
+
+  @@:
+        test     eax, eax
+        jz       .free
+        mov      [upload_limit], eax
+
+.free:
+        pop      eax
+        cinvoke  json_value_free_ex, send_context + network_context.ctx_json_settings, eax
+        xor      eax, eax
+        ret
+
+.failed:
+        or       eax, -1
+        ret
+
+
+;;============================================================================;;
 ; matrix_sync ;///////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Fetches room updates and events from the server.                           ;;

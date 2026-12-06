@@ -74,7 +74,7 @@ MEDIA_ID_MAX                            equ 255
 FILE_NAME_MAX                           equ 255
 SAVE_PATH_MAX                           equ 4096
 MEDIA_LINK_MAX                          equ MEDIA_SERVER_MAX + MEDIA_ID_MAX + 2   ; "server/id" and NUL
-UPLOAD_MAX                              equ 50 * 1024 * 1024    ; until the server's own limit is asked
+UPLOAD_MAX                              equ 50 * 1024 * 1024    ; Synapse's default, if the server doesn't say
 FILE_ATTR_FOLDER                        equ 0x10                ; sysfn 70.5 attributes
 UPLOAD_CHUNK                            equ 64 * 1024           ; read and sent at a time
 UPLOAD_ANSWER_TICKS                     equ 60 * 100            ; the server's answer, once sent
@@ -1335,6 +1335,7 @@ szZ key_content_uri,            'content_uri'
 szZ key_filename,               'filename'
 szZ key_info,                   'info'
 szZ key_size,                   'size'
+szZ key_upload_size,            'm.upload.size'
 szZ str_m_emote,                'm.emote'
 szZ str_m_image,                'm.image'
 szZ str_m_video,                'm.video'
@@ -1412,6 +1413,8 @@ szZ str_icons_path,             '/sys/icons18.png'
 szZ str_opendial_path,          '/sys/File Managers/opendial'
 szZ str_media_download_path,    '/_matrix/client/v1/media/download/'
 szZ str_media_upload_path,      '/_matrix/media/v3/upload?filename='
+szZ str_media_config_path,      '/_matrix/client/v1/media/config'
+szZ str_media_config_path_v3,   '/_matrix/media/v3/config'                      ; servers before v1.11
 szZ content_type_octet,         'application/octet-stream'
 szZ str_save_default_dir,       '/tmp0/1/'
 szZ bad_name_chars,             '/\:*?"<>|'
@@ -1484,6 +1487,7 @@ login_body_len                  dd 0
 user_id_len                     dd 0
 send_body_len                   dd 0
 send_txn_counter                dd 0
+upload_limit                    dd UPLOAD_MAX                   ; bytes, from the server's media config
 draw_dimmed                     dd 0
 send_retry_len                  dd 0
 send_retry_txn                  dd 0

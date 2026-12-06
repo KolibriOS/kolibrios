@@ -910,6 +910,7 @@ action_login:
         DEBUGF   1, " !Error: uploading filter\n"
 
   @@:
+        call     matrix_media_config
         DEBUGF   1, " . Fetching sync data..."
         call     matrix_sync
         test     eax, eax
