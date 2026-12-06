@@ -502,20 +502,59 @@ file_exists:
 ;;============================================================================;;
 replace_ask:
         pushad
-
-; the dialog draws UTF-8
-        mov      eax, dialog_path
-        call     strlen_asciiz
-        mov      ecx, eax
-        mov      esi, dialog_path
-        mov      edi, replace_path
-        call     cp866_to_utf8
-        mov      byte [edi], 0
-
+        call     dialog_path_to_utf8
         mov      eax, DLG_REPLACE
         call     dialog_open
         call     draw_main_window
         popad
+        ret
+
+
+;;============================================================================;;
+; dialog_path_to_utf8 ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Copies dialog_path into dialog_path_utf8: the dialogs draw UTF-8.          ;;
+;;============================================================================;;
+dialog_path_to_utf8:
+        pushad
+        mov      eax, dialog_path
+        call     strlen_asciiz
+        mov      ecx, eax
+        mov      esi, dialog_path
+        mov      edi, dialog_path_utf8
+        call     cp866_to_utf8
+        mov      byte [edi], 0
+        popad
+        ret
+
+
+;;============================================================================;;
+; path_name ;/////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Finds the name in dialog_path_utf8, after its last '/'.                    ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: ebx = the name                                                        ;;
+;<      edi = its end, at the NUL                                             ;;
+;;============================================================================;;
+path_name:
+        push     eax edx
+        mov      edx, dialog_path_utf8
+        mov      eax, edx
+        call     strlen_asciiz
+        lea      edi, [edx + eax]
+        mov      ebx, edi
+
+.find_slash:
+        cmp      ebx, edx
+        je       .done
+        cmp      byte [ebx - 1], '/'
+        je       .done
+        dec      ebx
+        jmp      .find_slash
+
+.done:
+        pop      edx eax
         ret
 
 
@@ -540,22 +579,7 @@ replace_do_it:
 dialog_draw_replace_body:
         pushad
 
-; split replace_path at its last '/'
-        mov      edx, replace_path
-        mov      eax, edx
-        call     strlen_asciiz
-        lea      edi, [edx + eax]                               ; edi = end
-        mov      ebx, edi
-
-.find_slash:
-        cmp      ebx, edx
-        je       .split
-        cmp      byte [ebx - 1], '/'
-        je       .split
-        dec      ebx
-        jmp      .find_slash
-
-.split:
+        call     path_name
         mov      ebp, ebx                                       ; ebp = name
 
 ; the name
@@ -583,7 +607,7 @@ dialog_draw_replace_body:
         shl      eax, 16
         add      ecx, eax
 
-        mov      edx, replace_path
+        mov      edx, dialog_path_utf8
         lea      esi, [ebp - 1]
         sub      esi, edx                                       ; the folder, without the last '/'
         jg       @f
@@ -939,17 +963,128 @@ draw_file_send_button:
 ;;============================================================================;;
 ; file_send_clicked ;/////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? The send-a-file button: asks which file, then checks it can be sent.       ;;
-;? For now it only logs the file.                                             ;;
+;? The send-a-file button: asks which file, checks it can be sent, then asks  ;;
+;? whether to send it to the open room.                                       ;;
 ;;----------------------------------------------------------------------------;;
 ;? Event handler, entered with jmp; it never returns.                         ;;
 ;;============================================================================;;
 file_send_clicked:
         call     file_pick
         test     eax, eax
-        jz       mainloop
-        DEBUGF   1, " . send file: %s, %u bytes\n", dialog_path, [file_pick_size]
-        jmp      mainloop
+        jz       redraw
+
+; a copy of the room ID: the sync worker may move the room meanwhile
+        call     acquire_state_lock
+        mov      esi, [active_room_ptr]
+        test     esi, esi
+        jz       .unlock
+        lea      esi, [esi + Room.id]
+        mov      edi, upload_room_id
+        call     copy_asciiz
+        call     release_state_lock
+
+        call     dialog_path_to_utf8
+        mov      eax, DLG_SEND_FILE
+        call     dialog_open
+        jmp      redraw
+
+.unlock:
+        call     release_state_lock
+        jmp      redraw
+
+
+;;============================================================================;;
+; send_file_do_it ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? The send-file dialog's Send. For now it only logs the file.                ;;
+;;----------------------------------------------------------------------------;;
+;? Event handler, entered with jmp; it never returns.                         ;;
+;;============================================================================;;
+send_file_do_it:
+        call     dialog_close
+        DEBUGF   1, " . send file: %s, %u bytes, to %s\n", dialog_path, [file_pick_size], upload_room_id
+        jmp      redraw
+
+
+;;============================================================================;;
+; dialog_draw_send_file_body ;////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws the send-file dialog's body: the file's name, then its size and the  ;;
+;? room it goes to. Called under the lock by draw_main_window.                ;;
+;;============================================================================;;
+dialog_draw_send_file_body:
+        pushad
+
+; the name
+        call     path_name
+        mov      ecx, [dialog_left]
+        add      ecx, DIALOG_PAD
+        shl      ecx, 16
+        add      ecx, [dialog_top]
+        add      ecx, DIALOG_BODY_TOP
+        mov      edx, ebx
+        mov      esi, edi
+        sub      esi, ebx
+        mov      eax, DIALOG_SEND_FILE_TEXT_CHARS
+        mov      ebx, [color_txt]
+        call     draw_name_ellipsized
+
+; then the size
+        add      ecx, DIALOG_SEND_FILE_LINE2_TOP - DIALOG_BODY_TOP
+        mov      eax, [file_pick_size]
+        mov      edi, card_line
+        call     format_size
+        mov      esi, edi
+        mov      edx, card_line
+        sub      esi, edx
+        mov      eax, DIALOG_SEND_FILE_TEXT_CHARS
+        mov      ebx, [color_txt_secondary]
+        call     draw_text_ellipsized
+        mov      edi, eax                                       ; edi = characters used
+        imul     eax, FONT_CHAR_W
+        shl      eax, 16
+        add      ecx, eax
+
+; " to "
+        mov      edx, str_dg_send_file_to
+        mov      esi, str_dg_send_file_to.size
+        mov      eax, DIALOG_SEND_FILE_TEXT_CHARS
+        sub      eax, edi
+        mov      ebx, [color_txt_secondary]
+        call     draw_text_ellipsized
+        add      edi, eax
+        imul     eax, FONT_CHAR_W
+        shl      eax, 16
+        add      ecx, eax
+
+; the room's name, else its ID
+        mov      eax, upload_room_id
+        call     find_room_by_id
+        mov      edx, upload_room_id
+        mov      eax, edx
+        call     strlen_asciiz
+        mov      esi, eax
+        test     ebx, ebx
+        jz       .room
+        mov      eax, [ebx + Room.name_len]                     ; with its NUL
+        cmp      eax, 1
+        jbe      .room
+        lea      edx, [ebx + Room.name]
+        lea      esi, [eax - 1]
+
+.room:
+        mov      eax, DIALOG_SEND_FILE_TEXT_CHARS
+        sub      eax, edi
+        cmp      eax, ELLIPSIS_CHARS + 1
+        jl       .done
+        mov      ebx, COLOR_TXT_ACCENT
+        mov      dword [dte_bold], 1
+        call     draw_text_ellipsized
+        mov      dword [dte_bold], 0
+
+.done:
+        popad
+        ret
 
 
 ;;============================================================================;;

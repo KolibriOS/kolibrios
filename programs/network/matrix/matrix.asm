@@ -1161,6 +1161,9 @@ szZ str_dg_delete_failed,       "Couldn't delete the message. Try again?"
 szZ str_dg_replace_title,       'Replace file?'
 szZ str_dg_replace_confirm,     'Replace'
 szZ str_dg_replace_exists,      'already exists in '
+szZ str_dg_send_file_title,     'Send file?'
+szZ str_dg_send_file_confirm,   'Send'
+szZ str_dg_send_file_to,        ' to '
 szZ str_dg_deleting,            'Deleting...'
 szZ str_dg_joining,             'Joining...'
 szZ str_dg_leaving,             'Leaving...'
@@ -1537,9 +1540,10 @@ card_can_download               dd ?                                    ; 1: it 
 file_dialog_procinfo            rb 1024
 file_dialog_dir                 rb SAVE_PATH_MAX
 dialog_path                     rb SAVE_PATH_MAX                        ; chosen in the Open or Save dialog, cp866
-replace_path                    rb SAVE_PATH_MAX * 3                    ; dialog_path in UTF-8, for the replace dialog
+dialog_path_utf8                rb SAVE_PATH_MAX * 3                    ; dialog_path in UTF-8, for the dialogs
 file_info_buf                   rb 40
 file_pick_size                  dd ?                                    ; bytes of the file picked to send
+upload_room_id                  rb ROOM_ID_MAX_LEN                      ; the room to send it to
 download_room_id                rb ROOM_ID_MAX_LEN                      ; the file asked for, until it is queued
 download_event_id               rb EVENT_ID_MAX_LEN
 download_link                   rb MEDIA_LINK_MAX

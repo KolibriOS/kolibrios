@@ -179,6 +179,12 @@ dialog_draw_frame:
         mov      esi, str_dg_replace_title.size
 
   @@:
+        cmp      dword [dialog_kind], DLG_SEND_FILE
+        jne      @f
+        mov      edx, str_dg_send_file_title
+        mov      esi, str_dg_send_file_title.size
+
+  @@:
         mov      ecx, [dialog_left]
         add      ecx, DIALOG_PAD
         shl      ecx, 16
@@ -423,7 +429,7 @@ dialog_draw_buttons:
         add      ecx, eax
         mcall    SF_DRAW_TEXT, ecx, [color_btn_text], str_dg_cancel, str_dg_cancel.size
 
-; primary button (leave, delete, replace or join)
+; primary button (leave, delete, replace, send or join)
         mov      ebx, COLOR_BTN_LEAVE
         mov      edx, str_dg_leave_confirm
         mov      esi, str_dg_leave_confirm.size
@@ -438,6 +444,14 @@ dialog_draw_buttons:
         jne      @f
         mov      edx, str_dg_replace_confirm
         mov      esi, str_dg_replace_confirm.size
+
+  @@:
+        cmp      dword [dialog_kind], DLG_SEND_FILE
+        jne      @f
+        mov      ebx, COLOR_BTN_JOIN_CONFIRM
+        mov      edx, str_dg_send_file_confirm
+        mov      esi, str_dg_send_file_confirm.size
+        mov      ebp, COLOR_BTN_JOIN_CONFIRM_TEXT
 
   @@:
         cmp      dword [dialog_kind], DLG_JOIN
@@ -496,11 +510,17 @@ dialog_draw:
         je       .delete_body
         cmp      dword [dialog_kind], DLG_REPLACE
         je       .replace_body
+        cmp      dword [dialog_kind], DLG_SEND_FILE
+        je       .send_file_body
         call     dialog_draw_leave_body
         jmp      .buttons
 
 .replace_body:
         call     dialog_draw_replace_body
+        jmp      .buttons
+
+.send_file_body:
+        call     dialog_draw_send_file_body
         jmp      .buttons
 
 .delete_body:
@@ -563,6 +583,8 @@ dialog_handle_key:
         je       delete_do_it
         cmp      eax, DLG_REPLACE
         je       replace_do_it
+        cmp      eax, DLG_SEND_FILE
+        je       send_file_do_it
         jmp      mainloop
 
 .confirm_leave:
@@ -613,6 +635,8 @@ dialog_handle_button:
         je       delete_do_it
         cmp      eax, DLG_REPLACE
         je       replace_do_it
+        cmp      eax, DLG_SEND_FILE
+        je       send_file_do_it
         jmp      mainloop
 
 .confirm_leave:
