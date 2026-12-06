@@ -126,6 +126,7 @@ MENU_ACTION_DELETE                      equ 2
 MENU_ACTION_EDIT                        equ 3
 MENU_ACTION_REPLY                       equ 4
 MENU_ACTION_DOWNLOAD                    equ 5
+MENU_ACTION_CANCEL_DOWNLOAD             equ 6
 
 ; compose_mode
 COMPOSE_NONE                            equ 0
@@ -1071,6 +1072,10 @@ str_menu_items_file             db 'Reply', 13, 10, 'Copy', 13, 10, 'Download', 
 menu_actions_file               dd MENU_ACTION_REPLY, MENU_ACTION_COPY, MENU_ACTION_DOWNLOAD
 str_menu_items_own_file         db 'Reply', 13, 10, 'Copy', 13, 10, 'Download', 13, 10, 'Delete', 0 ; our own files
 menu_actions_own_file           dd MENU_ACTION_REPLY, MENU_ACTION_COPY, MENU_ACTION_DOWNLOAD, MENU_ACTION_DELETE
+str_menu_items_file_busy        db 'Reply', 13, 10, 'Copy', 13, 10, 'Cancel download', 0        ; downloading
+menu_actions_file_busy          dd MENU_ACTION_REPLY, MENU_ACTION_COPY, MENU_ACTION_CANCEL_DOWNLOAD
+str_menu_items_own_file_busy    db 'Reply', 13, 10, 'Copy', 13, 10, 'Cancel download', 13, 10, 'Delete', 0
+menu_actions_own_file_busy      dd MENU_ACTION_REPLY, MENU_ACTION_COPY, MENU_ACTION_CANCEL_DOWNLOAD, MENU_ACTION_DELETE
 dialog_failed                   dd 0
 redact_txn_counter              dd 0
 str_lmenu                       db 'LMENU', 0

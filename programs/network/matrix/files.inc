@@ -203,6 +203,15 @@ draw_file_button:
         shl      edx, 16
         lea      edx, [edx + ebp + FILE_BTN_ICON_PAD]
         mov      esi, icon_download
+        push     eax ebx
+        mov      ebx, [card_message]
+        call     transfer_busy                                  ; then it cancels
+        test     eax, eax
+        pop      ebx eax
+        jz       @f
+        mov      esi, icon_cancel
+
+  @@:
         call     draw_mono_icon
         popad
         ret
@@ -310,7 +319,8 @@ file_button_at_mouse:
 ;;============================================================================;;
 ; file_button_click ;/////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Downloads the file whose button is under the mouse.                        ;;
+;? Downloads the file whose button is under the mouse, or cancels its         ;;
+;? download if it is waiting or running.                                      ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : none                                                                  ;;
 ;< OUT: eax = 1 if the mouse was on a button, 0 if not                        ;;
@@ -320,10 +330,52 @@ file_button_click:
         test     eax, eax
         jz       .done
         mov      eax, [eax + FileHit.body_ptr]
+        push     eax
+        call     file_cancel
+        test     eax, eax
+        pop      eax
+        jnz      @f
         call     file_download_start
+
+  @@:
         mov      eax, 1
 
 .done:
+        ret
+
+
+;;============================================================================;;
+; file_cancel ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Cancels a file message's download if it is waiting or running.             ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = the message's body_ptr                                          ;;
+;< OUT: eax = 1 if it was, 0 if not                                           ;;
+;;============================================================================;;
+file_cancel:
+        push     ebx esi
+        mov      esi, eax
+        call     acquire_state_lock                             ; sets eax
+        mov      eax, esi
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       .not_busy
+        call     find_message_by_body
+        test     ebx, ebx
+        jz       .not_busy
+        call     transfer_busy
+        test     eax, eax
+        jz       .not_busy
+        call     transfer_cancel
+        call     release_state_lock
+        mov      eax, 1
+        pop      esi ebx
+        ret
+
+.not_busy:
+        call     release_state_lock
+        xor      eax, eax
+        pop      esi ebx
         ret
 
 

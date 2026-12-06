@@ -60,6 +60,7 @@ transfer_queue:
         mov      eax, [download_size]
         mov      [edi + Transfer.media_size], eax
         mov      dword [edi + Transfer.error], TRANSFER_ERR_NETWORK
+        mov      dword [edi + Transfer.cancel], 0
         mov      ebx, edi
         mov      esi, download_room_id
         lea      edi, [ebx + Transfer.room_id]
@@ -143,40 +144,9 @@ transfer_slot:
 ;;============================================================================;;
 transfer_card_text:
         push     ebx edi ebp
-        mov      ebp, ebx
         call     acquire_transfer_lock
-
-; the newest one for this message
-        xor      ebx, ebx
-        xor      edx, edx                                       ; its seq
-        mov      esi, transfers
-        mov      ecx, TRANSFER_MAX
-
-.find:
-        cmp      dword [esi + Transfer.state], TRANSFER_FREE
-        je       .find_next
-        cmp      [esi + Transfer.seq], edx
-        jb       .find_next
-        push     esi
-        lea      edi, [ebp + Message.event_id]
-        add      esi, Transfer.event_id
-        call     asciiz_equal
-        pop      esi
-        jne      .find_next
-        push     esi
-        mov      edi, [active_room_ptr]
-        add      edi, Room.id
-        add      esi, Transfer.room_id
-        call     asciiz_equal
-        pop      esi
-        jne      .find_next
-        mov      ebx, esi
-        mov      edx, [esi + Transfer.seq]
-
-.find_next:
-        add      esi, sizeof.Transfer
-        dec      ecx
-        jnz      .find
+        call     transfer_find
+        mov      ebx, eax
         test     ebx, ebx
         jz       .none
 
@@ -251,6 +221,111 @@ transfer_card_text:
         call     release_transfer_lock
         xor      eax, eax
         pop      ebp edi ebx
+        ret
+
+
+;;============================================================================;;
+; transfer_find ;/////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Finds a message's newest transfer (highest seq), any state but free.       ;;
+;? The caller holds state_lock and transfer_lock.                             ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Message* in the active room                                     ;;
+;< OUT: eax = Transfer*, or 0                                                 ;;
+;;============================================================================;;
+transfer_find:
+        push     ecx edx esi edi
+        xor      eax, eax
+        xor      edx, edx                                       ; its seq
+        mov      esi, transfers
+        mov      ecx, TRANSFER_MAX
+
+.next:
+        cmp      dword [esi + Transfer.state], TRANSFER_FREE
+        je       .skip
+        cmp      [esi + Transfer.seq], edx
+        jb       .skip
+        push     esi
+        lea      edi, [ebx + Message.event_id]
+        add      esi, Transfer.event_id
+        call     asciiz_equal
+        pop      esi
+        jne      .skip
+        push     esi
+        mov      edi, [active_room_ptr]
+        add      edi, Room.id
+        add      esi, Transfer.room_id
+        call     asciiz_equal
+        pop      esi
+        jne      .skip
+        mov      eax, esi
+        mov      edx, [esi + Transfer.seq]
+
+.skip:
+        add      esi, sizeof.Transfer
+        dec      ecx
+        jnz      .next
+        pop      edi esi edx ecx
+        ret
+
+
+;;============================================================================;;
+; transfer_busy ;/////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Tells whether a message's file is waiting or downloading.                  ;;
+;? The caller holds state_lock.                                               ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Message* in the active room                                     ;;
+;< OUT: eax = 1 if so, 0 if not                                               ;;
+;;============================================================================;;
+transfer_busy:
+        call     acquire_transfer_lock
+        call     transfer_find
+        test     eax, eax
+        jz       .done
+        mov      eax, [eax + Transfer.state]
+        cmp      eax, TRANSFER_RUNNING
+        setbe    al                                             ; QUEUED or RUNNING
+        movzx    eax, al
+
+.done:
+        call     release_transfer_lock
+        ret
+
+
+;;============================================================================;;
+; transfer_cancel ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Cancels a message's download: a waiting one is dropped, a running one      ;;
+;? stops at the worker's next read and its partial file is removed.           ;;
+;? The caller holds state_lock.                                               ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Message* in the active room                                     ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+transfer_cancel:
+        push     eax
+        call     acquire_transfer_lock
+        call     transfer_find
+        test     eax, eax
+        jz       .done
+        cmp      dword [eax + Transfer.state], TRANSFER_QUEUED
+        jne      @f
+        mov      dword [eax + Transfer.state], TRANSFER_FREE
+        DEBUGF   1, " . download: removed from the queue\n"
+        jmp      .changed
+
+  @@:
+        cmp      dword [eax + Transfer.state], TRANSFER_RUNNING
+        jne      .done
+        mov      dword [eax + Transfer.cancel], 1
+
+.changed:
+        mov      dword [transfer_dirty], 1
+
+.done:
+        call     release_transfer_lock
+        pop      eax
         ret
 
 
@@ -369,6 +444,8 @@ transfer_worker_thread:
         test     eax, eax
         jz       @f
         mov      ecx, TRANSFER_FAILED
+        js       @f
+        mov      ecx, TRANSFER_FREE                             ; cancelled: the card is as before
 
   @@:
         call     acquire_transfer_lock
@@ -426,7 +503,7 @@ start_transfer_worker:
 ;? Gives up once sync_stop is set (exit).                                     ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Transfer* (running)                                             ;;
-;< OUT: eax = 0 if saved, -1 if not                                           ;;
+;< OUT: eax = 0 if saved, -1 if not, 1 if cancelled                           ;;
 ;;============================================================================;;
 transfer_download:
         pushad
@@ -453,6 +530,8 @@ transfer_download:
 .receive:
         cmp      dword [sync_stop], 0
         jne      .stopped
+        cmp      dword [ebx + Transfer.cancel], 0
+        jne      .cancelled
         invoke   HTTP_receive, [transfer_http]
         mov      edx, [transfer_http]
         test     [edx + http_msg.flags], 0xFFFF0000             ; FLAG_*_ERROR and the like
@@ -533,6 +612,12 @@ transfer_download:
         DEBUGF   1, " !Error: download: can't write the file (error %d)\n", eax
         mov      dword [ebx + Transfer.error], TRANSFER_ERR_WRITE
         jmp      .failed
+
+.cancelled:
+        DEBUGF   1, " . download: cancelled\n"
+        call     transfer_remove_partial
+        mov      eax, 1
+        jmp      .free
 
 .stopped:
         DEBUGF   1, " . download: stopped at exit\n"

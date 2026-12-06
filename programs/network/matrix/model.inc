@@ -57,6 +57,7 @@ struct Transfer                                 ; a download (later an upload), 
         total           dd ?                    ; bytes, -1 if unknown
         media_size      dd ?                    ; the size the message gives, -1 if none
         error           dd ?                    ; TRANSFER_ERR_*, once failed
+        cancel          dd ?                    ; 1: the user cancelled it while running
         room_id         rb ROOM_ID_MAX_LEN      ; the file's message
         event_id        rb EVENT_ID_MAX_LEN
         link            rb MEDIA_LINK_MAX       ; "server/id"

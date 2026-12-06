@@ -453,6 +453,13 @@ message_menu_poll:
         jmp      .closed
 
   @@:
+        cmp      eax, MENU_ACTION_CANCEL_DOWNLOAD
+        jne      @f
+        mov      eax, [menu_body_ptr]
+        call     file_cancel
+        jmp      .closed
+
+  @@:
         cmp      eax, MENU_ACTION_DELETE
         jne      .closed
         call     delete_ask
@@ -470,7 +477,8 @@ message_menu_poll:
 ; message_menu_pick_items ;///////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Picks the menu's lines for the message it opens on (menu_body_ptr): Copy,  ;;
-;? Reply on sent messages, Download on files, Edit and Delete on our own.     ;;
+;? Reply on sent messages, Download (or Cancel download) on files, Edit and   ;;
+;? Delete on our own.                                                         ;;
 ;;============================================================================;;
 message_menu_pick_items:
         pushad
@@ -510,6 +518,9 @@ message_menu_pick_items:
 
 ; a file can't be edited
 .file:
+        call     transfer_busy
+        test     eax, eax
+        jnz      .file_busy
         mov      dword [menu_run_items], str_menu_items_file
         mov      dword [menu_actions], menu_actions_file
         mov      dword [menu_action_count], 3
@@ -518,6 +529,19 @@ message_menu_pick_items:
         jz       .done
         mov      dword [menu_run_items], str_menu_items_own_file
         mov      dword [menu_actions], menu_actions_own_file
+        mov      dword [menu_action_count], 4
+        jmp      .done
+
+; downloading: Cancel download instead
+.file_busy:
+        mov      dword [menu_run_items], str_menu_items_file_busy
+        mov      dword [menu_actions], menu_actions_file_busy
+        mov      dword [menu_action_count], 3
+        call     message_can_delete
+        test     eax, eax
+        jz       .done
+        mov      dword [menu_run_items], str_menu_items_own_file_busy
+        mov      dword [menu_actions], menu_actions_own_file_busy
         mov      dword [menu_action_count], 4
 
 .done:
