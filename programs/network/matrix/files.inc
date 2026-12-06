@@ -37,7 +37,14 @@ draw_file_card:
         mov      eax, [ebx + Message.body_ptr]
         mov      [card_body], eax
         call     message_can_download
-        mov      [card_can_download], eax
+        test     eax, eax
+        jnz      @f
+        test     dword [ebx + Message.flags], MESSAGE_FLAG_PENDING
+        jz       @f
+        call     transfer_busy                                  ; our upload: its cancel
+
+  @@:
+        mov      [card_button], eax
 
 ; FILE_CARD_W, or the chat's width if narrower
         mov      eax, [xsize]
@@ -53,7 +60,7 @@ draw_file_card:
 
 ; the text fits between the icon and the button
         sub      eax, FILE_CARD_TEXT_X + FILE_CARD_PAD_X
-        cmp      dword [card_can_download], 0
+        cmp      dword [card_button], 0
         je       @f
         sub      eax, FILE_BTN_SIZE + FILE_BTN_MARGIN
 
@@ -125,7 +132,7 @@ draw_file_card:
         mov      eax, [card_text_chars]
         call     draw_text_ellipsized
 
-        cmp      dword [card_can_download], 0
+        cmp      dword [card_button], 0
         je       .done
         call     draw_file_button
 
@@ -154,7 +161,7 @@ file_card_record:
         add      ecx, file_hits
         mov      eax, [card_body]
         mov      [ecx + FileHit.body_ptr], eax
-        mov      eax, [card_can_download]
+        mov      eax, [card_button]
         mov      [ecx + FileHit.button], eax
         mov      eax, [card_top]
         add      eax, FILE_BTN_MARGIN
@@ -373,7 +380,7 @@ file_button_click:
 ;;============================================================================;;
 ; file_cancel ;///////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Cancels a file message's download if it is waiting or running.             ;;
+;? Cancels a file message's download, or its upload, if waiting or running.   ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = the message's body_ptr                                          ;;
 ;< OUT: eax = 1 if it was, 0 if not                                           ;;

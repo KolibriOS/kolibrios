@@ -412,8 +412,10 @@ transfer_busy:
 ;;============================================================================;;
 ; transfer_cancel ;///////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Cancels a message's download: a waiting one is dropped, a running one      ;;
-;? stops at the worker's next read and its partial file is removed.           ;;
+;? Cancels a message's download or upload: a waiting one is dropped, a        ;;
+;? running one stops at the worker's next part (a download's partial file is  ;;
+;? removed). A cancelled upload ends FAILED with TRANSFER_ERR_CANCELLED, for  ;;
+;? upload_poll to remove its echo.                                            ;;
 ;? The caller holds state_lock.                                               ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Message* in the active room                                     ;;
@@ -426,12 +428,21 @@ transfer_cancel:
         test     eax, eax
         jz       .done
         cmp      dword [eax + Transfer.state], TRANSFER_QUEUED
-        jne      @f
+        jne      .running
+        cmp      dword [eax + Transfer.kind], TRANSFER_UPLOAD
+        je       .upload
         mov      dword [eax + Transfer.state], TRANSFER_FREE
         DEBUGF   1, " . download: removed from the queue\n"
         jmp      .changed
 
-  @@:
+; upload_poll removes its echo
+.upload:
+        mov      dword [eax + Transfer.error], TRANSFER_ERR_CANCELLED
+        mov      dword [eax + Transfer.state], TRANSFER_FAILED
+        DEBUGF   1, " . upload: removed from the queue\n"
+        jmp      .changed
+
+.running:
         cmp      dword [eax + Transfer.state], TRANSFER_RUNNING
         jne      .done
         mov      dword [eax + Transfer.cancel], 1
@@ -474,8 +485,9 @@ asciiz_equal:
 ; upload_poll ;///////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Hands each finished upload to the action worker, to post as an m.file      ;;
-;? message, and gives its echo the link; a failed one's echo is "not sent".   ;;
-;? Frees both. A full action queue waits for the next call.                   ;;
+;? message, and gives its echo the link; a failed one's echo is "not sent",   ;;
+;? a cancelled one's is removed. Frees them. A full action queue waits for    ;;
+;? the next call.                                                             ;;
 ;;============================================================================;;
 upload_poll:
         pushad
@@ -556,7 +568,17 @@ upload_poll:
         call     upload_echo
         test     eax, eax
         jz       .free
+        cmp      dword [ebx + Transfer.error], TRANSFER_ERR_CANCELLED
+        je       .remove
         or       dword [eax + Message.flags], MESSAGE_FLAG_FAILED
+        jmp      .free
+
+.remove:
+        push     ebx esi
+        mov      esi, eax
+        mov      ebx, edi
+        call     remove_message
+        pop      esi ebx
 
 .free:
         mov      dword [ebx + Transfer.state], TRANSFER_FREE
@@ -581,6 +603,7 @@ upload_poll:
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Transfer* (an upload)                                           ;;
 ;< OUT: eax = Message*, or 0 if it is gone                                    ;;
+;<      edi = its Room*                                                       ;;
 ;;============================================================================;;
 upload_echo:
         push     ebx edx
@@ -589,6 +612,7 @@ upload_echo:
         push     edx
         call     find_room_by_id
         pop      edx
+        mov      edi, ebx
         xor      eax, eax
         test     ebx, ebx
         jz       .done
@@ -703,6 +727,10 @@ transfer_worker_thread:
         mov      ecx, TRANSFER_FAILED
         js       @f
         mov      ecx, TRANSFER_FREE                             ; cancelled: the card is as before
+        cmp      dword [ebx + Transfer.kind], TRANSFER_UPLOAD
+        jne      @f
+        mov      dword [ebx + Transfer.error], TRANSFER_ERR_CANCELLED
+        mov      ecx, TRANSFER_FAILED                           ; upload_poll removes its echo
 
   @@:
         call     acquire_transfer_lock

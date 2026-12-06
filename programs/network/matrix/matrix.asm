@@ -91,6 +91,7 @@ TRANSFER_UPLOAD                         equ 1
 TRANSFER_ERR_NETWORK                    equ 0           ; why it failed, for the card
 TRANSFER_ERR_NOT_FOUND                  equ 1
 TRANSFER_ERR_WRITE                      equ 2
+TRANSFER_ERR_CANCELLED                  equ 3
 TRANSFER_REPAINT_TICKS                  equ 20          ; progress on the cards, at most this often
 
 ; MediaInfo kinds, from the msgtype
@@ -134,7 +135,7 @@ MENU_ACTION_DELETE                      equ 2
 MENU_ACTION_EDIT                        equ 3
 MENU_ACTION_REPLY                       equ 4
 MENU_ACTION_DOWNLOAD                    equ 5
-MENU_ACTION_CANCEL_DOWNLOAD             equ 6
+MENU_ACTION_CANCEL_TRANSFER             equ 6
 
 ; compose_mode
 COMPOSE_NONE                            equ 0
@@ -1049,7 +1050,7 @@ transfer_worker_tid             dd 0
 transfer_worker_alive           dd 0
 transfer_dirty                  dd 0                            ; 1: a transfer changed state, repaint the cards
 transfer_painted                dd 0                            ; when the cards last showed progress (ticks)
-transfer_error_texts            dd str_transfer_failed, str_transfer_not_found, str_transfer_write_failed
+transfer_error_texts            dd str_transfer_failed, str_transfer_not_found, str_transfer_write_failed, str_transfer_cancelled
 transfer_file_req               dd 0, 0, 0, 0, 0                ; sysfn 70.0 / 70.2 / 70.3 / 70.8
                                 db 0
 .path                           dd 0
@@ -1091,9 +1092,11 @@ menu_actions_file               dd MENU_ACTION_REPLY, MENU_ACTION_COPY, MENU_ACT
 str_menu_items_own_file         db 'Reply', 13, 10, 'Copy', 13, 10, 'Download', 13, 10, 'Delete', 0 ; our own files
 menu_actions_own_file           dd MENU_ACTION_REPLY, MENU_ACTION_COPY, MENU_ACTION_DOWNLOAD, MENU_ACTION_DELETE
 str_menu_items_file_busy        db 'Reply', 13, 10, 'Copy', 13, 10, 'Cancel download', 0        ; downloading
-menu_actions_file_busy          dd MENU_ACTION_REPLY, MENU_ACTION_COPY, MENU_ACTION_CANCEL_DOWNLOAD
+menu_actions_file_busy          dd MENU_ACTION_REPLY, MENU_ACTION_COPY, MENU_ACTION_CANCEL_TRANSFER
 str_menu_items_own_file_busy    db 'Reply', 13, 10, 'Copy', 13, 10, 'Cancel download', 13, 10, 'Delete', 0
-menu_actions_own_file_busy      dd MENU_ACTION_REPLY, MENU_ACTION_COPY, MENU_ACTION_CANCEL_DOWNLOAD, MENU_ACTION_DELETE
+menu_actions_own_file_busy      dd MENU_ACTION_REPLY, MENU_ACTION_COPY, MENU_ACTION_CANCEL_TRANSFER, MENU_ACTION_DELETE
+str_menu_items_upload_busy      db 'Copy', 13, 10, 'Cancel upload', 0                            ; our file, uploading
+menu_actions_upload_busy        dd MENU_ACTION_COPY, MENU_ACTION_CANCEL_TRANSFER
 dialog_failed                   dd 0
 redact_txn_counter              dd 0
 str_lmenu                       db 'LMENU', 0
@@ -1396,6 +1399,7 @@ szZ str_transfer_of,            ' of '
 szZ str_transfer_failed,        'Download failed'
 szZ str_transfer_not_found,     'Not on the server'
 szZ str_transfer_write_failed,  "Couldn't save the file"
+szZ str_transfer_cancelled,     'Cancelled'
 szZ str_upload_sending,         'Sending...'
 szZ str_upload_failed,          'Upload failed'
 media_labels                    dd str_media_file, str_media_image, str_media_audio, str_media_video
@@ -1559,7 +1563,7 @@ card_top                        dd ?
 card_text_chars                 dd ?                                    ; characters that fit next to the icon
 card_width                      dd ?
 card_body                       dd ?                                    ; its message's body_ptr
-card_can_download               dd ?                                    ; 1: it has a download button
+card_button                     dd ?                                    ; 1: it has a button (download or cancel)
 file_dialog_procinfo            rb 1024
 file_dialog_dir                 rb SAVE_PATH_MAX
 dialog_path                     rb SAVE_PATH_MAX                        ; chosen in the Open or Save dialog, cp866

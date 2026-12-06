@@ -453,7 +453,7 @@ message_menu_poll:
         jmp      .closed
 
   @@:
-        cmp      eax, MENU_ACTION_CANCEL_DOWNLOAD
+        cmp      eax, MENU_ACTION_CANCEL_TRANSFER
         jne      @f
         mov      eax, [menu_body_ptr]
         call     file_cancel
@@ -493,6 +493,19 @@ message_menu_pick_items:
         call     find_message_by_body
         test     ebx, ebx
         jz       .done
+
+; our file, still uploading: it can be cancelled
+        test     dword [ebx + Message.flags], MESSAGE_FLAG_PENDING
+        jz       @f
+        call     transfer_busy
+        test     eax, eax
+        jz       .done
+        mov      dword [menu_run_items], str_menu_items_upload_busy
+        mov      dword [menu_actions], menu_actions_upload_busy
+        mov      dword [menu_action_count], 2
+        jmp      .done
+
+  @@:
         call     message_can_reply
         test     eax, eax
         jz       .done
