@@ -272,9 +272,11 @@ DLG_LEAVE                               equ 1
 DIALOG_W                                equ 400
 DIALOG_H_LEAVE                          equ 160
 DIALOG_PAD                              equ 20
-DIALOG_LEAVE_NAME_CHARS                 equ (DIALOG_W - DIALOG_PAD * 2) / FONT_CHAR_W - 1     ; leaves room for the "?"
+DIALOG_TEXT_CHARS                       equ (DIALOG_W - DIALOG_PAD * 2) / FONT_CHAR_W
+DIALOG_LEAVE_NAME_CHARS                 equ DIALOG_TEXT_CHARS - 1      ; leaves room for the "?"
 DIALOG_TITLE_TOP                        equ 14
 DIALOG_BODY_TOP                         equ 46
+DIALOG_LINE2_TOP                        equ DIALOG_BODY_TOP + SENDER_LINE_H + 4
 DIALOG_LEAVE_STATUS_TOP                 equ DIALOG_BODY_TOP + (SENDER_LINE_H + 4) * 2
 DIALOG_BTN_W                            equ 90
 DIALOG_BTN_H                            equ BUTTON_H
@@ -293,17 +295,8 @@ DIALOG_JOIN_ERR_TOP                     equ DIALOG_JOIN_BOX_TOP + DIALOG_JOIN_BO
 DIALOG_JOIN_BOX_MAXLEN                  equ 128
 
 DLG_DELETE                              equ 3
-DIALOG_DELETE_TEXT_CHARS                equ (DIALOG_W - DIALOG_PAD * 2) / FONT_CHAR_W
-DIALOG_DELETE_ERR_TOP                   equ DIALOG_BODY_TOP + SENDER_LINE_H + 4
-
 DLG_REPLACE                             equ 4
-DIALOG_REPLACE_TEXT_CHARS               equ (DIALOG_W - DIALOG_PAD * 2) / FONT_CHAR_W
-DIALOG_REPLACE_LINE2_TOP                equ DIALOG_BODY_TOP + SENDER_LINE_H + 4
-
 DLG_SEND_FILE                           equ 5
-DIALOG_SEND_FILE_TEXT_CHARS             equ (DIALOG_W - DIALOG_PAD * 2) / FONT_CHAR_W
-DIALOG_SEND_FILE_LINE2_TOP              equ DIALOG_BODY_TOP + SENDER_LINE_H + 4
-
 DLG_SEND_ERROR                          equ 6
 DLG_QUIT                                equ 7
 DIALOG_JOIN_ERR_MAX                     equ 200

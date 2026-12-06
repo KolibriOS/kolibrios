@@ -604,6 +604,27 @@ replace_do_it:
 
 
 ;;============================================================================;;
+; dialog_draw_picked_name ;///////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws the name of the file in dialog_path_utf8 on a line of the dialog.    ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ecx = packed <x, y>                                                   ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+dialog_draw_picked_name:
+        pushad
+        call     path_name
+        mov      edx, ebx
+        mov      esi, edi
+        sub      esi, ebx
+        mov      eax, DIALOG_TEXT_CHARS
+        mov      ebx, [color_txt]
+        call     draw_name_ellipsized
+        popad
+        ret
+
+
+;;============================================================================;;
 ; dialog_draw_replace_body ;//////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Draws the replace dialog's body.                                           ;;
@@ -615,23 +636,15 @@ dialog_draw_replace_body:
         mov      ebp, ebx                                       ; ebp = name
 
 ; the name
-        mov      ecx, [dialog_left]
-        add      ecx, DIALOG_PAD
-        shl      ecx, 16
-        add      ecx, [dialog_top]
-        add      ecx, DIALOG_BODY_TOP
-        mov      edx, ebp
-        mov      esi, edi
-        sub      esi, ebp
-        mov      eax, DIALOG_REPLACE_TEXT_CHARS
-        mov      ebx, [color_txt]
-        call     draw_name_ellipsized
+        mov      eax, DIALOG_BODY_TOP
+        call     dialog_text_pos
+        call     dialog_draw_picked_name
 
 ; then where it is
-        add      ecx, DIALOG_REPLACE_LINE2_TOP - DIALOG_BODY_TOP
+        add      ecx, DIALOG_LINE2_TOP - DIALOG_BODY_TOP
         mov      edx, str_dg_replace_exists
         mov      esi, str_dg_replace_exists.size
-        mov      eax, DIALOG_REPLACE_TEXT_CHARS
+        mov      eax, DIALOG_TEXT_CHARS
         mov      ebx, [color_txt_secondary]
         call     draw_text_ellipsized
         mov      edi, eax
@@ -646,7 +659,7 @@ dialog_draw_replace_body:
         mov      esi, 1                                         ; "/"
 
   @@:
-        mov      eax, DIALOG_REPLACE_TEXT_CHARS
+        mov      eax, DIALOG_TEXT_CHARS
         sub      eax, edi
         cmp      eax, ELLIPSIS_CHARS + 1
         jl       .done
@@ -1281,28 +1294,19 @@ dialog_draw_send_file_body:
         pushad
 
 ; the name
-        call     path_name
-        mov      ecx, [dialog_left]
-        add      ecx, DIALOG_PAD
-        shl      ecx, 16
-        add      ecx, [dialog_top]
-        add      ecx, DIALOG_BODY_TOP
-        mov      edx, ebx
-        mov      esi, edi
-        sub      esi, ebx
-        mov      eax, DIALOG_SEND_FILE_TEXT_CHARS
-        mov      ebx, [color_txt]
-        call     draw_name_ellipsized
+        mov      eax, DIALOG_BODY_TOP
+        call     dialog_text_pos
+        call     dialog_draw_picked_name
 
 ; then the size
-        add      ecx, DIALOG_SEND_FILE_LINE2_TOP - DIALOG_BODY_TOP
+        add      ecx, DIALOG_LINE2_TOP - DIALOG_BODY_TOP
         mov      eax, [file_pick_size]
         mov      edi, card_line
         call     format_size
         mov      esi, edi
         mov      edx, card_line
         sub      esi, edx
-        mov      eax, DIALOG_SEND_FILE_TEXT_CHARS
+        mov      eax, DIALOG_TEXT_CHARS
         mov      ebx, [color_txt_secondary]
         call     draw_text_ellipsized
         mov      edi, eax                                       ; edi = characters used
@@ -1313,7 +1317,7 @@ dialog_draw_send_file_body:
 ; " to "
         mov      edx, str_dg_send_file_to
         mov      esi, str_dg_send_file_to.size
-        mov      eax, DIALOG_SEND_FILE_TEXT_CHARS
+        mov      eax, DIALOG_TEXT_CHARS
         sub      eax, edi
         mov      ebx, [color_txt_secondary]
         call     draw_text_ellipsized
@@ -1338,7 +1342,7 @@ dialog_draw_send_file_body:
         lea      esi, [eax - 1]
 
 .room:
-        mov      eax, DIALOG_SEND_FILE_TEXT_CHARS
+        mov      eax, DIALOG_TEXT_CHARS
         sub      eax, edi
         cmp      eax, ELLIPSIS_CHARS + 1
         jl       .done
@@ -1388,29 +1392,19 @@ send_error_open:
 ;;============================================================================;;
 dialog_draw_send_error_body:
         pushad
-        mov      ecx, [dialog_left]
-        add      ecx, DIALOG_PAD
-        shl      ecx, 16
-        add      ecx, [dialog_top]
-        add      ecx, DIALOG_BODY_TOP
+        mov      eax, DIALOG_BODY_TOP
+        call     dialog_text_pos
         cmp      dword [send_error_named], 0
         je       .reason
-
-        call     path_name
-        mov      edx, ebx
-        mov      esi, edi
-        sub      esi, ebx
-        mov      eax, DIALOG_SEND_FILE_TEXT_CHARS
-        mov      ebx, [color_txt]
-        call     draw_name_ellipsized
-        add      ecx, DIALOG_SEND_FILE_LINE2_TOP - DIALOG_BODY_TOP
+        call     dialog_draw_picked_name
+        add      ecx, DIALOG_LINE2_TOP - DIALOG_BODY_TOP
 
 .reason:
         mov      edx, send_error_text
         mov      eax, edx
         call     strlen_asciiz
         mov      esi, eax
-        mov      eax, DIALOG_SEND_FILE_TEXT_CHARS
+        mov      eax, DIALOG_TEXT_CHARS
         mov      ebx, [color_txt_secondary]
         call     draw_text_ellipsized
         popad

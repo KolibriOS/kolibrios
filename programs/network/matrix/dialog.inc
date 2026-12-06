@@ -208,16 +208,29 @@ dialog_draw_frame:
         mov      esi, str_dg_quit_title.size
 
   @@:
-        mov      ecx, [dialog_left]
-        add      ecx, DIALOG_PAD
-        shl      ecx, 16
-        mov      eax, [dialog_top]
-        add      eax, DIALOG_TITLE_TOP
-        add      ecx, eax
+        mov      eax, DIALOG_TITLE_TOP
+        call     dialog_text_pos
         mov      ebp, [color_txt]
         call     draw_text_bold
 
         pop      ebp esi edx ecx ebx eax
+        ret
+
+
+;;============================================================================;;
+; dialog_text_pos ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Where a line of dialog text starts: DIALOG_PAD in from the left edge.      ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = top, from the dialog's top                                      ;;
+;< OUT: ecx = packed <x, y>                                                   ;;
+;;============================================================================;;
+dialog_text_pos:
+        mov      ecx, [dialog_left]
+        add      ecx, DIALOG_PAD
+        shl      ecx, 16
+        add      ecx, [dialog_top]
+        add      ecx, eax
         ret
 
 
@@ -233,12 +246,8 @@ dialog_draw_leave_body:
 ; static line
         mov      edx, str_dg_leave_body1
         mov      esi, str_dg_leave_body1.size
-        mov      ecx, [dialog_left]
-        add      ecx, DIALOG_PAD
-        shl      ecx, 16
-        mov      eax, [dialog_top]
-        add      eax, DIALOG_BODY_TOP
-        add      ecx, eax
+        mov      eax, DIALOG_BODY_TOP
+        call     dialog_text_pos
         mov      ebp, [color_txt_secondary]
         mcall    SF_DRAW_TEXT, ecx, ebp, edx, esi
 
@@ -256,12 +265,8 @@ dialog_draw_leave_body:
         test     esi, esi
         jz       .status
 
-        mov      ecx, [dialog_left]
-        add      ecx, DIALOG_PAD
-        shl      ecx, 16
-        mov      eax, [dialog_top]
-        add      eax, DIALOG_BODY_TOP + SENDER_LINE_H + 4
-        add      ecx, eax
+        mov      eax, DIALOG_LINE2_TOP
+        call     dialog_text_pos
 
         mov      eax, DIALOG_LEAVE_NAME_CHARS
         mov      ebx, COLOR_TXT_ACCENT
@@ -290,12 +295,8 @@ dialog_draw_leave_body:
         mov      ebp, COLOR_TXT_ERROR
 
   @@:
-        mov      ecx, [dialog_left]
-        add      ecx, DIALOG_PAD
-        shl      ecx, 16
-        mov      eax, [dialog_top]
-        add      eax, DIALOG_LEAVE_STATUS_TOP
-        add      ecx, eax
+        mov      eax, DIALOG_LEAVE_STATUS_TOP
+        call     dialog_text_pos
         mcall    SF_DRAW_TEXT, ecx, ebp, edx, esi
 
 .done:
@@ -320,13 +321,9 @@ dialog_draw_delete_body:
         call     find_message_by_event_id
         test     ebx, ebx
         jz       .error_line
-        mov      ecx, [dialog_left]
-        add      ecx, DIALOG_PAD
-        shl      ecx, 16
-        mov      eax, [dialog_top]
-        add      eax, DIALOG_BODY_TOP
-        add      ecx, eax
-        mov      eax, DIALOG_DELETE_TEXT_CHARS
+        mov      eax, DIALOG_BODY_TOP
+        call     dialog_text_pos
+        mov      eax, DIALOG_TEXT_CHARS
 
 ; a file: its icon and name, as in replies
         cmp      dword [ebx + Message.media_ptr], 0
@@ -359,12 +356,8 @@ dialog_draw_delete_body:
         mov      ebp, COLOR_TXT_ERROR
 
 .status:
-        mov      ecx, [dialog_left]
-        add      ecx, DIALOG_PAD
-        shl      ecx, 16
-        mov      eax, [dialog_top]
-        add      eax, DIALOG_DELETE_ERR_TOP
-        add      ecx, eax
+        mov      eax, DIALOG_LINE2_TOP
+        call     dialog_text_pos
         mcall    SF_DRAW_TEXT, ecx, ebp, edx, esi
 
 .done:
@@ -383,12 +376,8 @@ dialog_draw_join_body:
 ; prompt label
         mov      edx, str_dg_join_prompt
         mov      esi, str_dg_join_prompt.size
-        mov      ecx, [dialog_left]
-        add      ecx, DIALOG_PAD
-        shl      ecx, 16
-        mov      eax, [dialog_top]
-        add      eax, DIALOG_BODY_TOP
-        add      ecx, eax
+        mov      eax, DIALOG_BODY_TOP
+        call     dialog_text_pos
         mov      ebp, [color_txt_secondary]
         mcall    SF_DRAW_TEXT, ecx, ebp, edx, esi
 
@@ -410,12 +399,8 @@ dialog_draw_join_body:
         mov      ebp, COLOR_TXT_ERROR
 
 .status:
-        mov      ecx, [dialog_left]
-        add      ecx, DIALOG_PAD
-        shl      ecx, 16
-        mov      eax, [dialog_top]
-        add      eax, DIALOG_JOIN_ERR_TOP
-        add      ecx, eax
+        mov      eax, DIALOG_JOIN_ERR_TOP
+        call     dialog_text_pos
         mcall    SF_DRAW_TEXT, ecx, ebp, edx, esi
 
 .done:

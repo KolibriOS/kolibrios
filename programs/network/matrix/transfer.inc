@@ -711,12 +711,9 @@ dialog_draw_quit_body:
         mov      esi, edi
         mov      edx, card_line
         sub      esi, edx
-        mov      ecx, [dialog_left]
-        add      ecx, DIALOG_PAD
-        shl      ecx, 16
-        add      ecx, [dialog_top]
-        add      ecx, DIALOG_BODY_TOP
-        mov      eax, DIALOG_SEND_FILE_TEXT_CHARS
+        mov      eax, DIALOG_BODY_TOP
+        call     dialog_text_pos
+        mov      eax, DIALOG_TEXT_CHARS
         mov      ebx, [color_txt_secondary]
         call     draw_text_ellipsized
         popad
