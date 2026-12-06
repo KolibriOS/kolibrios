@@ -44,10 +44,11 @@ struct LinkHit                                  ; where a piece of a link was dr
         top             dd ?
 ends
 
-struct FileHit                                  ; where a download button was drawn
+struct FileHit                                  ; where a file card was drawn
         body_ptr        dd ?                    ; the message
-        left            dd ?                    ; FILE_BTN_SIZE square
+        left            dd ?                    ; its button, FILE_BTN_SIZE square
         top             dd ?
+        button          dd ?                    ; 1: the button was drawn
 ends
 
 struct Transfer                                 ; a download or an upload, TRANSFER_* state
@@ -59,6 +60,7 @@ struct Transfer                                 ; a download or an upload, TRANS
         media_size      dd ?                    ; the size the message gives, -1 if none
         error           dd ?                    ; TRANSFER_ERR_*, once failed
         cancel          dd ?                    ; 1: the user cancelled it while running
+        txn             dd ?                    ; an upload's local echo
         room_id         rb ROOM_ID_MAX_LEN      ; the file's message
         event_id        rb EVENT_ID_MAX_LEN
         link            rb MEDIA_LINK_MAX       ; "server/id"; an upload's, once done

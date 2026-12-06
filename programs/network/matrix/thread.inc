@@ -631,44 +631,9 @@ action_send:
         mov      ebp, eax
 
         call     acquire_state_lock
-        mov      eax, action_current.room_id
-        call     find_room_by_id
-        test     ebx, ebx
+        call     echo_settle
+        test     esi, esi
         jz       .unlock
-        mov      edi, ebx                       ; room
-        mov      eax, [action_current.txn]
-        call     find_pending_message
-        test     ebx, ebx
-        jz       .unlock                        ; sync already confirmed it
-        mov      esi, ebx                       ; the echo
-
-        test     ebp, ebp
-        jnz      .failed
-
-; sent: the echo takes the event ID, unless sync already brought the message
-        mov      ebx, edi
-        lea      eax, [send_context + network_context.ctx_event_id]
-        call     find_message_by_event_id
-        test     ebx, ebx
-        mov      ebx, edi
-        jnz      .drop_echo                     ; sync added its own copy
-
-        push     esi
-        lea      edi, [esi + Message.event_id]
-        lea      esi, [send_context + network_context.ctx_event_id]
-        call     copy_asciiz
-        pop      esi
-        and      dword [esi + Message.flags], not MESSAGE_FLAG_PENDING
-        mov      dword [esi + Message.txn_id], 0
-        jmp      .unlock
-
-.drop_echo:
-        call     remove_message
-        jmp      .unlock
-
-.failed:
-        DEBUGF   1, " !Error: failed to send message\n"
-        or       dword [esi + Message.flags], MESSAGE_FLAG_FAILED
 
 ; offer it to the UI thread for the input box, unless one is waiting
         cmp      dword [send_restore_len], 0
@@ -696,18 +661,84 @@ action_send:
 
 
 ;;============================================================================;;
+; echo_settle ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Settles action_current's local echo after its send: sent, it takes the     ;;
+;? event ID (or goes, if sync already brought the message); failed, it is     ;;
+;? marked "not sent". Nothing if sync already confirmed it.                   ;;
+;? The caller holds state_lock.                                               ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebp = 0 if sent, else failed                                          ;;
+;< OUT: esi = the echo if it failed, else 0                                   ;;
+;;============================================================================;;
+echo_settle:
+        push     eax ebx edi
+        xor      esi, esi
+        mov      eax, action_current.room_id
+        call     find_room_by_id
+        test     ebx, ebx
+        jz       .done
+        mov      edi, ebx                       ; room
+        mov      eax, [action_current.txn]
+        call     find_pending_message
+        test     ebx, ebx
+        jz       .done                          ; sync already confirmed it
+
+        test     ebp, ebp
+        jnz      .failed
+
+; sent: the echo takes the event ID, unless sync already brought the message
+        push     ebx
+        mov      ebx, edi
+        lea      eax, [send_context + network_context.ctx_event_id]
+        call     find_message_by_event_id
+        test     ebx, ebx
+        pop      esi                            ; the echo
+        jnz      .drop_echo                     ; sync added its own copy
+
+        lea      edi, [esi + Message.event_id]
+        push     esi
+        lea      esi, [send_context + network_context.ctx_event_id]
+        call     copy_asciiz
+        pop      esi
+        and      dword [esi + Message.flags], not MESSAGE_FLAG_PENDING
+        mov      dword [esi + Message.txn_id], 0
+        xor      esi, esi
+        jmp      .done
+
+.drop_echo:
+        mov      ebx, edi
+        call     remove_message
+        xor      esi, esi
+        jmp      .done
+
+.failed:
+        DEBUGF   1, " !Error: failed to send message\n"
+        or       dword [ebx + Message.flags], MESSAGE_FLAG_FAILED
+        mov      esi, ebx
+
+.done:
+        pop      edi ebx eax
+        ret
+
+
+;;============================================================================;;
 ; action_send_file ;//////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Posts action_current's uploaded file to its room as an m.file message.     ;;
-;? The sync brings it into the room.                                          ;;
+;? Posts action_current's uploaded file to its room as an m.file message,     ;;
+;? then settles its local echo like a text message's.                         ;;
 ;;============================================================================;;
 action_send_file:
         mov      ebx, action_current
         call     matrix_send_message
-        test     eax, eax
+        mov      ebp, eax
+        call     acquire_state_lock
+        call     echo_settle
+        call     release_state_lock
+        mov      dword [sync_dirty], 1
+        test     ebp, ebp
         jnz      .failed
         DEBUGF   1, " . send file: posted %s\n", action_current.text
-        mov      dword [sync_dirty], 1
         ret
 
 .failed:

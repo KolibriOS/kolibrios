@@ -86,8 +86,9 @@ transfer_queue:
 ;;----------------------------------------------------------------------------;;
 ;? Queues the picked file for upload to upload_room_id.                       ;;
 ;;----------------------------------------------------------------------------;;
-;> IN : none: dialog_path, dialog_path_utf8, file_pick_size, upload_room_id   ;;
-;< OUT: none                                                                  ;;
+;> IN : none: dialog_path, dialog_path_utf8, file_pick_size, upload_room_id,  ;;
+;>      upload_txn                                                            ;;
+;< OUT: eax = 1 if queued, 0 if all slots are busy                            ;;
 ;;============================================================================;;
 upload_queue:
         pushad
@@ -101,6 +102,8 @@ upload_queue:
         mov      eax, [file_pick_size]
         mov      [edi + Transfer.media_size], eax
         mov      [edi + Transfer.total], eax
+        mov      eax, [upload_txn]
+        mov      [edi + Transfer.txn], eax
         mov      byte [edi + Transfer.event_id], 0
         mov      byte [edi + Transfer.link], 0
         mov      ebp, edi
@@ -119,12 +122,14 @@ upload_queue:
         call     release_transfer_lock
         DEBUGF   1, " . upload: queued %s\n", dialog_path
         popad
+        mov      eax, 1
         ret
 
 .full:
         call     release_transfer_lock
         DEBUGF   1, " !Error: upload: %u transfers already waiting\n", TRANSFER_MAX
         popad
+        xor      eax, eax
         ret
 
 
@@ -222,6 +227,32 @@ transfer_card_text:
 
         mov      ecx, [color_txt_secondary]
         mov      eax, [ebx + Transfer.state]
+        cmp      dword [ebx + Transfer.kind], TRANSFER_UPLOAD
+        jne      .download
+
+; all handed over, the answer not in yet: the network and the server may
+; still take a while, so no "100%" meanwhile; then until upload_poll takes it
+        mov      edx, str_upload_sending
+        mov      esi, str_upload_sending.size
+        cmp      eax, TRANSFER_DONE
+        je       .found
+        cmp      eax, TRANSFER_RUNNING
+        jne      @f
+        push     eax
+        mov      eax, [ebx + Transfer.received]
+        cmp      eax, [ebx + Transfer.total]
+        pop      eax
+        jae      .found
+
+  @@:
+        mov      ecx, COLOR_TXT_ERROR
+        mov      edx, str_upload_failed
+        mov      esi, str_upload_failed.size
+        cmp      eax, TRANSFER_FAILED
+        je       .found
+        mov      ecx, [color_txt_secondary]
+
+.download:
         mov      edx, str_transfer_waiting
         mov      esi, str_transfer_waiting.size
         cmp      eax, TRANSFER_QUEUED
@@ -297,7 +328,8 @@ transfer_card_text:
 ;;============================================================================;;
 ; transfer_find ;/////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Finds a message's newest transfer (highest seq), any state but free.       ;;
+;? Finds a message's newest transfer (highest seq), any state but free: a     ;;
+;? download by event ID, an upload by its local echo's transaction.           ;;
 ;? The caller holds state_lock and transfer_lock.                             ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Message* in the active room                                     ;;
@@ -313,16 +345,28 @@ transfer_find:
 .next:
         cmp      dword [esi + Transfer.state], TRANSFER_FREE
         je       .skip
-        cmp      dword [esi + Transfer.kind], TRANSFER_UPLOAD    ; no card yet
-        je       .skip
         cmp      [esi + Transfer.seq], edx
         jb       .skip
+        cmp      dword [esi + Transfer.kind], TRANSFER_UPLOAD
+        jne      .download
+
+; an upload: its local echo, by transaction
+        test     dword [ebx + Message.flags], MESSAGE_FLAG_PENDING
+        jz       .skip
+        mov      edi, [esi + Transfer.txn]
+        cmp      edi, [ebx + Message.txn_id]
+        jne      .skip
+        jmp      .room
+
+.download:
         push     esi
         lea      edi, [ebx + Message.event_id]
         add      esi, Transfer.event_id
         call     asciiz_equal
         pop      esi
         jne      .skip
+
+.room:
         push     esi
         mov      edi, [active_room_ptr]
         add      edi, Room.id
@@ -430,11 +474,31 @@ asciiz_equal:
 ; upload_poll ;///////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Hands each finished upload to the action worker, to post as an m.file      ;;
-;? message, and frees the failed ones. A full action queue waits for the      ;;
-;? next call.                                                                 ;;
+;? message, and gives its echo the link; a failed one's echo is "not sent".   ;;
+;? Frees both. A full action queue waits for the next call.                   ;;
 ;;============================================================================;;
 upload_poll:
         pushad
+
+; most of the time there is none: no locks for that (a dword read is atomic)
+        mov      ebx, transfers
+        mov      ecx, TRANSFER_MAX
+
+.any:
+        cmp      dword [ebx + Transfer.kind], TRANSFER_UPLOAD
+        jne      .any_next
+        cmp      dword [ebx + Transfer.state], TRANSFER_DONE
+        jae      .lock                                          ; DONE or FAILED
+
+.any_next:
+        add      ebx, sizeof.Transfer
+        dec      ecx
+        jnz      .any
+        popad
+        ret
+
+.lock:
+        call     acquire_state_lock
         call     acquire_transfer_lock
         mov      ebx, transfers
         mov      ecx, TRANSFER_MAX
@@ -443,7 +507,7 @@ upload_poll:
         cmp      dword [ebx + Transfer.kind], TRANSFER_UPLOAD
         jne      .skip
         cmp      dword [ebx + Transfer.state], TRANSFER_FAILED
-        je       .free
+        je       .failed
         cmp      dword [ebx + Transfer.state], TRANSFER_DONE
         jne      .skip
 
@@ -451,8 +515,7 @@ upload_poll:
         test     ebp, ebp
         jz       .done
         mov      dword [ebp + ActionJob.kind], ACTION_SEND_FILE
-        inc      dword [send_txn_counter]
-        mov      eax, [send_txn_counter]
+        mov      eax, [ebx + Transfer.txn]
         mov      [ebp + ActionJob.txn], eax
         mov      eax, [ebx + Transfer.media_size]
         mov      [ebp + ActionJob.media_size], eax
@@ -472,8 +535,32 @@ upload_poll:
         mov      byte [ebp + ActionJob.mention], 0
         call     action_push
 
+; the echo gets the link, so its card is complete once sent
+        call     upload_echo
+        test     eax, eax
+        jz       .free
+        push     ebx ebp
+        mov      ebp, [ebp + ActionJob.text_len]
+        mov      edx, ebx
+        mov      ebx, eax
+        mov      eax, [edx + Transfer.media_size]
+        lea      esi, [edx + Transfer.name]
+        lea      edx, [edx + Transfer.link]
+        call     upload_media_build
+        mov      eax, upload_media
+        call     message_set_media
+        pop      ebp ebx
+        jmp      .free
+
+.failed:
+        call     upload_echo
+        test     eax, eax
+        jz       .free
+        or       dword [eax + Message.flags], MESSAGE_FLAG_FAILED
+
 .free:
         mov      dword [ebx + Transfer.state], TRANSFER_FREE
+        mov      dword [sync_dirty], 1
 
 .skip:
         add      ebx, sizeof.Transfer
@@ -482,16 +569,44 @@ upload_poll:
 
 .done:
         call     release_transfer_lock
+        call     release_state_lock
         popad
+        ret
+
+
+;;============================================================================;;
+; upload_echo ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Finds an upload's local echo. The caller holds state_lock.                 ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Transfer* (an upload)                                           ;;
+;< OUT: eax = Message*, or 0 if it is gone                                    ;;
+;;============================================================================;;
+upload_echo:
+        push     ebx edx
+        mov      edx, ebx
+        lea      eax, [edx + Transfer.room_id]
+        push     edx
+        call     find_room_by_id
+        pop      edx
+        xor      eax, eax
+        test     ebx, ebx
+        jz       .done
+        mov      eax, [edx + Transfer.txn]
+        call     find_pending_message
+        mov      eax, ebx
+
+.done:
+        pop      edx ebx
         ret
 
 
 ;;============================================================================;;
 ; transfer_poll ;/////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? From the main loop: posts finished uploads, and repaints the file cards   ;;
-;? when a transfer changed state,                                             ;;
-;? and every TRANSFER_REPAINT_TICKS while one runs, for its progress.         ;;
+;? From the main loop: posts finished uploads, and repaints the file cards    ;;
+;? when a transfer changed state and every TRANSFER_REPAINT_TICKS while one   ;;
+;? runs, for its progress.                                                    ;;
 ;;============================================================================;;
 transfer_poll:
         pushad

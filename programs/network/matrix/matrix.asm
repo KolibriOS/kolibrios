@@ -1135,6 +1135,7 @@ szZ str_notify_mention,         'You were mentioned'
 szZ str_notify_flags,           '" -tM'
 szZ str_plus,                   '+'
 szZ str_question_mark,          '?'
+szZ str_empty,                  ''
 
 ; Unicode code points of cp866 bytes 0x80..0xFF
 cp866_unicode:
@@ -1395,6 +1396,8 @@ szZ str_transfer_of,            ' of '
 szZ str_transfer_failed,        'Download failed'
 szZ str_transfer_not_found,     'Not on the server'
 szZ str_transfer_write_failed,  "Couldn't save the file"
+szZ str_upload_sending,         'Sending...'
+szZ str_upload_failed,          'Upload failed'
 media_labels                    dd str_media_file, str_media_image, str_media_audio, str_media_video
 media_msgtypes                  dd str_m_image, MEDIA_IMAGE, str_m_audio, MEDIA_AUDIO, str_m_video, MEDIA_VIDEO, 0
 szZ str_size_b,                 ' B'
@@ -1564,6 +1567,8 @@ dialog_path_utf8                rb SAVE_PATH_MAX * 3                    ; dialog
 file_info_buf                   rb 40
 file_pick_size                  dd ?                                    ; bytes of the file picked to send
 upload_room_id                  rb ROOM_ID_MAX_LEN                      ; the room to send it to
+upload_txn                      dd ?                                    ; its local echo's
+upload_media                    rb sizeof.MediaInfo + MEDIA_LINK_MAX + FILE_NAME_MAX + 1   ; an echo's, built here
 download_room_id                rb ROOM_ID_MAX_LEN                      ; the file asked for, until it is queued
 download_event_id               rb EVENT_ID_MAX_LEN
 download_link                   rb MEDIA_LINK_MAX

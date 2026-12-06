@@ -912,6 +912,9 @@ message_can_reply:
 ;< OUT: eax = 1 if so, 0 if not                                               ;;
 ;;============================================================================;;
 message_can_download:
+        xor      eax, eax
+        cmp      byte [ebx + Message.event_id], 0               ; a local echo: not yet
+        je       .done
         mov      eax, [ebx + Message.media_ptr]
         test     eax, eax
         jz       .done

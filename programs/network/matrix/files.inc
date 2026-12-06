@@ -49,6 +49,7 @@ draw_file_card:
 
   @@:
         mov      [card_width], eax
+        call     file_card_record
 
 ; the text fits between the icon and the button
         sub      eax, FILE_CARD_TEXT_X + FILE_CARD_PAD_X
@@ -134,10 +135,46 @@ draw_file_card:
 
 
 ;;============================================================================;;
+; file_card_record ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? A full draw remembers the card being drawn in file_hits: for clicks on its ;;
+;? button, and for repainting its progress, button or not.                    ;;
+;;----------------------------------------------------------------------------;;
+;> IN : card_* of draw_file_card                                              ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+file_card_record:
+        pushad
+        cmp      dword [dwt_record_links], 0
+        je       .done
+        mov      ecx, [file_hit_count]
+        cmp      ecx, FILE_HIT_MAX
+        jae      .done
+        imul     ecx, sizeof.FileHit
+        add      ecx, file_hits
+        mov      eax, [card_body]
+        mov      [ecx + FileHit.body_ptr], eax
+        mov      eax, [card_can_download]
+        mov      [ecx + FileHit.button], eax
+        mov      eax, [card_top]
+        add      eax, FILE_BTN_MARGIN
+        mov      [ecx + FileHit.top], eax
+        mov      eax, [card_left]
+        add      eax, [card_width]
+        sub      eax, FILE_BTN_MARGIN + FILE_BTN_SIZE
+        mov      [ecx + FileHit.left], eax
+        inc      dword [file_hit_count]
+
+.done:
+        popad
+        ret
+
+
+;;============================================================================;;
 ; draw_file_button ;//////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Draws the download button of the card being drawn, lit while the mouse is  ;;
-;? over it. A full draw also remembers it in file_hits, for clicks.           ;;
+;? over it.                                                                   ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : card_* of draw_file_card                                              ;;
 ;< OUT: none                                                                  ;;
@@ -149,19 +186,6 @@ draw_file_button:
         sub      edi, FILE_BTN_MARGIN + FILE_BTN_SIZE           ; edi = left
         mov      ebp, [card_top]
         add      ebp, FILE_BTN_MARGIN                           ; ebp = top
-
-        cmp      dword [dwt_record_links], 0
-        je       .lit
-        mov      ecx, [file_hit_count]
-        cmp      ecx, FILE_HIT_MAX
-        jae      .lit
-        imul     ecx, sizeof.FileHit
-        add      ecx, file_hits
-        mov      eax, [card_body]
-        mov      [ecx + FileHit.body_ptr], eax
-        mov      [ecx + FileHit.left], edi
-        mov      [ecx + FileHit.top], ebp
-        inc      dword [file_hit_count]
 
 ; lit if the mouse is on it, unless the menu or a dialog has it
 .lit:
@@ -291,6 +315,8 @@ file_button_at_mouse:
 .find:
         test     ecx, ecx
         jz       .none
+        cmp      dword [esi + FileHit.button], 0
+        je       .next
         mov      ebx, eax
         sub      ebx, [esi + FileHit.left]
         cmp      ebx, FILE_BTN_SIZE
@@ -903,10 +929,22 @@ draw_name_ellipsized:
 ;;============================================================================;;
 file_card_line:
         push     eax edi
+
+; our local echo: being posted, or not sent (then the size)
+        mov      edi, [card_message]
+        test     dword [edi + Message.flags], MESSAGE_FLAG_FAILED
+        jnz      .known
+        mov      edx, str_upload_sending
+        mov      esi, str_upload_sending.size
+        test     dword [edi + Message.flags], MESSAGE_FLAG_PENDING
+        jnz      .done
+
         mov      edx, str_media_unavailable
         mov      esi, str_media_unavailable.size
         cmp      byte [eax + sizeof.MediaInfo], 0       ; the link
         je       .done
+
+.known:
         mov      esi, [eax + MediaInfo.size]
         cmp      esi, -1
         jne      .size
@@ -1010,8 +1048,122 @@ file_send_clicked:
 ;;============================================================================;;
 send_file_do_it:
         call     dialog_close
-        call     upload_queue
+        call     upload_send
         jmp      redraw
+
+
+;;============================================================================;;
+; upload_send ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Queues the picked file's upload and shows it in its room at once, as a     ;;
+;? pending local echo with its card.                                          ;;
+;;============================================================================;;
+upload_send:
+        pushad
+        inc      dword [send_txn_counter]
+        mov      eax, [send_txn_counter]
+        mov      [upload_txn], eax
+        call     upload_queue
+        test     eax, eax
+        jz       .done
+
+        call     path_name
+        mov      esi, ebx
+        mov      ebp, edi
+        sub      ebp, ebx                                       ; ebp = name length
+        mov      eax, [file_pick_size]
+        mov      edx, str_empty                                 ; no link until uploaded
+        call     upload_media_build
+
+        call     acquire_state_lock
+        mov      eax, upload_room_id
+        call     find_room_by_id
+        test     ebx, ebx
+        jz       .unlock
+        sub      esp, sizeof.Message
+        mov      dword [esp + Message.origin_ts], 0
+        mov      dword [esp + Message.flags], MESSAGE_FLAG_PENDING or MESSAGE_FLAG_FILE
+        mov      dword [esp + Message.edit_ts], 0
+        mov      dword [esp + Message.media_ptr], upload_media
+        mov      eax, [upload_txn]
+        mov      [esp + Message.txn_id], eax
+        mov      byte  [esp + Message.event_id], 0
+        mov      byte  [esp + Message.reply_to], 0
+        mov      dword [esp + Message.sender_ptr], user_id_buf
+        mov      eax, [user_id_len]
+        mov      [esp + Message.sender_len], eax
+        mov      [esp + Message.body_ptr], esi
+        mov      dword [esp + Message.body_len], 0              ; no caption: the card shows the name
+        mov      esi, esp
+        call     append_message_to_room
+        add      esp, sizeof.Message
+        cmp      ebx, [active_room_ptr]
+        jne      .unlock
+        mov      dword [chat_scroll_offset], CHAT_SCROLL_BOTTOM
+
+.unlock:
+        call     release_state_lock
+
+.done:
+        popad
+        ret
+
+
+;;============================================================================;;
+; upload_media_build ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Builds a local echo's media in upload_media, as map_media does.            ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = name, UTF-8                                                     ;;
+;>      ebp = its length, at most FILE_NAME_MAX                               ;;
+;>      eax = size                                                            ;;
+;>      edx = "server/id", or "" before the upload                            ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+upload_media_build:
+        pushad
+        mov      dword [upload_media + MediaInfo.kind], MEDIA_FILE
+        mov      dword [upload_media + MediaInfo.size], eax
+        push     esi
+        mov      esi, edx
+        mov      edi, upload_media + sizeof.MediaInfo
+        call     copy_asciiz
+        inc      edi
+        pop      esi
+        mov      ecx, ebp
+        cld
+        rep      movsb
+        mov      byte [edi], 0
+        sub      esi, ebp
+        mov      eax, MEDIA_FILE
+        call     media_icon
+        mov      dword [upload_media + MediaInfo.icon], eax
+        popad
+        ret
+
+
+;;============================================================================;;
+; message_set_media ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Replaces a message's media with a copy of another. The caller holds        ;;
+;? state_lock.                                                                ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Message*                                                        ;;
+;>      eax = MediaInfo*, with its link and name                              ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+message_set_media:
+        pushad
+        mov      esi, ebx
+        call     free_message_media
+        sub      esp, sizeof.Message
+        mov      [esp + Message.media_ptr], eax
+        mov      esi, esp
+        mov      edi, ebx
+        call     copy_message_media
+        add      esp, sizeof.Message
+        popad
+        ret
 
 
 ;;============================================================================;;
