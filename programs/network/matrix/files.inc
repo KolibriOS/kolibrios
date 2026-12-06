@@ -180,8 +180,8 @@ file_card_record:
 ;;============================================================================;;
 ; draw_file_button ;//////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Draws the download button of the card being drawn, lit while the mouse is  ;;
-;? over it.                                                                   ;;
+;? Draws the button of the card being drawn (download or cancel), lit while   ;;
+;? the mouse is over it.                                                      ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : card_* of draw_file_card                                              ;;
 ;< OUT: none                                                                  ;;
@@ -195,7 +195,6 @@ draw_file_button:
         add      ebp, FILE_BTN_MARGIN                           ; ebp = top
 
 ; lit if the mouse is on it, unless the menu or a dialog has it
-.lit:
         mcall    SF_MOUSE_GET, SSF_WINDOW_POSITION              ; sets ebx: colours after it
         movsx    edx, ax                                        ; y
         sar      eax, 16                                        ; x
@@ -251,8 +250,8 @@ draw_file_button:
 ;;============================================================================;;
 ; repaint_file_cards ;////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Redraws the drawn cards that have a download button (file_hits), in place, ;;
-;? for their download's state.                                                ;;
+;? Redraws the drawn file cards (file_hits) in place, for their transfer's    ;;
+;? state.                                                                     ;;
 ;;============================================================================;;
 repaint_file_cards:
         pushad
@@ -306,7 +305,7 @@ repaint_file_cards:
 ;;============================================================================;;
 ; file_button_at_mouse ;//////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Finds the drawn download button under the mouse, from file_hits.           ;;
+;? Finds the drawn card button under the mouse, from file_hits.               ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : none                                                                  ;;
 ;< OUT: eax = its FileHit, or 0                                               ;;
@@ -353,7 +352,7 @@ file_button_at_mouse:
 ; file_button_click ;/////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Downloads the file whose button is under the mouse, or cancels its         ;;
-;? download if it is waiting or running.                                      ;;
+;? transfer if it is waiting or running.                                      ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : none                                                                  ;;
 ;< OUT: eax = 1 if the mouse was on a button, 0 if not                        ;;
@@ -470,7 +469,7 @@ file_download_start:
         je       .chosen
         cmp      eax, 2
         je       .no_dialog
-        DEBUGF   1, " . download: cancelled\n"
+        DEBUGF   1, " . download: no file chosen\n"
         jmp      .done
 
 ; opendial doesn't ask before replacing a file: we do
@@ -661,8 +660,9 @@ dialog_draw_replace_body:
 ;;============================================================================;;
 ; file_dialog_init ;//////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Loads proc_lib for the Save dialog. On the UI thread: the dialog talks to  ;;
-;? the thread that set it up. Failure only costs downloads.                   ;;
+;? Loads proc_lib for the Open and Save dialogs. On the UI thread: the        ;;
+;? dialog talks to the thread that set it up. Failure only costs downloads    ;;
+;? and sending files.                                                         ;;
 ;;============================================================================;;
 file_dialog_init:
         pushad
@@ -690,7 +690,7 @@ file_dialog_init:
 ;;============================================================================;;
 ; file_dialog_redraw ;////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Redraws the window while the Save dialog is open.                          ;;
+;? Redraws the window while the Open or Save dialog is open.                  ;;
 ;;============================================================================;;
 file_dialog_redraw:
         call     draw_main_window
@@ -927,8 +927,9 @@ draw_name_ellipsized:
 ;;============================================================================;;
 ; file_card_line ;////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? A file card's second line: the size, else the kind, or                     ;;
-;? "Unavailable" when the file can't be saved.                                ;;
+;? A file card's second line: the size, else the kind, or "Unavailable"       ;;
+;? when the file can't be saved. Our own echo shows "Sending..." while it     ;;
+;? is posted, and the size once it failed.                                    ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = MediaInfo*                                                      ;;
 ;< OUT: edx = text                                                            ;;

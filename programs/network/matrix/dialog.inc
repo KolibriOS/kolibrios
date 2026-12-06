@@ -426,7 +426,8 @@ dialog_draw_join_body:
 ;;============================================================================;;
 ; dialog_draw_buttons ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Draws Cancel and Leave buttons with centered labels.                       ;;
+;? Draws the Cancel and primary buttons with centered labels: the primary     ;;
+;? one alone for the send error.                                              ;;
 ;;============================================================================;;
 dialog_draw_buttons:
         push     eax ebx ecx edx esi edi ebp

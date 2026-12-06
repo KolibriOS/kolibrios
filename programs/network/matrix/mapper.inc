@@ -1700,7 +1700,7 @@ apply_matrix_event:
 
         mov     eax, [msg_origin_ts]
         mov     [esp + Message.origin_ts], eax
-        
+
         mov     dword [esp + Message.edit_ts], 0
         mov     dword [esp + Message.txn_id], 0
 

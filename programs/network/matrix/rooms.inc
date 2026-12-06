@@ -149,7 +149,7 @@ remove_room:
 ; remove_room_from_array ;////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Frees a room's message storage and compacts it out of room_array.          ;;
-;-----------------------------------------------------------------------------;;
+;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Room* to remove                                                 ;;
 ;< OUT: none                                                                  ;;
 ;;============================================================================;;
@@ -432,7 +432,7 @@ mark_message_deleted:
 ; room_grow_array ;///////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Doubles a room's message array capacity, if needed.                        ;;
-;-----------------------------------------------------------------------------;;
+;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Room*                                                           ;;
 ;< OUT: eax = 0 on success, -1 on failure                                     ;;
 ;;============================================================================;;
@@ -576,7 +576,7 @@ append_message_to_room:
         mov      ebx, [append_frame.room]
         mov      eax, [ebx + Room.msg_count]
         cmp      eax, [ebx + Room.msg_capacity]
-        jb       .have_capacity                         ; enough capacity in the array already 
+        jb       .have_capacity                         ; enough capacity in the array already
 
         call     room_grow_array
         test     eax, eax

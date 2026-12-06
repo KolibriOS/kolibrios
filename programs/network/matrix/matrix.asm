@@ -176,7 +176,7 @@ REPLY_LINE_MAX                          equ 2 + 256 + 2 + 4 * REPLY_TEXT_CHARS_M
 ; }
 
 
-include "../../macros.inc"      
+include "../../macros.inc"
 include "../../KOSfuncs.inc"
 include "../../proc32.inc"
 include "../../develop/libraries/box_lib/box_lib.mac"
@@ -249,7 +249,7 @@ START:
         DEBUGF   1,  "ok\n"
 
         mcall    SF_SET_EVENTS_MASK, EVM_REDRAW or EVM_KEY or EVM_BUTTON or EVM_MOUSE
-                
+
         call     theme_init
         call     window_fit_screen
 
@@ -426,7 +426,7 @@ mainloop:
         cmp      eax, EV_MOUSE
         je       mouse
 
-        jmp      mainloop        
+        jmp      mainloop
 
 key_pressed:
         mcall    SF_GET_KEY                     ; clear key buffer
@@ -1112,7 +1112,7 @@ bundled_edit_ts                 dd 0
 bundled_replace_obj             dd 0
 bundled_new_content             dd 0
 
-; --- Strings ---       
+; --- Strings ---
 szZ str_title,                  'Matrix Client', ' - ', 'v', version
 szZ str_send,                   'Send'
 szZ str_save,                   'Save'
@@ -1299,7 +1299,7 @@ join_input_status_ptr           dd 0
 join_input_status_len           dd 0
 
 ; --- JSON keys ---
-align 4 
+align 4
 szZ key_id,                     'id'
 szZ key_name,                   'name'
 szZ key_msgs,                   'messages'
@@ -1374,7 +1374,7 @@ szZ str_sync_err_bad_json,      'Server sent an invalid response. Retrying...'
 szZ str_sync_err_logged_out,    'Session ended. Restart the app to log in again.'
 
 ; --- JSON stuff ---
-; login payload 
+; login payload
 ; p1 + username + p2 + password + p3 should do for now
 szZ json_login_p1,              '{"type":"m.login.password","identifier":{"type":"m.id.user","user":"'
 szZ json_login_p2,              '"},"password":"'
@@ -1669,7 +1669,7 @@ md_html_buf                     rb MD_HTML_BUF_SIZE
 
 ts_buf                          rb 8                            ; "HH:MM" + null terminator
 
-; system info   
+; system info
 win_x                           dd ?                            ; initial window position and size (sysfn 0)
 win_y                           dd ?
 win_w                           dd ?
@@ -1683,4 +1683,3 @@ thread_info                     process_information
 room_array                      rb sizeof.Room * ROOM_ARRAY_CAPACITY
 room_swap_tmp                   rb sizeof.Room
 member_table                    rb sizeof.Member * MEMBER_CAPACITY
-   

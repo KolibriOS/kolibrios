@@ -219,7 +219,7 @@ start_sync_worker:
 
         DEBUGF   1, " . creating sync worker\n"
 
-        mov      dword [sync_worker_stack], STACK_CANARY 
+        mov      dword [sync_worker_stack], STACK_CANARY
 
         mcall    SF_THREAD_CONTROL, SSF_CREATE_THREAD, sync_worker_thread, \
                  sync_worker_stack + SYNC_WORKER_STACK_SIZE
@@ -725,8 +725,8 @@ echo_settle:
 ;;============================================================================;;
 ; action_send_file ;//////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Posts action_current's uploaded file to its room as an m.file message,     ;;
-;? then settles its local echo like a text message's.                         ;;
+;? Posts action_current's uploaded file to its room as a message of its kind  ;;
+;? (m.file, m.image...), then settles its local echo like a text message's.   ;;
 ;;============================================================================;;
 action_send_file:
         mov      ebx, action_current
@@ -911,7 +911,7 @@ action_login:
 
   @@:
         call     matrix_media_config
-        DEBUGF   1, " . Fetching sync data..."
+        DEBUGF   1, " . Fetching sync data...\n"
         call     matrix_sync
         test     eax, eax
         jz       @f

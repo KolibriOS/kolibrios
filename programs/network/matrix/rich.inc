@@ -54,7 +54,7 @@ md_emit_run:
 ;? Scans a message body and populates the global style_runs array.            ;;
 ;? Supports:  **bold**, `code`, ~~strike~~, and \escapes.                     ;;
 ;;============================================================================;;
-;> IN : esi = body ptr                                                        ;; 
+;> IN : esi = body ptr                                                        ;;
 ;>      ecx = body length (excluding NUL)                                     ;;
 ;< OUT: style_run_count and style_runs filled                                 ;;
 ;? Clobbers eax, ebx, ecx, edx, edi, ebp                                      ;;
@@ -205,7 +205,7 @@ parse_markdown:
 ;? Detects whether the bytes at the current scan position begin a URL.        ;;
 ;? Recognises the two schemes the display treats as links: "http://" and      ;;
 ;? "https://".                                                                ;;
-;-----------------------------------------------------------------------------;;
+;;----------------------------------------------------------------------------;;
 ;> IN : esi = body base ptr                                                   ;;
 ;>      ebx = current offset                                                  ;;
 ;>      ecx = body length                                                     ;;

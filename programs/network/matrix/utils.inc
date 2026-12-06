@@ -470,7 +470,7 @@ text_first_line:
 ;;----------------------------------------------------------------------------;;
 ;? Percent-encodes a string for use as a URL path segment.                    ;;
 ;?                                                                            ;;
-;? Unreserved bytes per RFC 3986 — A-Z, a-z, 0-9, '-', '_', '.', '~' — pass   ;;
+;? Unreserved bytes per RFC 3986 (A-Z, a-z, 0-9, '-', '_', '.', '~') pass     ;;
 ;? through unchanged. Everything else becomes %XX with uppercase hex.         ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : esi = source ASCIIZ                                                   ;;

@@ -184,7 +184,7 @@ transfer_slot:
 .next:
         cmp      dword [esi + Transfer.state], TRANSFER_FREE
         je       .free
-        cmp      dword [esi + Transfer.kind], TRANSFER_UPLOAD    ; transfer_poll frees those
+        cmp      dword [esi + Transfer.kind], TRANSFER_UPLOAD    ; upload_poll frees those
         je       .skip
         cmp      dword [esi + Transfer.state], TRANSFER_DONE
         jb       .skip                                          ; waiting or running
@@ -210,9 +210,10 @@ transfer_slot:
 ;;============================================================================;;
 ; transfer_card_text ;////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? The second line of a file card while its file is downloading or after:     ;;
-;? "Waiting...", "42%  1.3 MB of 3.1 MB", "Saved", or why it failed. The      ;;
-;? newest transfer of the message counts. The caller holds state_lock.        ;;
+;? The second line of a file card while its file moves or after:              ;;
+;? "Waiting...", "42%  1.3 MB of 3.1 MB", "Saved", or why it failed; an       ;;
+;? upload shows "Sending..." once all is sent. The newest transfer of the     ;;
+;? message counts. The caller holds state_lock.                               ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Message* in the active room                                     ;;
 ;< OUT: eax = 1 if it has one, then:                                          ;;
@@ -392,7 +393,7 @@ transfer_find:
 ;;============================================================================;;
 ; transfer_busy ;/////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Tells whether a message's file is waiting or downloading.                  ;;
+;? Tells whether a message's file is waiting, downloading or uploading.       ;;
 ;? The caller holds state_lock.                                               ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Message* in the active room                                     ;;
@@ -488,8 +489,8 @@ asciiz_equal:
 ;;============================================================================;;
 ; upload_poll ;///////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Hands each finished upload to the action worker, to post as an m.file      ;;
-;? message, and gives its echo the link; a failed one's echo is "not sent",   ;;
+;? Hands each finished upload to the action worker, to post as a message of   ;;
+;? its kind, and gives its echo the link; a failed one's echo is "not sent",  ;;
 ;? a cancelled one's is removed. Frees them. A full action queue waits for    ;;
 ;? the next call.                                                             ;;
 ;;============================================================================;;

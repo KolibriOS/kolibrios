@@ -20,7 +20,7 @@ FONT_NUM                                equ 3       ; 8x16 UTF-8, lengths are in
 FONT_MULT                               equ 1
 FONT_ATTR                               equ (FONT_NUM shl 28) or ((FONT_MULT - 1) shl 24)
 
-FONT_NUM_SMALL                          equ 0      
+FONT_NUM_SMALL                          equ 0
 FONT_MULT_SMALL                         equ 1
 FONT_ATTR_SMALL                         equ (FONT_NUM_SMALL shl 28) or ((FONT_MULT_SMALL - 1) shl 24)
 
@@ -63,7 +63,7 @@ NUM_SENDER_COLORS                       equ 8
 
 
 ;;============================================================
-;; LAYOUT — pixel dimensions
+;; LAYOUT - pixel dimensions
 ;;============================================================
 
 ;; --- window ---

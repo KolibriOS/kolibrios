@@ -40,7 +40,7 @@ ends
 struct json_value
    parent        dd ?
    type          dd ?
-   
+
    ; union
    u_length      dd ?
    u_ptr         dd ?

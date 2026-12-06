@@ -593,9 +593,9 @@ mix_color:
 ; hash_sender_color ;/////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Deterministically maps the sender MXID to one of NUM_SENDER_COLORS colors. ;;
-;? Uses FNV-1a — same MXID always yields the same index, similar MXIDs yield  ;;
+;? Uses FNV-1a: same MXID always yields the same index, similar MXIDs yield   ;;
 ;? different indices.                                                         ;;
-;-----------------------------------------------------------------------------;;
+;;----------------------------------------------------------------------------;;
 ;> IN : [ds_sender_ptr], [ds_sender_len]                                      ;;
 ;< OUT: ebp = color, with FONT_ATTR                                           ;;
 ;? Clobbers eax, edx, esi, ecx.                                               ;;
@@ -829,7 +829,7 @@ draw_input_placeholder:
 ; draw_text_ellipsized ;//////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Draws text at a position, ellipsizing with "..." if it exceeds max_chars.  ;;
-;-----------------------------------------------------------------------------;;
+;;----------------------------------------------------------------------------;;
 ;> IN : edx = text ptr                                                        ;;
 ;>      esi = text length in bytes (excluding NUL)                            ;;
 ;>      ecx = packed <x, y>                                                   ;;
@@ -2692,7 +2692,7 @@ draw_reply_context:
 ;;============================================================================;;
 draw_login_window:
         mcall    SF_REDRAW, SSF_BEGIN_DRAW
-        
+
         call     theme_init
 
         call     define_window
@@ -2798,7 +2798,7 @@ draw_login_window:
 
         mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_LOGIN_ID, [color_btn]
 
-; center the label text on the button 
+; center the label text on the button
         mov      ecx, [xsize]
         sub      ecx, LOGIN_BUTTON_W
         sar      ecx, 1
