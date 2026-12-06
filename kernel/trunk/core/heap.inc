@@ -1348,6 +1348,16 @@ align 4
         mov     edx, E_NOMEM
         jz      .cleanup
 
+; The new pages still hold what their last owner left. Clear them before
+; any program can see them.
+        mov     edi, eax
+        mov     ecx, [size]
+        shr     ecx, 2
+        xor     eax, eax
+        cld
+        rep stosd
+        mov     eax, [mapped]
+
         mov     ecx, [size]
         mov     edx, [access]
         and     edx, SHM_ACCESS_MASK
