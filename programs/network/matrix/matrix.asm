@@ -40,6 +40,7 @@ ACTION_JOIN                             equ 3
 ACTION_LEAVE                            equ 4
 ACTION_LOGIN                            equ 5
 ACTION_EDIT                             equ 6
+ACTION_SEND_FILE                        equ 7
 
 ; current_window
 WINDOW_LOGIN                            equ 0
@@ -76,6 +77,7 @@ MEDIA_LINK_MAX                          equ MEDIA_SERVER_MAX + MEDIA_ID_MAX + 2 
 UPLOAD_MAX                              equ 50 * 1024 * 1024    ; until the server's own limit is asked
 FILE_ATTR_FOLDER                        equ 0x10                ; sysfn 70.5 attributes
 UPLOAD_CHUNK                            equ 64 * 1024           ; read and sent at a time
+UPLOAD_ANSWER_TICKS                     equ 60 * 100            ; the server's answer, once sent
 
 ; transfers
 TRANSFER_MAX                            equ 8
@@ -1450,6 +1452,11 @@ szZ filter_body,                '{"presence":{"types":[]},"account_data":{"types
 szZ json_send_p1,               '{"msgtype":"m.text","body":"'
 szZ json_send_p2,               '","format":"org.matrix.custom.html","formatted_body":"'
 szZ json_send_p3,               '"}'
+szZ json_file_p1,               '{"msgtype":"m.file","body":"'
+szZ json_file_p2,               '","filename":"'
+szZ json_file_p3,               '","url":"mxc://'
+szZ json_file_p4,               '","info":{"size":'
+szZ json_file_p5,               ',"mimetype":"application/octet-stream"}}'
 szZ str_edit_fallback,          '* '
 szZ json_edit_p2,               '","m.new_content":'
 szZ json_edit_p3,               '"},"m.relates_to":{"rel_type":"m.replace","event_id":"'
@@ -1567,6 +1574,7 @@ transfer_written                dd ?
 transfer_created                dd ?                                    ; 1: the file exists
 transfer_header_ok              dd ?                                    ; 1: status 200 seen
 upload_buf                      rb UPLOAD_CHUNK                         ; the transfer worker's, for uploads
+upload_wait_start               dd ?                                    ; when the body was sent, in ticks
 save_name                       rb FILE_NAME_MAX + 1
 encrypted_room_ids              rb ROOM_ID_MAX_LEN * ENCRYPTED_ROOM_CAPACITY
 

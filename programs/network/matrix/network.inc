@@ -1799,6 +1799,8 @@ matrix_send_message:
 
         mov      eax, [ebx + ActionJob.txn]
         call     itoa_decimal
+        cmp      dword [ebx + ActionJob.kind], ACTION_SEND_FILE
+        je       .file
 
 ; render the markdown to HTML for formatted_body
         lea      esi, [ebx + ActionJob.text]
@@ -1864,6 +1866,14 @@ matrix_send_message:
         call     copy_asciiz
         mov      esi, json_edit_p4
         call     copy_asciiz
+
+        jmp      .body_done
+
+; a file: no markdown
+.file:
+        pop      eax                                ; the job
+        lea      edi, [send_context + network_context.ctx_body]
+        call     append_file_content
 
 .body_done:
 
@@ -1975,6 +1985,47 @@ append_message_content:
         call     copy_asciiz
 
   @@:
+        ret
+
+
+;;============================================================================;;
+; append_file_content ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Appends an m.file message's content: name, mxc:// URL and size.            ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = ActionJob* (ACTION_SEND_FILE)                                   ;;
+;>      edi = destination                                                     ;;
+;< OUT: edi = advanced past the written bytes                                 ;;
+;;============================================================================;;
+append_file_content:
+        push     eax ecx esi
+        mov      esi, json_file_p1
+        call     copy_asciiz
+        call     .name
+        mov      esi, json_file_p2
+        call     copy_asciiz
+        call     .name
+        mov      esi, json_file_p3
+        call     copy_asciiz
+        lea      esi, [eax + ActionJob.media_link]              ; checked by parse_mxc
+        call     copy_asciiz
+        mov      esi, json_file_p4
+        call     copy_asciiz
+        push     eax
+        mov      eax, [eax + ActionJob.media_size]
+        call     itoa_decimal
+        pop      eax
+        mov      esi, json_file_p5
+        call     copy_asciiz
+        pop      esi ecx eax
+        ret
+
+.name:
+        lea      esi, [eax + ActionJob.text]
+        mov      ecx, [eax + ActionJob.text_len]
+        push     eax
+        call     append_json_escaped
+        pop      eax
         ret
 
 

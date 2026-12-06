@@ -98,7 +98,9 @@ struct ActionJob                                ; a request for the action worke
         room_id         rb ROOM_ID_MAX_LEN
         event_id        rb EVENT_ID_MAX_LEN     ; deleted, edited or replied to
         mention         rb 256                  ; MXID a reply notifies, "" if none
-        text            rb SEND_INPUT_MAX * 3   ; UTF-8
+        text            rb SEND_INPUT_MAX * 3   ; UTF-8; a file's name
+        media_link      rb MEDIA_LINK_MAX       ; a file's "server/id"
+        media_size      dd ?                    ; a file's bytes
 ends
 
 struct Member

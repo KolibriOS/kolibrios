@@ -542,8 +542,14 @@ action_worker_thread:
 
   @@:
         cmp      eax, ACTION_EDIT
-        jne      .job_done
+        jne      @f
         call     action_edit
+        jmp      .job_done
+
+  @@:
+        cmp      eax, ACTION_SEND_FILE
+        jne      .job_done
+        call     action_send_file
 
 .job_done:
         mov      dword [action_busy], 0
@@ -686,6 +692,26 @@ action_send:
 .unlock:
         call     release_state_lock
         mov      dword [sync_dirty], 1
+        ret
+
+
+;;============================================================================;;
+; action_send_file ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Posts action_current's uploaded file to its room as an m.file message.     ;;
+;? The sync brings it into the room.                                          ;;
+;;============================================================================;;
+action_send_file:
+        mov      ebx, action_current
+        call     matrix_send_message
+        test     eax, eax
+        jnz      .failed
+        DEBUGF   1, " . send file: posted %s\n", action_current.text
+        mov      dword [sync_dirty], 1
+        ret
+
+.failed:
+        DEBUGF   1, " !Error: send file: couldn't post %s\n", action_current.text
         ret
 
 

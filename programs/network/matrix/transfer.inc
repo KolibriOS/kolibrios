@@ -175,6 +175,8 @@ transfer_slot:
 .next:
         cmp      dword [esi + Transfer.state], TRANSFER_FREE
         je       .free
+        cmp      dword [esi + Transfer.kind], TRANSFER_UPLOAD    ; transfer_poll frees those
+        je       .skip
         cmp      dword [esi + Transfer.state], TRANSFER_DONE
         jb       .skip                                          ; waiting or running
         cmp      [esi + Transfer.seq], eax
@@ -425,13 +427,75 @@ asciiz_equal:
 
 
 ;;============================================================================;;
+; upload_poll ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Hands each finished upload to the action worker, to post as an m.file      ;;
+;? message, and frees the failed ones. A full action queue waits for the      ;;
+;? next call.                                                                 ;;
+;;============================================================================;;
+upload_poll:
+        pushad
+        call     acquire_transfer_lock
+        mov      ebx, transfers
+        mov      ecx, TRANSFER_MAX
+
+.next:
+        cmp      dword [ebx + Transfer.kind], TRANSFER_UPLOAD
+        jne      .skip
+        cmp      dword [ebx + Transfer.state], TRANSFER_FAILED
+        je       .free
+        cmp      dword [ebx + Transfer.state], TRANSFER_DONE
+        jne      .skip
+
+        call     action_slot
+        test     ebp, ebp
+        jz       .done
+        mov      dword [ebp + ActionJob.kind], ACTION_SEND_FILE
+        inc      dword [send_txn_counter]
+        mov      eax, [send_txn_counter]
+        mov      [ebp + ActionJob.txn], eax
+        mov      eax, [ebx + Transfer.media_size]
+        mov      [ebp + ActionJob.media_size], eax
+        lea      esi, [ebx + Transfer.room_id]
+        lea      edi, [ebp + ActionJob.room_id]
+        call     copy_asciiz
+        lea      esi, [ebx + Transfer.link]
+        lea      edi, [ebp + ActionJob.media_link]
+        call     copy_asciiz
+        lea      esi, [ebx + Transfer.name]
+        lea      edi, [ebp + ActionJob.text]
+        call     copy_asciiz
+        lea      esi, [ebp + ActionJob.text]
+        sub      edi, esi
+        mov      [ebp + ActionJob.text_len], edi
+        mov      byte [ebp + ActionJob.event_id], 0
+        mov      byte [ebp + ActionJob.mention], 0
+        call     action_push
+
+.free:
+        mov      dword [ebx + Transfer.state], TRANSFER_FREE
+
+.skip:
+        add      ebx, sizeof.Transfer
+        dec      ecx
+        jnz      .next
+
+.done:
+        call     release_transfer_lock
+        popad
+        ret
+
+
+;;============================================================================;;
 ; transfer_poll ;/////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? From the main loop: repaints the file cards when a transfer changed state, ;;
+;? From the main loop: posts finished uploads, and repaints the file cards   ;;
+;? when a transfer changed state,                                             ;;
 ;? and every TRANSFER_REPAINT_TICKS while one runs, for its progress.         ;;
 ;;============================================================================;;
 transfer_poll:
         pushad
+        call     upload_poll
         xor      eax, eax
         xchg     eax, [transfer_dirty]
         test     eax, eax
@@ -757,7 +821,7 @@ transfer_upload:
         jne      .cancelled
         mov      ecx, [ebx + Transfer.media_size]
         sub      ecx, [ebx + Transfer.received]
-        jz       .receive
+        jz       .sent
         cmp      ecx, UPLOAD_CHUNK
         jbe      @f
         mov      ecx, UPLOAD_CHUNK
@@ -788,11 +852,30 @@ transfer_upload:
         jmp      .next_part
 
 ; then the server's answer
+; http.obj times out 5 s after the last data received, or after the start:
+; a body that took longer to send would time out at once
+.sent:
+        push     ebx
+        mcall    SF_SYSTEM_GET, SSF_TIME_COUNT
+        pop      ebx
+        mov      [upload_wait_start], eax
+
 .receive:
         cmp      dword [sync_stop], 0
         jne      .stopped
         cmp      dword [ebx + Transfer.cancel], 0
         jne      .cancelled
+        push     ebx
+        mcall    SF_SYSTEM_GET, SSF_TIME_COUNT
+        pop      ebx
+        mov      edx, eax
+        sub      edx, [upload_wait_start]
+        cmp      edx, UPLOAD_ANSWER_TICKS
+        jae      @f
+        mov      edx, [transfer_http]
+        mov      [edx + http_msg.timestamp], eax                ; our limit instead
+
+  @@:
         invoke   HTTP_receive, [transfer_http]
         test     eax, eax
         jz       .answered
