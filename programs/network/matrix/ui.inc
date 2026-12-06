@@ -292,4 +292,8 @@ DIALOG_JOIN_BOX_MAXLEN                  equ 128
 DLG_DELETE                              equ 3
 DIALOG_DELETE_TEXT_CHARS                equ (DIALOG_W - DIALOG_PAD * 2) / FONT_CHAR_W
 DIALOG_DELETE_ERR_TOP                   equ DIALOG_BODY_TOP + SENDER_LINE_H + 4
+
+DLG_REPLACE                             equ 4
+DIALOG_REPLACE_TEXT_CHARS               equ (DIALOG_W - DIALOG_PAD * 2) / FONT_CHAR_W
+DIALOG_REPLACE_LINE2_TOP                equ DIALOG_BODY_TOP + SENDER_LINE_H + 4
 DIALOG_JOIN_ERR_MAX                     equ 200

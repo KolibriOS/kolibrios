@@ -311,8 +311,17 @@ file_download_start:
         DEBUGF   1, " . download: cancelled\n"
         jmp      .done
 
+; opendial doesn't ask before replacing a file: we do
 .chosen:
-        DEBUGF   1, " . download: save as %s\n", save_path
+        mov      esi, save_path
+        call     file_exists
+        test     eax, eax
+        jz       .new_file
+        call     replace_ask
+        jmp      .done
+
+.new_file:
+        call     download_begin
         jmp      .done
 
 .no_dialog:
@@ -321,6 +330,142 @@ file_download_start:
 
 .unlock:
         call     release_state_lock
+
+.done:
+        popad
+        ret
+
+
+;;============================================================================;;
+; download_begin ;////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Starts downloading to save_path, once it is chosen (and a file there may   ;;
+;? be replaced). For now it only logs the path.                               ;;
+;;============================================================================;;
+download_begin:
+        DEBUGF   1, " . download: save as %s\n", save_path
+        ret
+
+
+;;============================================================================;;
+; file_exists ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Tells whether a file or folder exists at a path.                           ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = path (cp866)                                                    ;;
+;< OUT: eax = 1 if it exists, 0 if not                                        ;;
+;;============================================================================;;
+file_exists:
+        push     ebx
+        mov      [file_info_req.path], esi
+        mcall    SF_FILE, file_info_req
+        test     eax, eax
+        setz     al
+        movzx    eax, al
+        pop      ebx
+        ret
+
+
+;;============================================================================;;
+; replace_ask ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Asks whether to replace the file at save_path.                             ;;
+;;============================================================================;;
+replace_ask:
+        pushad
+
+; the dialog draws UTF-8
+        mov      eax, save_path
+        call     strlen_asciiz
+        mov      ecx, eax
+        mov      esi, save_path
+        mov      edi, replace_path
+        call     cp866_to_utf8
+        mov      byte [edi], 0
+
+        mov      eax, DLG_REPLACE
+        call     dialog_open
+        call     draw_main_window
+        popad
+        ret
+
+
+;;============================================================================;;
+; replace_do_it ;/////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? The replace dialog's Replace: downloads over the file.                     ;;
+;;----------------------------------------------------------------------------;;
+;? Event handler, entered with jmp; it never returns.                         ;;
+;;============================================================================;;
+replace_do_it:
+        call     dialog_close
+        call     download_begin
+        jmp      redraw
+
+
+;;============================================================================;;
+; dialog_draw_replace_body ;//////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws the replace dialog's body.                                           ;;
+;;============================================================================;;
+dialog_draw_replace_body:
+        pushad
+
+; split replace_path at its last '/'
+        mov      edx, replace_path
+        mov      eax, edx
+        call     strlen_asciiz
+        lea      edi, [edx + eax]                               ; edi = end
+        mov      ebx, edi
+
+.find_slash:
+        cmp      ebx, edx
+        je       .split
+        cmp      byte [ebx - 1], '/'
+        je       .split
+        dec      ebx
+        jmp      .find_slash
+
+.split:
+        mov      ebp, ebx                                       ; ebp = name
+
+; the name
+        mov      ecx, [dialog_left]
+        add      ecx, DIALOG_PAD
+        shl      ecx, 16
+        add      ecx, [dialog_top]
+        add      ecx, DIALOG_BODY_TOP
+        mov      edx, ebp
+        mov      esi, edi
+        sub      esi, ebp
+        mov      eax, DIALOG_REPLACE_TEXT_CHARS
+        mov      ebx, [color_txt]
+        call     draw_name_ellipsized
+
+; then where it is
+        add      ecx, DIALOG_REPLACE_LINE2_TOP - DIALOG_BODY_TOP
+        mov      edx, str_dg_replace_exists
+        mov      esi, str_dg_replace_exists.size
+        mov      eax, DIALOG_REPLACE_TEXT_CHARS
+        mov      ebx, [color_txt_secondary]
+        call     draw_text_ellipsized
+        mov      edi, eax
+        imul     eax, FONT_CHAR_W
+        shl      eax, 16
+        add      ecx, eax
+
+        mov      edx, replace_path
+        lea      esi, [ebp - 1]
+        sub      esi, edx                                       ; the folder, without the last '/'
+        jg       @f
+        mov      esi, 1                                         ; "/"
+
+  @@:
+        mov      eax, DIALOG_REPLACE_TEXT_CHARS
+        sub      eax, edi
+        cmp      eax, ELLIPSIS_CHARS + 1
+        jl       .done
+        call     draw_text_ellipsized
 
 .done:
         popad

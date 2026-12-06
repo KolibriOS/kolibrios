@@ -999,6 +999,9 @@ save_dialog_filter              dd 0                            ; no filter
                                 db 0
 save_dialog_area_name           db 'FFFFFFFF_open_dialog', 0    ; the PID goes in
 save_dialog_ready               dd 0                            ; 1: proc_lib loaded
+file_info_req                   dd SSF_GET_INFO, 0, 0, 0, file_info_buf
+                                db 0
+.path                           dd 0
 align 4
 notify_dirty                    dd 0                            ; 1: some room has notify_pending set
 notify_run                      dd SSF_START_APP, 0, notify_param, 0, 0
@@ -1112,6 +1115,9 @@ szZ str_dg_delete_title,        'Delete message?'
 szZ str_dg_delete_file_title,   'Delete file?'
 szZ str_dg_delete_confirm,      'Delete'
 szZ str_dg_delete_failed,       "Couldn't delete the message. Try again?"
+szZ str_dg_replace_title,       'Replace file?'
+szZ str_dg_replace_confirm,     'Replace'
+szZ str_dg_replace_exists,      'already exists in '
 szZ str_dg_deleting,            'Deleting...'
 szZ str_dg_joining,             'Joining...'
 szZ str_dg_leaving,             'Leaving...'
@@ -1478,7 +1484,9 @@ card_can_download               dd ?                                    ; 1: it 
 save_dialog_procinfo            rb 1024
 save_dialog_dir                 rb SAVE_PATH_MAX
 save_path                       rb SAVE_PATH_MAX                        ; chosen in the Save dialog, cp866
-save_name                       rb FILE_NAME_MAX + 1                    ; the name it suggests, cleaned
+replace_path                    rb SAVE_PATH_MAX * 3                    ; save_path in UTF-8, for the replace dialog
+file_info_buf                   rb 40
+save_name                       rb FILE_NAME_MAX + 1
 encrypted_room_ids              rb ROOM_ID_MAX_LEN * ENCRYPTED_ROOM_CAPACITY
 
 md_html_buf                     rb MD_HTML_BUF_SIZE
