@@ -2074,7 +2074,8 @@ append_message_content:
 ;;============================================================================;;
 ; append_file_content ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Appends an m.file message's content: name, mxc:// URL and size.            ;;
+;? Appends a file message's content: msgtype by kind, name, mxc:// URL, size  ;;
+;? and MIME type.                                                             ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = ActionJob* (ACTION_SEND_FILE)                                   ;;
 ;>      edi = destination                                                     ;;
@@ -2082,6 +2083,11 @@ append_message_content:
 ;;============================================================================;;
 append_file_content:
         push     eax ecx esi
+        mov      esi, json_file_p0
+        call     copy_asciiz
+        mov      ecx, [eax + ActionJob.media_kind]
+        mov      esi, [media_msgtype_names + ecx * 4]
+        call     copy_asciiz
         mov      esi, json_file_p1
         call     copy_asciiz
         call     .name
@@ -2099,6 +2105,10 @@ append_file_content:
         call     itoa_decimal
         pop      eax
         mov      esi, json_file_p5
+        call     copy_asciiz
+        mov      esi, [eax + ActionJob.media_mime]
+        call     copy_asciiz
+        mov      esi, json_file_p6
         call     copy_asciiz
         pop      esi ecx eax
         ret

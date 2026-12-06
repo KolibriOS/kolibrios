@@ -117,6 +117,10 @@ upload_queue:
         mov      esi, ebx
         lea      edi, [ebp + Transfer.name]
         call     copy_asciiz
+        lea      esi, [ebp + Transfer.name]
+        call     mime_by_name
+        mov      [ebp + Transfer.mime], eax
+        mov      [ebp + Transfer.media_kind], edx
         mov      dword [ebp + Transfer.state], TRANSFER_QUEUED
         mov      dword [transfer_dirty], 1
         call     release_transfer_lock
@@ -531,6 +535,10 @@ upload_poll:
         mov      [ebp + ActionJob.txn], eax
         mov      eax, [ebx + Transfer.media_size]
         mov      [ebp + ActionJob.media_size], eax
+        mov      eax, [ebx + Transfer.media_kind]
+        mov      [ebp + ActionJob.media_kind], eax
+        mov      eax, [ebx + Transfer.mime]
+        mov      [ebp + ActionJob.media_mime], eax
         lea      esi, [ebx + Transfer.room_id]
         lea      edi, [ebp + ActionJob.room_id]
         call     copy_asciiz
@@ -952,7 +960,7 @@ transfer_upload:
         call     build_api_url
         mov      esi, eax
         call     build_auth_header
-        invoke   HTTP_post, esi, 0, 0, eax, content_type_octet, [ebx + Transfer.media_size]
+        invoke   HTTP_post, esi, 0, 0, eax, [ebx + Transfer.mime], [ebx + Transfer.media_size]
         test     eax, eax
         jz       .no_connection
         mov      [transfer_http], eax

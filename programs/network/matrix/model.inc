@@ -29,6 +29,12 @@ struct MediaInfo                                ; then "server/id" NUL ("" if it
         icon            dd ?                    ; in the system icon sheet
 ends
 
+struct MimeType                                 ; mime_types: what an extension is sent as
+        ext             rb MIME_EXT_MAX + 1     ; lower case, NUL-padded
+        mime            dd ?                    ; ASCIIZ; 0 ends the table
+        kind            dd ?                    ; MEDIA_*
+ends
+
 struct MsgHit                                   ; where a message was drawn
         body_ptr        dd ?                    ; identifies the message
         top             dd ?
@@ -61,6 +67,8 @@ struct Transfer                                 ; a download or an upload, TRANS
         error           dd ?                    ; TRANSFER_ERR_*, once failed
         cancel          dd ?                    ; 1: the user cancelled it while running
         txn             dd ?                    ; an upload's local echo
+        mime            dd ?                    ; an upload's MIME type, ASCIIZ
+        media_kind      dd ?                    ; an upload's MEDIA_*
         room_id         rb ROOM_ID_MAX_LEN      ; the file's message
         event_id        rb EVENT_ID_MAX_LEN
         link            rb MEDIA_LINK_MAX       ; "server/id"; an upload's, once done
@@ -103,6 +111,8 @@ struct ActionJob                                ; a request for the action worke
         text            rb SEND_INPUT_MAX * 3   ; UTF-8; a file's name
         media_link      rb MEDIA_LINK_MAX       ; a file's "server/id"
         media_size      dd ?                    ; a file's bytes
+        media_kind      dd ?                    ; a file's MEDIA_*
+        media_mime      dd ?                    ; a file's MIME type, ASCIIZ
 ends
 
 struct Member

@@ -78,6 +78,7 @@ UPLOAD_MAX                              equ 50 * 1024 * 1024    ; Synapse's defa
 FILE_ATTR_FOLDER                        equ 0x10                ; sysfn 70.5 attributes
 UPLOAD_CHUNK                            equ 64 * 1024           ; read and sent at a time
 UPLOAD_ANSWER_TICKS                     equ 60 * 100            ; the server's answer, once sent
+MIME_EXT_MAX                            equ 7                   ; longest extension in mime_types
 
 ; transfers
 TRANSFER_MAX                            equ 8
@@ -1470,11 +1471,69 @@ szZ filter_body,                '{"presence":{"types":[]},"account_data":{"types
 szZ json_send_p1,               '{"msgtype":"m.text","body":"'
 szZ json_send_p2,               '","format":"org.matrix.custom.html","formatted_body":"'
 szZ json_send_p3,               '"}'
-szZ json_file_p1,               '{"msgtype":"m.file","body":"'
+szZ json_file_p0,               '{"msgtype":"'
+szZ json_file_p1,               '","body":"'
 szZ json_file_p2,               '","filename":"'
 szZ json_file_p3,               '","url":"mxc://'
 szZ json_file_p4,               '","info":{"size":'
-szZ json_file_p5,               ',"mimetype":"application/octet-stream"}}'
+szZ json_file_p5,               ',"mimetype":"'
+szZ json_file_p6,               '"}}'
+media_msgtype_names             dd str_m_file, str_m_image, str_m_audio, str_m_video    ; by MEDIA_*
+
+; what a file is sent as, by its extension (else octet-stream, m.file)
+macro mime_type ext*, type*, kind* {
+  local here
+  here: db ext
+        times MIME_EXT_MAX + 1 - ($ - here) db 0
+        dd type, kind
+}
+mime_types:
+        mime_type 'png',  str_mime_png,  MEDIA_IMAGE
+        mime_type 'jpg',  str_mime_jpeg, MEDIA_IMAGE
+        mime_type 'jpeg', str_mime_jpeg, MEDIA_IMAGE
+        mime_type 'gif',  str_mime_gif,  MEDIA_IMAGE
+        mime_type 'webp', str_mime_webp, MEDIA_IMAGE
+        mime_type 'bmp',  str_mime_bmp,  MEDIA_IMAGE
+        mime_type 'mp3',  str_mime_mp3,  MEDIA_AUDIO
+        mime_type 'ogg',  str_mime_ogg,  MEDIA_AUDIO
+        mime_type 'oga',  str_mime_ogg,  MEDIA_AUDIO
+        mime_type 'opus', str_mime_ogg,  MEDIA_AUDIO
+        mime_type 'wav',  str_mime_wav,  MEDIA_AUDIO
+        mime_type 'flac', str_mime_flac, MEDIA_AUDIO
+        mime_type 'm4a',  str_mime_m4a,  MEDIA_AUDIO
+        mime_type 'mp4',  str_mime_mp4,  MEDIA_VIDEO
+        mime_type 'webm', str_mime_webm, MEDIA_VIDEO
+        mime_type 'mkv',  str_mime_mkv,  MEDIA_FILE                     ; clients rarely play these
+        mime_type 'avi',  str_mime_avi,  MEDIA_FILE
+        mime_type 'svg',  str_mime_svg,  MEDIA_FILE                     ; nor show these as images
+        mime_type 'pdf',  str_mime_pdf,  MEDIA_FILE
+        mime_type 'txt',  str_mime_txt,  MEDIA_FILE
+        mime_type 'html', str_mime_html, MEDIA_FILE
+        mime_type 'json', str_mime_json, MEDIA_FILE
+        mime_type 'zip',  str_mime_zip,  MEDIA_FILE
+        mime_type '7z',   str_mime_7z,   MEDIA_FILE
+        dd       0, 0, 0                                                ; the end: mime 0
+szZ str_mime_png,               'image/png'
+szZ str_mime_jpeg,              'image/jpeg'
+szZ str_mime_gif,               'image/gif'
+szZ str_mime_webp,              'image/webp'
+szZ str_mime_bmp,               'image/bmp'
+szZ str_mime_mp3,               'audio/mpeg'
+szZ str_mime_ogg,               'audio/ogg'
+szZ str_mime_wav,               'audio/wav'
+szZ str_mime_flac,              'audio/flac'
+szZ str_mime_m4a,               'audio/mp4'
+szZ str_mime_mp4,               'video/mp4'
+szZ str_mime_webm,              'video/webm'
+szZ str_mime_mkv,               'video/x-matroska'
+szZ str_mime_avi,               'video/x-msvideo'
+szZ str_mime_svg,               'image/svg+xml'
+szZ str_mime_pdf,               'application/pdf'
+szZ str_mime_txt,               'text/plain'
+szZ str_mime_html,              'text/html'
+szZ str_mime_json,              'application/json'
+szZ str_mime_zip,               'application/zip'
+szZ str_mime_7z,                'application/x-7z-compressed'
 szZ str_edit_fallback,          '* '
 szZ json_edit_p2,               '","m.new_content":'
 szZ json_edit_p3,               '"},"m.relates_to":{"rel_type":"m.replace","event_id":"'

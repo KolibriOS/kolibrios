@@ -1127,9 +1127,10 @@ upload_send:
 ;;============================================================================;;
 ; upload_media_build ;////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Builds a local echo's media in upload_media, as map_media does.            ;;
+;? Builds a local echo's media in upload_media, as map_media does; the kind   ;;
+;? by mime_by_name, as it will be sent.                                       ;;
 ;;----------------------------------------------------------------------------;;
-;> IN : esi = name, UTF-8                                                     ;;
+;> IN : esi = name, UTF-8, ASCIIZ                                             ;;
 ;>      ebp = its length, at most FILE_NAME_MAX                               ;;
 ;>      eax = size                                                            ;;
 ;>      edx = "server/id", or "" before the upload                            ;;
@@ -1137,7 +1138,6 @@ upload_send:
 ;;============================================================================;;
 upload_media_build:
         pushad
-        mov      dword [upload_media + MediaInfo.kind], MEDIA_FILE
         mov      dword [upload_media + MediaInfo.size], eax
         push     esi
         mov      esi, edx
@@ -1150,10 +1150,99 @@ upload_media_build:
         rep      movsb
         mov      byte [edi], 0
         sub      esi, ebp
-        mov      eax, MEDIA_FILE
+        call     mime_by_name
+        mov      dword [upload_media + MediaInfo.kind], edx
+        mov      eax, edx
         call     media_icon
         mov      dword [upload_media + MediaInfo.icon], eax
         popad
+        ret
+
+
+;;============================================================================;;
+; mime_by_name ;//////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Picks what a file is sent as, by its extension in mime_types (any case):   ;;
+;? its MIME type and kind. Else application/octet-stream, MEDIA_FILE.         ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = name, ASCIIZ                                                    ;;
+;< OUT: eax = MIME type, ASCIIZ                                               ;;
+;<      edx = MEDIA_*                                                         ;;
+;;============================================================================;;
+mime_by_name:
+        push     ebx ecx esi edi
+        cld
+
+; the extension: after the last dot
+        xor      edx, edx
+
+.scan:
+        lodsb
+        test     al, al
+        jz       .scanned
+        cmp      al, '.'
+        jne      .scan
+        mov      edx, esi
+        jmp      .scan
+
+.scanned:
+        test     edx, edx
+        jz       .default
+        lea      ecx, [esi - 1]
+        sub      ecx, edx
+        jz       .default
+        cmp      ecx, MIME_EXT_MAX
+        ja       .default
+
+; lower case, NUL-padded like the table
+        sub      esp, MIME_EXT_MAX + 1
+        mov      dword [esp], 0
+        mov      dword [esp + 4], 0
+        xor      edi, edi
+
+.lower:
+        mov      al, [edx + edi]
+        cmp      al, 'A'
+        jb       @f
+        cmp      al, 'Z'
+        ja       @f
+        or       al, 0x20
+
+  @@:
+        mov      [esp + edi], al
+        inc      edi
+        cmp      edi, ecx
+        jb       .lower
+
+        mov      ebx, mime_types
+
+.find:
+        cmp      dword [ebx + MimeType.mime], 0
+        je       .not_found
+        mov      eax, [esp]
+        cmp      eax, dword [ebx + MimeType.ext]
+        jne      .next
+        mov      eax, [esp + 4]
+        cmp      eax, dword [ebx + MimeType.ext + 4]
+        jne      .next
+        mov      eax, [ebx + MimeType.mime]
+        mov      edx, [ebx + MimeType.kind]
+        add      esp, MIME_EXT_MAX + 1
+        jmp      .done
+
+.next:
+        add      ebx, sizeof.MimeType
+        jmp      .find
+
+.not_found:
+        add      esp, MIME_EXT_MAX + 1
+
+.default:
+        mov      eax, content_type_octet
+        mov      edx, MEDIA_FILE
+
+.done:
+        pop      edi esi ecx ebx
         ret
 
 
