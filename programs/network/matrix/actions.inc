@@ -950,6 +950,10 @@ delete_ask:
         lea      esi, [ebx + Message.event_id]
         mov      edi, delete_event_id
         call     copy_asciiz
+        xor      eax, eax
+        cmp      dword [ebx + Message.media_ptr], 0
+        setne    al
+        mov      [delete_is_file], eax
         call     release_state_lock
 
         mov      eax, DLG_DELETE

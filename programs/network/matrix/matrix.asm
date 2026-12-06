@@ -1109,6 +1109,7 @@ szZ str_dg_join_prompt,         'Enter a room ID or alias'
 szZ str_dg_join_confirm,        'Join'
 szZ str_dg_join_empty_err,      'Please enter a room ID or alias'
 szZ str_dg_delete_title,        'Delete message?'
+szZ str_dg_delete_file_title,   'Delete file?'
 szZ str_dg_delete_confirm,      'Delete'
 szZ str_dg_delete_failed,       "Couldn't delete the message. Try again?"
 szZ str_dg_deleting,            'Deleting...'
@@ -1453,6 +1454,7 @@ dialog_join_input               rb DIALOG_JOIN_BOX_MAXLEN + 1
 leave_room_id                   rb ROOM_ID_MAX_LEN
 delete_room_id                  rb ROOM_ID_MAX_LEN              ; the message the delete dialog is about
 delete_event_id                 rb EVENT_ID_MAX_LEN
+delete_is_file                  dd ?                            ; 1: the title says "file"
 receipt_room_id                 rb ROOM_ID_MAX_LEN
 receipt_event_id                rb EVENT_ID_MAX_LEN
 badge_text                      rb 4                            ; "99+" and a NUL

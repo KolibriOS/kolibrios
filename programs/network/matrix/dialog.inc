@@ -167,6 +167,10 @@ dialog_draw_frame:
         jne      @f
         mov      edx, str_dg_delete_title
         mov      esi, str_dg_delete_title.size
+        cmp      dword [delete_is_file], 0
+        je       @f
+        mov      edx, str_dg_delete_file_title
+        mov      esi, str_dg_delete_file_title.size
 
   @@:
         mov      ecx, [dialog_left]
@@ -267,8 +271,8 @@ dialog_draw_leave_body:
 ;;============================================================================;;
 ; dialog_draw_delete_body ;///////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Draws the delete-dialog body: the message's first line, then "Deleting..." ;;
-;? or the error if the last try failed.                                       ;;
+;? Draws the delete-dialog body: the message's first line, or a file's icon   ;;
+;? and name, then "Deleting..." or the error if the last try failed.          ;;
 ;;============================================================================;;
 dialog_draw_delete_body:
         pushad
@@ -281,12 +285,6 @@ dialog_draw_delete_body:
         call     find_message_by_event_id
         test     ebx, ebx
         jz       .error_line
-        mov      edx, [ebx + Message.body_ptr]
-        mov      esi, [ebx + Message.body_len]
-        dec      esi                                            ; drop NUL
-        jle      .error_line
-        call     text_first_line
-
         mov      ecx, [dialog_left]
         add      ecx, DIALOG_PAD
         shl      ecx, 16
@@ -294,6 +292,22 @@ dialog_draw_delete_body:
         add      eax, DIALOG_BODY_TOP
         add      ecx, eax
         mov      eax, DIALOG_DELETE_TEXT_CHARS
+
+; a file: its icon and name, as in replies
+        cmp      dword [ebx + Message.media_ptr], 0
+        je       .text
+        mov      edx, [color_bg]
+        call     draw_file_ref
+        jmp      .error_line
+
+.text:
+        push     eax
+        mov      edx, [ebx + Message.body_ptr]
+        mov      esi, [ebx + Message.body_len]
+        dec      esi                                            ; drop NUL
+        pop      eax
+        jle      .error_line
+        call     text_first_line
         mov      ebx, [color_txt_secondary]
         call     draw_text_ellipsized
 
