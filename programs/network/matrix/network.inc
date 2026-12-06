@@ -29,6 +29,7 @@ CTX_PATH_SIZE                           equ 2048    ; fits a 128-char UTF-8 room
 
 HTTP_OK                                 equ 200
 HTTP_UNAUTHORIZED                       equ 401
+HTTP_NOT_FOUND                          equ 404
 
 
 ;;============================================================================;;

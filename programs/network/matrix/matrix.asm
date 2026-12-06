@@ -1512,6 +1512,7 @@ file_info_buf                   rb 40
 download_room_id                rb ROOM_ID_MAX_LEN                      ; the file asked for, until it is queued
 download_event_id               rb EVENT_ID_MAX_LEN
 download_link                   rb MEDIA_LINK_MAX
+download_size                   dd ?
 transfers                       rb TRANSFER_MAX * sizeof.Transfer
 transfer_http                   dd ?                                    ; the transfer worker's request
 transfer_written                dd ?

@@ -57,6 +57,8 @@ transfer_queue:
         mov      [edi + Transfer.seq], eax
         mov      dword [edi + Transfer.received], 0
         mov      dword [edi + Transfer.total], -1
+        mov      eax, [download_size]
+        mov      [edi + Transfer.media_size], eax
         mov      ebx, edi
         mov      esi, download_room_id
         lea      edi, [ebx + Transfer.room_id]
@@ -303,7 +305,21 @@ transfer_download:
         xor      eax, eax
         jmp      .free
 
+; the server has no content for an empty file: still save it
 .bad_status:
+        cmp      ecx, HTTP_NOT_FOUND
+        jne      .status_error
+        cmp      dword [ebx + Transfer.media_size], 0
+        jne      .status_error
+        call     transfer_create_empty
+        test     eax, eax
+        jnz      .write_error
+        lea      esi, [ebx + Transfer.path]
+        DEBUGF   1, " . download: empty file, not on the server: created %s\n", esi
+        xor      eax, eax
+        jmp      .free
+
+.status_error:
         lea      esi, [ebx + Transfer.link]
         DEBUGF   1, " !Error: download: HTTP status %u for %s\n", ecx, esi
         jmp      .failed
@@ -378,6 +394,27 @@ transfer_write:
 
 .done:
         pop      ecx ebx
+        ret
+
+
+;;============================================================================;;
+; transfer_create_empty ;/////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Creates (or empties) a download's file, with no content.                   ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Transfer*                                                       ;;
+;< OUT: eax = 0 if created, else the file system error                        ;;
+;;============================================================================;;
+transfer_create_empty:
+        push     ebx
+        mov      dword [transfer_file_req], SSF_CREATE_FILE
+        mov      dword [transfer_file_req + 4], 0
+        mov      dword [transfer_file_req + 8], 0
+        mov      dword [transfer_file_req + 12], 0              ; size
+        lea      eax, [ebx + Transfer.path]
+        mov      [transfer_file_req.path], eax
+        mcall    SF_FILE, transfer_file_req
+        pop      ebx
         ret
 
 

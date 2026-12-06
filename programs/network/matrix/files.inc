@@ -299,6 +299,8 @@ file_download_start:
         mov      edi, download_event_id
         call     copy_asciiz
         mov      esi, [ebx + Message.media_ptr]
+        mov      eax, [esi + MediaInfo.size]
+        mov      [download_size], eax
         add      esi, sizeof.MediaInfo
         mov      edi, download_link
         call     copy_asciiz
