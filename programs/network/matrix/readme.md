@@ -1,75 +1,67 @@
+# Matrix Client
 
-# Notes
-
-Version - 0.1b
-
-The current version of Matrix Client application (v0.1b) is using the Matrix Client-Server API v3. See [spec](https://spec.matrix.org/latest/client-server-api/) for more information. 
+Version 0.1b. A [Matrix](https://matrix.org) chat client for KolibriOS, written in FASM.
+It uses the [Client-Server API v3](https://spec.matrix.org/latest/client-server-api/).
 
 ---
 
 ## Features
 
 **Account**
-- Login with username/password; errors shown below the Login button.
-- Filter uploaded on login so `/sync` only sends renderable events.
-- Logout (invalidates access token) on exit.
+- Log in with username and password; errors are shown under the Login button.
+- Logs out on exit, so the session doesn't stay open on the server.
 
 **Rooms**
-- Displays all joined rooms, most recently active first (sorted once at login).
-- Join a room; accepts room IDs and aliases.
-- Leave a room.
-- Unread count per room (red when mentioned); opening a room marks it as read.
-- Users are unable to post in rooms without permission
-- Up to 100 rooms; a notice is shown when the limit is reached.
+- Joined rooms, most recently active first.
+- Join by room ID or alias; leave a room.
+- Unread count per room, red when you are mentioned.
+- Rooms where you can't post say so instead of showing the input box.
 
 **Messages**
-- Read history; browse old messages via pagination.
-- Auto-pagination for Sparse rooms.
-- Display Sender names, if available ( fallback to MXID ).
-- Sender colour is deterministic per MXID.
-- Metadata: Timestamps, " (edited)" markers, "[message deleted]" for redactions.
-- Emotes show as "* text".
-- Download Attachments.
-- Messages go out in the background, in order; each shows dimmed until sent. A failed one goes back into the input box if it's empty, otherwise it is marked "not sent".
-- Right-click a message to copy its text (characters CP866 doesn't have are copied as "?"), to reply to it (the person you reply to is notified), or to edit (if allows) or delete it if it's yours.
-- Click a link to open it in WebView.
-- A mention shows a system notification while the window is inactive.
+- History with automatic loading of older messages.
+- Sender names in a fixed colour per user; timestamps, "(edited)", deleted messages and emotes.
+- Messages are sent in the background and in order. A failed one is marked "not sent".
+- Right-click a message to copy, reply, edit or delete it.
+- Replies show the message they answer.
+- Clickable links open in WebView.
+- A system notification for mentions while the window is inactive.
 
-**UI**
+**Files**
+- File cards with an icon by type, the name and the size.
+- Download: Save dialog, asks before replacing a file, shows progress, can be cancelled.
+- Send: File button, confirm the name, size and room, progress on the message, can be cancelled.
+- Sent as image, audio, video or file, by extension; the server's size limit is respected.
+- Files are streamed to and from disk, so their size is not limited by memory.
+- Asks before closing while transfers are running.
+
+**Text and formatting**
+- UTF-8 text in Latin, Greek, Cyrillic and Armenian; line breaks are kept.
+- Markdown in received messages: bold, code, strikethrough and links.
+- Sent messages carry both plain text and HTML, so other clients show the formatting.
+
+**Interface**
 - Follows the system colour theme, light or dark.
-- Resizable window.
+- Resizable window that also fits 800x600.
+- Enter confirms, Esc closes a dialog or cancels an edit or reply, Tab moves between the login fields.
 
-**Keyboard Shortcuts**
-- Enter key to perform primary action.
-- Tab key to focus inputs. (currently works for login inputs)
-- Esc key to close a dialog.
+**Background work**
+- Sync, history, messages and file transfers run in their own threads, so the window never waits on the network.
+- Sync errors are shown above the chat and retried.
+- All threads stop cleanly on exit.
 
-**Text**
-- Incoming text (UTF-8) is drawn with the kernel's UTF-8 font: Latin, Greek, Cyrillic and Armenian. Characters outside the font (emoji, CJK, curly quotes, long dashes) show as a box.
-- Typed text (CP866 from the keyboard) is converted to UTF-8 when sending messages, logging in and joining rooms.
-- Line breaks in received messages are kept.
+---
 
-**Formatting**
-- Inbound: plain `body` scanned for markdown -  bold, code, strikethrough, bare URLs. Word wrap respects styles.
-- Outbound: messages converted to both `body` and `formatted_body`
-  (HTML) so other clients get formatting.
+## Limitations
 
-**Threads**
-- Sync worker and pagination worker; UI never blocks on network.
-- Both workers shut down cleanly on exit.
-- Sync errors are shown above the chat and retried with backoff.
+- Unencrypted rooms only; encrypted rooms are not shown.
+- Characters outside the system font (emoji, CJK) show as a box.
+- Up to 100 rooms.
+- KolibriOS has no time zone setting: the offset is taken from the server's clock.
 
 ---
 
 ## Future Improvements
 
-**Text**
-- Inbound `formatted_body` HTML parser is needed to show other clients's rich formatting.
-
-**Messages**
-- Upload or download attachments.
-- E2EE support (Currently, this app supports unencrypted rooms only; encrypted rooms are not shown ).
-
-**Scrolling & timing**
-- KolibriOS has no timezone setting, so the UTC offset is inferred by comparing the system clock with the server's `Date` header (or a live message, if the server sends none).
-- Pixel-based scrolling would be nice for smooth scrolling.
+- Show other clients' HTML formatting (`formatted_body`).
+- End-to-end encryption.
+- Smooth, pixel-based scrolling.
