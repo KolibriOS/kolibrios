@@ -1349,6 +1349,7 @@ map_media:
 
 ; file name: "filename", else the body
 .name:
+        push     edi                            ; the name's start
         mov      eax, key_filename
         call     get_json_string
         test     edx, edx
@@ -1380,6 +1381,10 @@ map_media:
 
 .no_name:
         mov      byte [edi], 0
+        pop      esi
+        mov      eax, dword [media_scratch + MediaInfo.kind]
+        call     media_icon
+        mov      dword [media_scratch + MediaInfo.icon], eax
         mov      eax, media_scratch
         jmp      .done
 

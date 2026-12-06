@@ -26,6 +26,7 @@ ends
 struct MediaInfo                                ; then "server/id" NUL ("" if it can't be saved), name NUL
         kind            dd ?                    ; MEDIA_*
         size            dd ?                    ; bytes, -1 if unknown
+        icon            dd ?                    ; in the system icon sheet
 ends
 
 struct MsgHit                                   ; where a message was drawn

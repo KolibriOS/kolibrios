@@ -85,22 +85,16 @@ draw_file_card:
         mov      edx, [color_bg_card]
         mcall    SF_DRAW_RECT
 
-; the icon, in the accent colour on the card
-        mov      [card_palette], edx
-        mov      dword [card_palette + 4], COLOR_RAW_ACCENT
+; the icon
+        mov      ebx, edx
         mov      eax, [card_media]
-        mov      eax, [eax + MediaInfo.kind]
-        mov      ebx, [media_icons + eax * 4]
-        mov      ecx, (FILE_ICON_SIZE shl 16) + FILE_ICON_SIZE
+        mov      eax, [eax + MediaInfo.icon]
         mov      edx, [card_left]
         add      edx, FILE_CARD_PAD_X
         shl      edx, 16
         add      edx, [card_top]
         add      edx, (FILE_CARD_H - FILE_ICON_SIZE) / 2
-        mov      esi, 1                                         ; bits per pixel
-        mov      edi, card_palette
-        xor      ebp, ebp                                       ; rows follow each other
-        mcall    SF_PUT_IMAGE_EXT
+        call     draw_file_icon
 
 ; the name
         mov      eax, [card_media]

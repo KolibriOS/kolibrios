@@ -154,6 +154,7 @@ include "../../KOSfuncs.inc"
 include "../../proc32.inc"
 include "../../develop/libraries/box_lib/box_lib.mac"
 include "../../struct.inc"
+include "../../develop/libraries/libs-dev/libimg/libimg.inc"
 include "../../network.inc"
 
 format meos 01
@@ -227,6 +228,8 @@ START:
 ; the hand cursor shown over links, WebView's; 0 if it fails, then links keep the arrow
         mcall    SF_MOUSE_GET, SSF_LOAD_CURSOR, cursor_hand_file, CURSOR_LOAD_FROM_MEM
         mov      [cursor_hand], eax
+
+        call     icons_load
 
         mov      eax, sync_context
         mov      ecx, JSON_ARENA_SIZE_SYNC
@@ -799,6 +802,13 @@ import  httplib, HTTP_get,                      'get',                     \
                   HTTP_disconnect,              'disconnect',              \
                   HTTP_find_header_field,       'find_header_field'
 
+align 4
+img_imports:
+library imglib, 'libimg.obj'
+import  imglib, img_decode,                     'img_decode',              \
+                img_to_rgb2,                    'img_to_rgb2',             \
+                img_destroy,                    'img_destroy'
+
 
 ;------------------------------
 ; Data Section
@@ -1276,6 +1286,17 @@ szZ str_size_b,                 ' B'
 szZ str_size_kb,                ' KB'
 szZ str_size_mb,                ' MB'
 szZ str_size_gb,                ' GB'
+szZ str_icons_path,             '/sys/icons18.png'
+szZ str_icon_ini_path,          '/sys/File managers/icon2ext.ini'
+szZ str_icons18_section,        '[icons18]'
+szZ str_ext_png,                'png'
+szZ str_ext_mp3,                'mp3'
+szZ str_ext_mp4,                'mp4'
+media_kind_exts                 dd 0, str_ext_png, str_ext_mp3, str_ext_mp4     ; an icon by MEDIA_* kind
+icon_sheet                      dd 0                                            ; RGB, icon_count icons; 0 if not loaded
+icon_count                      dd 0
+icon_ini_section                dd 0                                            ; [icons18] lines; 0 if not loaded
+icon_ini_end                    dd 0
 
 ; --- HTTP date ---
 szZ str_date_header,            'date'
@@ -1396,7 +1417,8 @@ notify_param                    rb 256
 notify_scratch                  rb NOTIFY_LINE_CHARS            ; one line in cp866
 reply_line                      rb REPLY_LINE_MAX
 card_line                       rb 32                                   ; a file card's second line
-card_palette                    rd 2                                    ; its icon: background, icon
+icon_palette                    rd 2                                    ; icon_fallback: background, icon
+icon_buf                        rb FILE_ICON_SIZE * FILE_ICON_SIZE * 3  ; one system icon, recoloured
 card_media                      dd ?                                    ; the MediaInfo being drawn
 card_left                       dd ?
 card_top                        dd ?
