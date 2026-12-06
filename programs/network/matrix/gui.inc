@@ -467,6 +467,10 @@ theme_init:
         mov      ecx, THEME_MIX_TINT
         call     mix_color
         mov      [color_bg_loading], eax
+        mov      eax, [color_bg_card]
+        mov      ecx, THEME_MIX_FILE_BTN
+        call     mix_color
+        mov      [color_bg_file_btn], eax
 
         mov      eax, [color_bg]
         mov      ebx, COLOR_RAW_ERROR
@@ -1799,14 +1803,16 @@ draw_message_list:
         mov      [hover_prev], eax
         call     chat_mouse_y
         mov      [hover_mouse_y], eax
+        mov      dword [file_btn_hover], 0
 
-; a full draw remembers what it showed, links included
-; a partial repaint keeps the links: they haven't moved
+; a full draw remembers what it showed, links and buttons included
+; a partial repaint keeps them: they haven't moved
         mov      dword [dwt_record_links], 0
         cmp      dword [msg_draw_partial], 0
         jne      @f
         mov      dword [dwt_record_links], 1
         mov      dword [link_hit_count], 0
+        mov      dword [file_hit_count], 0
         call     drawn_state
         mov      [drawn_room], eax
         mov      [drawn_count], ecx
@@ -2212,8 +2218,8 @@ link_at_mouse:
 ;;============================================================================;;
 ; update_link_cursor ;////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Shows the hand cursor while the mouse is over a link, the arrow otherwise. ;;
-;? The arrow while a dialog is open, it covers the chat.                      ;;
+;? Shows the hand cursor while the mouse is over a link or a download         ;;
+;? button, the arrow otherwise. The arrow while a dialog covers the chat.     ;;
 ;;============================================================================;;
 update_link_cursor:
         pushad
@@ -2222,7 +2228,12 @@ update_link_cursor:
         jne      @f
         call     link_at_mouse
         test     eax, eax
+        jnz      .hand
+        call     file_button_at_mouse
+        test     eax, eax
         jz       @f
+
+.hand:
         mov      eax, [cursor_hand]
 
   @@:
@@ -2241,8 +2252,9 @@ update_link_cursor:
 ;;============================================================================;;
 ; update_hover ;//////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Moves the hover highlight when the mouse is over another message, by       ;;
-;? repainting just the two messages. Not while the message menu is open.      ;;
+;? Moves the hover highlight when the mouse is over another message or goes   ;;
+;? on or off a download button, by repainting just the messages it changes.   ;;
+;? Not while the message menu is open.                                        ;;
 ;;============================================================================;;
 update_hover:
         pushad
@@ -2254,8 +2266,17 @@ update_hover:
         jne      .done
         call     message_at_mouse
         cmp      eax, [hover_body_ptr]
+        jne      .repaint
+        call     file_button_at_mouse
+        test     eax, eax
+        jz       @f
+        mov      eax, [eax + FileHit.body_ptr]
+
+  @@:
+        cmp      eax, [file_btn_hover]
         je       .done
 
+.repaint:
         call     acquire_state_lock
 
 ; repaint in place only if the messages are where the last full draw put them

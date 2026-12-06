@@ -981,7 +981,7 @@ copy_message_media:
         mcall    SF_SYS_MISC, SSF_MEM_ALLOC, ecx
         pop      ecx
         test     eax, eax
-        jz       .done                          ; the message just has no Save
+        jz       .done                                  ; the message just has no Download
         mov      [ebp + Message.media_ptr], eax
         mov      esi, edx
         mov      edi, eax

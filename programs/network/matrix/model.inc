@@ -44,6 +44,12 @@ struct LinkHit                                  ; where a piece of a link was dr
         top             dd ?
 ends
 
+struct FileHit                                  ; where a download button was drawn
+        body_ptr        dd ?                    ; the message
+        left            dd ?                    ; FILE_BTN_SIZE square
+        top             dd ?
+ends
+
 struct Room
         id              rb ROOM_ID_MAX_LEN
         id_len          dd ?

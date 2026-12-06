@@ -32,6 +32,7 @@ THEME_MIX_SHADE                         equ 1       ; sidebar, status strip, hov
 THEME_MIX_ROOM                          equ 2       ; room buttons, scrollbar track
 THEME_MIX_SELECTION                     equ 4       ; selected text in edit boxes
 THEME_MIX_TINT                          equ 2       ; loading and sync error strips
+THEME_MIX_FILE_BTN                      equ 3       ; download button under the mouse
 THEME_MIX_WARNING                       equ 3       ; room limit notice
 THEME_MIX_SENDER                        equ 7       ; sender names, toward white on dark themes
 THEME_DARK_LUMA                         equ 128
@@ -187,9 +188,12 @@ ICON_SHADOW_MIX                         equ 3           ; shadow: the background
 FILE_CARD_PAD_X                         equ 10
 FILE_CARD_PAD_Y                         equ 6
 FILE_CARD_H                             equ FILE_CARD_PAD_Y * 2 + BODY_LINE_H * 2
-FILE_CARD_TEXT_X                        equ FILE_CARD_PAD_X * 2 + FILE_ICON_SIZE    ; text, from the card's left
-FILE_CARD_MAX_W                         equ 320
-FILE_CARD_GAP                           equ 6           ; between the card and a caption
+FILE_CARD_TEXT_X                        equ FILE_CARD_PAD_X * 2 + FILE_ICON_SIZE
+FILE_CARD_W                             equ 320                                     ; or the chat's width, if narrower
+FILE_BTN_SIZE                           equ 28                                      ; the download button
+FILE_BTN_MARGIN                         equ (FILE_CARD_H - FILE_BTN_SIZE) / 2
+FILE_BTN_ICON_PAD                       equ (FILE_BTN_SIZE - FILE_ICON_SIZE) / 2
+FILE_CARD_GAP                           equ 6                                       ; between the card and a caption
 
 ;; --- sidebar room limit notice ---
 SIDEBAR_NOTICE_GAP                      equ 6

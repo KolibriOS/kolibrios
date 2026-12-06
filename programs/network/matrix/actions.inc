@@ -446,6 +446,13 @@ message_menu_poll:
         jmp      .closed
 
   @@:
+        cmp      eax, MENU_ACTION_DOWNLOAD
+        jne      @f
+        mov      eax, [menu_body_ptr]
+        call     file_download_start
+        jmp      .closed
+
+  @@:
         cmp      eax, MENU_ACTION_DELETE
         jne      .closed
         call     delete_ask
@@ -463,7 +470,7 @@ message_menu_poll:
 ; message_menu_pick_items ;///////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Picks the menu's lines for the message it opens on (menu_body_ptr): Copy,  ;;
-;? Reply on sent messages, Save on files, Edit and Delete on our own.         ;;
+;? Reply on sent messages, Download on files, Edit and Delete on our own.     ;;
 ;;============================================================================;;
 message_menu_pick_items:
         pushad
@@ -484,7 +491,7 @@ message_menu_pick_items:
         mov      dword [menu_run_items], str_menu_items_reply
         mov      dword [menu_actions], menu_actions_reply
         mov      dword [menu_action_count], 2
-        call     message_can_save
+        call     message_can_download
         test     eax, eax
         jnz      .file
         call     message_can_delete
@@ -873,14 +880,14 @@ message_can_reply:
 
 
 ;;============================================================================;;
-; message_can_save ;//////////////////////////////////////////////////////////;;
+; message_can_download ;//////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Tells whether a message has a file that can be saved.                      ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Message*                                                        ;;
 ;< OUT: eax = 1 if so, 0 if not                                               ;;
 ;;============================================================================;;
-message_can_save:
+message_can_download:
         mov      eax, [ebx + Message.media_ptr]
         test     eax, eax
         jz       .done

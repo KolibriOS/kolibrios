@@ -12,8 +12,8 @@
 ;;============================================================================;;
 ; draw_file_card ;////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Draws a file message's card: icon, name, and size or state.                ;;
-;? Drawn only whole, so typed text can never look like one.                   ;;
+;? Draws a file message's card: icon, name, size or state, and the download   ;;
+;? button. Drawn only whole, so typed text can never look like one.           ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Message* (with media)                                           ;;
 ;>      edi = top Y                                                           ;;
@@ -33,45 +33,38 @@ draw_file_card:
         mov      [card_left], eax
         mov      eax, [ebx + Message.media_ptr]
         mov      [card_media], eax
+        mov      eax, [ebx + Message.body_ptr]
+        mov      [card_body], eax
+        call     message_can_download
+        mov      [card_can_download], eax
 
-; the longer line, in characters
-        call     media_name
-        mov      edx, eax
-        call     strlen_asciiz
-        mov      esi, eax
-        call     utf8_length
-        mov      ecx, eax
-        mov      eax, [card_media]
-        call     file_card_line
-        cmp      ecx, esi
-        jae      @f
-        mov      ecx, esi
-
-  @@:
-; at most what fits in FILE_CARD_MAX_W and the chat
+; FILE_CARD_W, or the chat's width if narrower
         mov      eax, [xsize]
         sub      eax, SCROLLBAR_WIDTH + CHAT_RIGHT_MARGIN
         sub      eax, [card_left]
-        cmp      eax, FILE_CARD_MAX_W
+        cmp      eax, FILE_CARD_W
         jle      @f
-        mov      eax, FILE_CARD_MAX_W
+        mov      eax, FILE_CARD_W
 
   @@:
+        mov      [card_width], eax
+
+; the text fits between the icon and the button
         sub      eax, FILE_CARD_TEXT_X + FILE_CARD_PAD_X
-        jle      .done
-        xor      edx, edx
-        mov      esi, FONT_CHAR_W
-        div      esi
-        cmp      ecx, eax
-        jbe      @f
-        mov      ecx, eax
+        cmp      dword [card_can_download], 0
+        je       @f
+        sub      eax, FILE_BTN_SIZE + FILE_BTN_MARGIN
 
   @@:
-        mov      [card_text_chars], ecx
+        cmp      eax, FONT_CHAR_W
+        jl       .done
+        xor      edx, edx
+        mov      ecx, FONT_CHAR_W
+        div      ecx
+        mov      [card_text_chars], eax
 
 ; border, then the fill inside it
-        imul     ebx, ecx, FONT_CHAR_W
-        add      ebx, FILE_CARD_TEXT_X + FILE_CARD_PAD_X
+        mov      ebx, [card_width]
         mov      eax, [card_left]
         shl      eax, 16
         add      ebx, eax                                       ; <x, w>
@@ -123,7 +116,183 @@ draw_file_card:
         mov      ebx, [color_txt_secondary]
         call     draw_text_ellipsized
 
+        cmp      dword [card_can_download], 0
+        je       .done
+        call     draw_file_button
+
 .done:
+        popad
+        ret
+
+
+;;============================================================================;;
+; draw_file_button ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws the download button of the card being drawn, lit while the mouse is  ;;
+;? over it. A full draw also remembers it in file_hits, for clicks.           ;;
+;;----------------------------------------------------------------------------;;
+;> IN : card_* of draw_file_card                                              ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+draw_file_button:
+        pushad
+        mov      edi, [card_left]
+        add      edi, [card_width]
+        sub      edi, FILE_BTN_MARGIN + FILE_BTN_SIZE           ; edi = left
+        mov      ebp, [card_top]
+        add      ebp, FILE_BTN_MARGIN                           ; ebp = top
+
+        cmp      dword [dwt_record_links], 0
+        je       .lit
+        mov      ecx, [file_hit_count]
+        cmp      ecx, FILE_HIT_MAX
+        jae      .lit
+        imul     ecx, sizeof.FileHit
+        add      ecx, file_hits
+        mov      eax, [card_body]
+        mov      [ecx + FileHit.body_ptr], eax
+        mov      [ecx + FileHit.left], edi
+        mov      [ecx + FileHit.top], ebp
+        inc      dword [file_hit_count]
+
+; lit if the mouse is on it, unless the menu or a dialog has it
+.lit:
+        mcall    SF_MOUSE_GET, SSF_WINDOW_POSITION              ; sets ebx: colours after it
+        movsx    edx, ax                                        ; y
+        sar      eax, 16                                        ; x
+        mov      ebx, [color_bg_card]
+        mov      esi, [color_txt_secondary]
+        cmp      dword [menu_pid], 0
+        jne      .draw
+        cmp      dword [dialog_kind], DLG_NONE
+        jne      .draw
+        sub      eax, edi
+        cmp      eax, FILE_BTN_SIZE
+        jae      .draw
+        sub      edx, ebp
+        cmp      edx, FILE_BTN_SIZE
+        jae      .draw
+        mov      eax, [card_body]
+        mov      [file_btn_hover], eax
+        mov      ebx, [color_bg_file_btn]
+        mov      esi, COLOR_RAW_ACCENT
+
+.draw:
+        push     ebx
+        mov      edx, ebx
+        mov      ebx, edi
+        shl      ebx, 16
+        add      ebx, FILE_BTN_SIZE                             ; <x, w>
+        mov      ecx, ebp
+        shl      ecx, 16
+        add      ecx, FILE_BTN_SIZE                             ; <y, h>
+        mcall    SF_DRAW_RECT
+        pop      ebx
+
+        mov      eax, esi
+        and      eax, 0x00FFFFFF
+        lea      edx, [edi + FILE_BTN_ICON_PAD]
+        shl      edx, 16
+        lea      edx, [edx + ebp + FILE_BTN_ICON_PAD]
+        mov      esi, icon_download
+        call     draw_mono_icon
+        popad
+        ret
+
+
+;;============================================================================;;
+; file_button_at_mouse ;//////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Finds the drawn download button under the mouse, from file_hits.           ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: eax = its FileHit, or 0                                               ;;
+;;============================================================================;;
+file_button_at_mouse:
+        push     ebx ecx edx esi
+        mcall    SF_MOUSE_GET, SSF_WINDOW_POSITION
+        movsx    edx, ax                                        ; y
+        sar      eax, 16                                        ; x
+        mov      esi, file_hits
+        mov      ecx, [file_hit_count]
+
+.find:
+        test     ecx, ecx
+        jz       .none
+        mov      ebx, eax
+        sub      ebx, [esi + FileHit.left]
+        cmp      ebx, FILE_BTN_SIZE
+        jae      .next
+        mov      ebx, edx
+        sub      ebx, [esi + FileHit.top]
+        cmp      ebx, FILE_BTN_SIZE
+        jb       .found
+
+.next:
+        add      esi, sizeof.FileHit
+        dec      ecx
+        jmp      .find
+
+.found:
+        mov      eax, esi
+        pop      esi edx ecx ebx
+        ret
+
+.none:
+        xor      eax, eax
+        pop      esi edx ecx ebx
+        ret
+
+
+;;============================================================================;;
+; file_button_click ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Downloads the file whose button is under the mouse.                        ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: eax = 1 if the mouse was on a button, 0 if not                        ;;
+;;============================================================================;;
+file_button_click:
+        call     file_button_at_mouse
+        test     eax, eax
+        jz       .done
+        mov      eax, [eax + FileHit.body_ptr]
+        call     file_download_start
+        mov      eax, 1
+
+.done:
+        ret
+
+
+;;============================================================================;;
+; file_download_start ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Downloads a file message's file, from its button or the menu's Download.   ;;
+;? For now it only logs the name: the download comes next.                    ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = the message's body_ptr                                          ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+file_download_start:
+        pushad
+        call     acquire_state_lock
+        mov      ebx, [active_room_ptr]
+        test     ebx, ebx
+        jz       .unlock
+        call     find_message_by_body
+        test     ebx, ebx
+        jz       .unlock
+
+; sync may have changed it since it was drawn
+        call     message_can_download
+        test     eax, eax
+        jz       .unlock
+        mov      eax, [ebx + Message.media_ptr]
+        call     media_name
+        DEBUGF   1, " . download: %s\n", eax
+
+.unlock:
+        call     release_state_lock
         popad
         ret
 

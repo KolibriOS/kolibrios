@@ -110,7 +110,7 @@ MENU_ACTION_COPY                        equ 1           ; what a menu line does
 MENU_ACTION_DELETE                      equ 2
 MENU_ACTION_EDIT                        equ 3
 MENU_ACTION_REPLY                       equ 4
-MENU_ACTION_SAVE                        equ 5
+MENU_ACTION_DOWNLOAD                    equ 5
 
 ; compose_mode
 COMPOSE_NONE                            equ 0
@@ -130,6 +130,7 @@ MOUSE_RIGHT_PRESSED                     equ 1 shl 9
 ; links
 LINK_HIT_MAX                            equ 64          ; drawn link pieces kept for clicking
 LINK_URL_MAX                            equ 255         ; longest program parameter (sysfn 70.7)
+FILE_HIT_MAX                            equ 32          ; drawn download buttons kept for clicking
 CURSOR_LOAD_FROM_MEM                    equ 1           ; sysfn 37.4: .cur file data in memory
 
 ; mention notifications
@@ -500,7 +501,7 @@ mouse:
         jmp      mainloop
 
 .no_right_click:
-; left click on a link opens it, caught the same way (eax still holds 37.3)
+; left click: a download button downloads, a link opens (eax still holds 37.3)
         mov      edx, eax
         and      edx, MOUSE_LEFT_HELD
         xchg     edx, [mouse_left_held]
@@ -512,6 +513,9 @@ mouse:
         jnz      .no_left_click
 
 .left_click:
+        call     file_button_click
+        test     eax, eax
+        jnz      mainloop
         call     link_open_at_mouse
         test     eax, eax
         jnz      mainloop
@@ -942,6 +946,7 @@ color_btn                       dd ?
 color_btn_text                  dd ?
 color_btn_room                  dd ?
 color_bg_card                   dd ?                            ; file cards
+color_bg_file_btn               dd ?                            ; download button under the mouse
 color_txt                       dd ?                            ; with the font bits
 color_txt_secondary             dd ?
 color_txt_edited                dd ?
@@ -951,6 +956,8 @@ sender_colors                   rd NUM_SENDER_COLORS
 
 msg_hit_count                   dd 0
 link_hit_count                  dd 0
+file_hit_count                  dd 0
+file_btn_hover                  dd 0                            ; body_ptr of the message whose button is lit
 link_run                        dd SSF_START_APP, 0, link_url, 0, 0
                                 db '/sys/network/webview', 0
 cursor_hand                     dd 0
@@ -989,10 +996,10 @@ str_menu_items_own              db 'Reply', 13, 10, 'Copy', 13, 10, 'Delete', 0 
 menu_actions_own                dd MENU_ACTION_REPLY, MENU_ACTION_COPY, MENU_ACTION_DELETE
 str_menu_items_edit             db 'Reply', 13, 10, 'Copy', 13, 10, 'Edit', 13, 10, 'Delete', 0 ; and editable
 menu_actions_edit               dd MENU_ACTION_REPLY, MENU_ACTION_COPY, MENU_ACTION_EDIT, MENU_ACTION_DELETE
-str_menu_items_file             db 'Reply', 13, 10, 'Copy', 13, 10, 'Save', 0                   ; files
-menu_actions_file               dd MENU_ACTION_REPLY, MENU_ACTION_COPY, MENU_ACTION_SAVE
-str_menu_items_own_file         db 'Reply', 13, 10, 'Copy', 13, 10, 'Save', 13, 10, 'Delete', 0 ; our own files
-menu_actions_own_file           dd MENU_ACTION_REPLY, MENU_ACTION_COPY, MENU_ACTION_SAVE, MENU_ACTION_DELETE
+str_menu_items_file             db 'Reply', 13, 10, 'Copy', 13, 10, 'Download', 0               ; files
+menu_actions_file               dd MENU_ACTION_REPLY, MENU_ACTION_COPY, MENU_ACTION_DOWNLOAD
+str_menu_items_own_file         db 'Reply', 13, 10, 'Copy', 13, 10, 'Download', 13, 10, 'Delete', 0 ; our own files
+menu_actions_own_file           dd MENU_ACTION_REPLY, MENU_ACTION_COPY, MENU_ACTION_DOWNLOAD, MENU_ACTION_DELETE
 dialog_failed                   dd 0
 redact_txn_counter              dd 0
 str_lmenu                       db 'LMENU', 0
@@ -1412,17 +1419,21 @@ receipt_event_id                rb EVENT_ID_MAX_LEN
 badge_text                      rb 4                            ; "99+" and a NUL
 msg_hits                        rb MSG_HIT_MAX * sizeof.MsgHit
 link_hits                       rb LINK_HIT_MAX * sizeof.LinkHit
+file_hits                       rb FILE_HIT_MAX * sizeof.FileHit
 link_url                        rb LINK_URL_MAX + 1
 notify_param                    rb 256
 notify_scratch                  rb NOTIFY_LINE_CHARS            ; one line in cp866
 reply_line                      rb REPLY_LINE_MAX
 card_line                       rb 32                                   ; a file card's second line
-icon_palette                    rd 2                                    ; icon_fallback: background, icon
+icon_palette                    rd 2                                    ; one-bit icons: background, icon
 icon_buf                        rb FILE_ICON_SIZE * FILE_ICON_SIZE * 3  ; one system icon, recoloured
 card_media                      dd ?                                    ; the MediaInfo being drawn
 card_left                       dd ?
 card_top                        dd ?
 card_text_chars                 dd ?                                    ; characters that fit next to the icon
+card_width                      dd ?
+card_body                       dd ?                                    ; its message's body_ptr
+card_can_download               dd ?                                    ; 1: it has a download button
 encrypted_room_ids              rb ROOM_ID_MAX_LEN * ENCRYPTED_ROOM_CAPACITY
 
 md_html_buf                     rb MD_HTML_BUF_SIZE

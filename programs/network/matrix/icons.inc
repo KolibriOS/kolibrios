@@ -50,6 +50,27 @@ icon_fallback:
                   '..XXXXXXXXXXXXXX..', \
                   '..................'
 
+; the download button's arrow
+icon_download:
+        icon_rows '..................', \
+                  '........XX........', \
+                  '........XX........', \
+                  '........XX........', \
+                  '........XX........', \
+                  '........XX........', \
+                  '....XX..XX..XX....', \
+                  '.....XX.XX.XX.....', \
+                  '......XXXXXX......', \
+                  '.......XXXX.......', \
+                  '........XX........', \
+                  '..................', \
+                  '..XX..........XX..', \
+                  '..XX..........XX..', \
+                  '..XXXXXXXXXXXXXX..', \
+                  '..XXXXXXXXXXXXXX..', \
+                  '..................', \
+                  '..................'
+
 
 ;;============================================================================;;
 ; icons_load ;////////////////////////////////////////////////////////////////;;
@@ -370,17 +391,36 @@ draw_file_icon:
         mcall    SF_PUT_IMAGE, icon_buf, (FILE_ICON_SIZE shl 16) + FILE_ICON_SIZE, ebp
         jmp      .done
 
-; one bit per pixel, in the accent colour
 .fallback:
+        mov      esi, icon_fallback
+        mov      eax, COLOR_RAW_ACCENT
+        call     draw_mono_icon
+
+.done:
+        popad
+        ret
+
+
+;;============================================================================;;
+; draw_mono_icon ;////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws a one-bit FILE_ICON_SIZE icon made with icon_rows.                   ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = its rows                                                        ;;
+;>      edx = packed <x, y>                                                   ;;
+;>      ebx = background (0x00RRGGBB)                                         ;;
+;>      eax = icon colour (0x00RRGGBB)                                        ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+draw_mono_icon:
+        pushad
         mov      [icon_palette], ebx
-        mov      dword [icon_palette + 4], COLOR_RAW_ACCENT
-        mov      ebx, icon_fallback
+        mov      [icon_palette + 4], eax
+        mov      ebx, esi
         mov      ecx, (FILE_ICON_SIZE shl 16) + FILE_ICON_SIZE
         mov      esi, 1                                 ; bits per pixel
         mov      edi, icon_palette
         xor      ebp, ebp                               ; rows follow each other
         mcall    SF_PUT_IMAGE_EXT
-
-.done:
         popad
         ret
