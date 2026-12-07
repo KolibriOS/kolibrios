@@ -2062,7 +2062,6 @@ mention_add:
 
   @@:
         mov     [edi + MentionSpan.own], eax
-        DEBUGF  1, " . mention: %u bytes at %u, own %u\n", [edi + MentionSpan.length], [edi + MentionSpan.offset], eax
 
 .done:
         popad

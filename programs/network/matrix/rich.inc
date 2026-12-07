@@ -52,10 +52,12 @@ md_emit_run:
 ; parse_markdown ;////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Scans a message body and populates the global style_runs array.            ;;
-;? Supports:  **bold**, `code`, ~~strike~~, and \escapes.                     ;;
-;;============================================================================;;
+;? Supports:  **bold**, `code`, ~~strike~~, and \escapes. Each mention is one ;;
+;? run, its characters left as they are.                                      ;;
+;;----------------------------------------------------------------------------;;
 ;> IN : esi = body ptr                                                        ;;
 ;>      ecx = body length (excluding NUL)                                     ;;
+;>      md_mentions = its MentionList, or 0                                   ;;
 ;< OUT: style_run_count and style_runs filled                                 ;;
 ;? Clobbers eax, ebx, ecx, edx, edi, ebp                                      ;;
 ;;============================================================================;;
@@ -65,7 +67,16 @@ parse_markdown:
         mov     dword [style_run_count], 0
         mov     dword [md_current_style], STYLE_PLAIN
         mov     dword [md_run_start], 0
+        mov     dword [md_mention_left], 0
+        mov     eax, [md_mentions]
+        test    eax, eax
+        jz      @f
+        mov     edx, [eax]
+        mov     [md_mention_left], edx
+        add     eax, 4
+        mov     [md_mention_next], eax
 
+@@:
         xor     ebx, ebx
 
 .loop:
@@ -99,6 +110,40 @@ parse_markdown:
         jmp     .loop
 
 .not_url_mode:
+; a mention: one run
+        cmp     dword [md_mention_left], 0
+        je      .no_mention
+        mov     edi, [md_mention_next]
+        cmp     ebx, [edi + MentionSpan.offset]
+        jb      .no_mention
+        ja      .next_mention                   ; passed: it began in an escape
+
+        call    md_emit_run
+        mov     [md_run_start], ebx
+        add     ebx, [edi + MentionSpan.length]
+        cmp     ebx, ecx
+        jbe     @f
+        mov     ebx, ecx
+
+@@:
+        push    dword [md_current_style]
+        mov     eax, STYLE_MENTION
+        cmp     dword [edi + MentionSpan.own], 0
+        je      @f
+        or      eax, STYLE_MENTION_OWN
+
+@@:
+        or      [md_current_style], eax
+        call    md_emit_run
+        pop     dword [md_current_style]
+        mov     [md_run_start], ebx
+
+.next_mention:
+        add     dword [md_mention_next], sizeof.MentionSpan
+        dec     dword [md_mention_left]
+        jmp     .loop
+
+.no_mention:
         movzx   eax, byte [esi + ebx]
 
 ; backslash escape

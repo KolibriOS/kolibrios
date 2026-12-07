@@ -295,6 +295,7 @@ struct draw_run_locals
         length          dd ?
         style           dd ?
         chars           dd ?
+        color           dd ?
 ends
 
 draw_styled_run:
@@ -333,12 +334,37 @@ draw_styled_run:
         mov     ecx, COLOR_TXT_ACCENT
 
 @@:
+; a mention
+        test    [drl.style], STYLE_MENTION
+        jz      .dimmed
+        mov     ecx, COLOR_TXT_ACCENT
+        mov     edx, [color_bg_card]
+        test    [drl.style], STYLE_MENTION_OWN
+        jz      @f
+        mov     ecx, COLOR_BADGE_TEXT
+        mov     edx, COLOR_BADGE_MENTION_BG
+
+@@:
+        mov     [drl.color], ecx
+        mov     ebx, [drl.x]
+        shl     ebx, 16
+        mov     eax, [drl.chars]
+        imul    eax, FONT_CHAR_W
+        add     ebx, eax
+        mov     ecx, [drl.y]
+        shl     ecx, 16
+        add     ecx, MENTION_BG_H
+        mcall   SF_DRAW_RECT, ebx, ecx, edx
+        mov     ecx, [drl.color]
+
+.dimmed:
 ; a message still being sent is drawn dimmed
         cmp     dword [draw_dimmed], 0
         je      @f
         mov     ecx, [color_txt_secondary]
 
 @@:
+        mov     [drl.color], ecx
 ; position
         mov     ebx, [drl.x]
         shl     ebx, 16
@@ -358,12 +384,7 @@ draw_styled_run:
         add     ebx, BOLD_X_OFFSET
         shl     ebx, 16
         add     ebx, [drl.y]
-        mov     ecx, [color_txt]
-        cmp     dword [draw_dimmed], 0
-        je      @f
-        mov     ecx, [color_txt_secondary]
-
-  @@:
+        mov     ecx, [drl.color]                        ; the same as the text
         mov     edx, [drl.textptr]
         mov     esi, [drl.chars]
         mcall   SF_DRAW_TEXT, ebx, ecx, edx, esi

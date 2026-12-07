@@ -983,6 +983,9 @@ style_run_count                 dd 0
 style_runs                      rb sizeof.style_run * MAX_STYLE_RUNS
 md_current_style                dd 0
 md_run_start                    dd 0
+md_mentions                     dd 0                    ; the message's MentionList, or 0
+md_mention_next                 dd 0                    ; the next MentionSpan
+md_mention_left                 dd 0
 md_out_style                    dd 0
 md_html_len                     dd 0
 md_url_start                    dd 0

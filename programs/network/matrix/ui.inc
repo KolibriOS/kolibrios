@@ -248,6 +248,8 @@ STYLE_BOLD                              equ 1
 STYLE_CODE                              equ 2
 STYLE_STRIKE                            equ 4
 STYLE_URL                               equ 8
+STYLE_MENTION                           equ 16
+STYLE_MENTION_OWN                       equ 32
 MAX_STYLE_RUNS                          equ 32
 
 
@@ -260,6 +262,7 @@ BOLD_X_OFFSET                           equ 1
 FONT_HEADING_BOLD_DX                    equ BOLD_X_OFFSET
 STRIKE_Y_OFFSET                         equ 8
 UNDERLINE_Y_OFFSET                      equ 13
+MENTION_BG_H                            equ 16
 
 
 ;;============================================================

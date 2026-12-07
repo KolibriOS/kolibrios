@@ -2087,6 +2087,8 @@ draw_message_list:
 
 ; scan the body for styling, fills style_runs
         push     ebx ecx edi
+        mov      eax, [ebx + Message.mentions]
+        mov      [md_mentions], eax
         call     parse_markdown
         pop      edi ecx ebx
 
