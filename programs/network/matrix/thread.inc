@@ -957,6 +957,7 @@ action_edit:
         mov      esi, action_current.text
         mov      ecx, [action_current.text_len]
         mov      edx, MESSAGE_FLAG_EDITED
+        xor      eax, eax                                       ; we send none
         call     replace_message_body
         jmp      .unlock
 

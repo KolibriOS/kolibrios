@@ -21,6 +21,13 @@ struct Message
         txn_id          dd ?                    ; transaction ID while MESSAGE_FLAG_PENDING
         reply_to        rb EVENT_ID_MAX_LEN     ; event it replies to, "" if none
         media_ptr       dd ?                    ; MediaInfo; 0 if not a file
+        mentions        dd ?                    ; MentionList after the body, in its block; 0 if none
+ends
+
+struct MentionSpan                              ; a MentionList: count dd, then these
+        offset          dd ?                    ; in the stored body, past its label
+        length          dd ?                    ; bytes
+        own             dd ?                    ; 1: it mentions the user
 ends
 
 struct MediaInfo                                ; then "server/id" NUL ("" if it can't be saved), name NUL

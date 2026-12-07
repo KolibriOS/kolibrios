@@ -72,6 +72,7 @@ EVENT_ID_MAX_LEN                        equ 64
 MEDIA_SERVER_MAX                        equ 255     ; mxc://server/id
 MEDIA_ID_MAX                            equ 255
 FILE_NAME_MAX                           equ 255
+MENTION_MAX                             equ 8       ; highlighted per message
 SAVE_PATH_MAX                           equ 4096
 MEDIA_LINK_MAX                          equ MEDIA_SERVER_MAX + MEDIA_ID_MAX + 2   ; "server/id" and NUL
 UPLOAD_MAX                              equ 50 * 1024 * 1024    ; Synapse's default, if the server doesn't say
@@ -951,6 +952,13 @@ aev_room                        dd 0
 aev_event                       dd 0
 aev_scratch                     dd 0
 aev_mode                        dd 0
+aev_content                     dd 0                    ; content or m.new_content of a new message
+
+mention_body                    dd 0                    ; map_mentions
+mention_body_len                dd 0
+mention_from                    dd 0                    ; where to look for the next one
+mention_mxid                    dd 0
+mention_mxid_len                dd 0
 
 disc_domain_ptr                 dd ?
 disc_domain_len                 dd ?
@@ -1219,6 +1227,7 @@ szZ str_tag_a_close,            '">'
 szZ str_tag_a_end,              '</a>'
 szZ str_href,                   'href="'
 szZ str_mx_reply_end,           '</mx-reply>'
+szZ str_mention_href,           'href="https://matrix.to/#/@'
 html_tags                       db HTML_TAG_PLAIN, 1, 'b'
                                 db HTML_TAG_PLAIN, 6, 'strong'
                                 db HTML_TAG_PLAIN, 4, 'code'
@@ -1600,6 +1609,7 @@ compose_room_id                 rb ROOM_ID_MAX_LEN                      ; the me
 compose_event_id                rb EVENT_ID_MAX_LEN
 edit_draft                      rb SEND_INPUT_MAX                       ; the typed text, back after the edit
 edit_scratch                    rb SEND_INPUT_MAX
+mention_list                    rb 4 + MENTION_MAX * sizeof.MentionSpan ; a mapped message's mentions
 media_scratch                   rb sizeof.MediaInfo + MEDIA_SERVER_MAX + MEDIA_ID_MAX + FILE_NAME_MAX + 3  ; a mapped message's media
 edit_original                   rb SEND_INPUT_MAX                       ; the text when editing began
 send_restore_event              rb EVENT_ID_MAX_LEN                     ; the edited or replied-to message, "" if none

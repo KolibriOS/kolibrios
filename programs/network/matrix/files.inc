@@ -1103,6 +1103,7 @@ upload_send:
         mov      dword [esp + Message.flags], MESSAGE_FLAG_PENDING or MESSAGE_FLAG_FILE
         mov      dword [esp + Message.edit_ts], 0
         mov      dword [esp + Message.media_ptr], upload_media
+        mov      dword [esp + Message.mentions], 0
         mov      eax, [upload_txn]
         mov      [esp + Message.txn_id], eax
         mov      byte  [esp + Message.event_id], 0

@@ -1566,6 +1566,7 @@ apply_matrix_event:
         call    message_rich_flag                       ; of m.new_content
         mov     edx, eax
         or      edx, MESSAGE_FLAG_EDITED
+        call    map_mentions                            ; eax = the new body's
         pop     ebx
         and     dword [ebx + Message.flags], not (MESSAGE_FLAG_RICH or MESSAGE_FLAG_EDIT_FAILED)
         call    replace_message_body
@@ -1747,6 +1748,7 @@ apply_matrix_event:
         mov     eax, [bundled_edit_ts]
         mov     [esp + Message.edit_ts], eax
         mov     ebx, [bundled_new_content]
+        mov     [aev_content], ebx
         call    message_rich_flag
         or      [esp + Message.flags], eax
         jmp     .have_body
@@ -1759,6 +1761,7 @@ apply_matrix_event:
         jz      .msg_drop
 
         mov     ebx, edx
+        mov     [aev_content], ebx
         call    message_rich_flag
         or      [esp + Message.flags], eax
         mov     eax, key_body
@@ -1795,6 +1798,17 @@ apply_matrix_event:
         mov     dword [esp + Message.body_len], 0
 
 .add_message:
+; the users it mentions
+        mov     dword [esp + Message.mentions], 0
+        mov     ecx, [esp + Message.body_len]
+        test    ecx, ecx
+        jz      @f
+        mov     ebx, [aev_content]
+        mov     esi, [esp + Message.body_ptr]
+        call    map_mentions
+        mov     [esp + Message.mentions], eax
+
+  @@:
         mov     esi, esp
         mov     ebx, [aev_room]
         cmp     dword [aev_mode], 0
@@ -1816,6 +1830,243 @@ apply_matrix_event:
         pop     edi esi edx ecx ebx
         ret
 
+
+
+;;============================================================================;;
+; map_mentions ;//////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Finds the users a message mentions: the links to https://matrix.to/#/@...  ;;
+;? in its formatted_body (outside the reply fallback) whose text is in the    ;;
+;? body, in order. Fills mention_list.                                        ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = content or m.new_content (json_object)                          ;;
+;>      esi = body                                                            ;;
+;>      ecx = its length in bytes                                             ;;
+;< OUT: eax = mention_list, or 0 if none                                      ;;
+;;============================================================================;;
+map_mentions:
+        push    ebx ecx edx esi edi ebp
+        mov     [mention_body], esi
+        mov     [mention_body_len], ecx
+        mov     dword [mention_from], 0
+        mov     dword [mention_list], 0                 ; the count
+        mov     eax, key_formatted_body
+        call    get_json_string
+        test    edx, edx
+        jz      .done
+        mov     esi, [edx + json_value.u_ptr]
+        mov     edi, [edx + json_value.u_length]
+        add     edi, esi                                ; end of the HTML
+        cld
+
+.find_tag:
+        cmp     esi, edi
+        jae     .done
+        lodsb
+        cmp     al, '<'
+        jne     .find_tag
+        cmp     esi, edi
+        jae     .done
+        cmp     byte [esi], '/'
+        je      .skip_tag                               ; an end tag
+        mov     ebx, esi                                ; the tag name
+
+.name:
+        cmp     esi, edi
+        jae     .done
+        mov     al, [esi]
+        cmp     al, '>'
+        je      .name_end
+        cmp     al, '/'
+        je      .name_end
+        cmp     al, ' '
+        jbe     .name_end
+        inc     esi
+        jmp     .name
+
+.name_end:
+        mov     ecx, esi
+        sub     ecx, ebx
+        call    html_tag_kind
+        cmp     eax, HTML_TAG_LINK
+        je      .link
+        cmp     eax, HTML_TAG_REPLY
+        je      .reply
+
+.skip_tag:
+        cmp     esi, edi
+        jae     .done
+        lodsb
+        cmp     al, '>'
+        jne     .skip_tag
+        jmp     .find_tag
+
+; the reply fallback: up to its end tag
+.reply:
+        mov     ecx, edi
+        sub     ecx, esi
+        sub     ecx, str_mx_reply_end.size
+        jb      .done
+
+.reply_scan:
+        push    ecx esi edi
+        mov     edi, str_mx_reply_end
+        mov     ecx, str_mx_reply_end.size
+        repe    cmpsb
+        pop     edi esi ecx
+        je      .reply_end
+        inc     esi
+        dec     ecx
+        jns     .reply_scan
+        jmp     .done
+
+.reply_end:
+        add     esi, str_mx_reply_end.size
+        jmp     .find_tag
+
+; a link: a user's if its href is https://matrix.to/#/@...
+.link:
+        xor     ebp, ebp
+
+.link_attr:
+        cmp     esi, edi
+        jae     .done
+        cmp     byte [esi], '>'
+        je      .link_text
+        mov     eax, edi
+        sub     eax, esi
+        cmp     eax, str_mention_href.size
+        jb      .link_next                              ; too near the end for one
+        push    esi edi
+        mov     edi, str_mention_href
+        mov     ecx, str_mention_href.size
+        repe    cmpsb
+        pop     edi esi
+        je      .user
+
+.link_next:
+        inc     esi
+        jmp     .link_attr
+
+; the MXID, from its '@' up to the quote (or a query)
+.user:
+        add     esi, str_mention_href.size - 1
+        mov     ebp, esi
+
+  @@:
+        cmp     esi, edi
+        jae     .done
+        cmp     byte [esi], '"'
+        je      @f
+        cmp     byte [esi], '?'
+        je      @f
+        inc     esi
+        jmp     @b
+
+  @@:
+        mov     [mention_mxid], ebp
+        mov     eax, esi
+        sub     eax, ebp
+        mov     [mention_mxid_len], eax
+        jmp     .link_attr
+
+; its text, up to the next tag; an entity in it wouldn't match the body
+.link_text:
+        inc     esi                                     ; past '>'
+        test    ebp, ebp
+        jz      .find_tag
+        mov     edx, esi
+
+  @@:
+        cmp     esi, edi
+        jae     .done
+        cmp     byte [esi], '&'
+        je      .find_tag
+        cmp     byte [esi], '<'
+        je      @f
+        inc     esi
+        jmp     @b
+
+  @@:
+        mov     ecx, esi
+        sub     ecx, edx
+        jz      .find_tag
+        call    mention_add
+        cmp     dword [mention_list], MENTION_MAX
+        jb      .find_tag
+
+.done:
+        xor     eax, eax
+        cmp     dword [mention_list], 0
+        je      @f
+        mov     eax, mention_list
+
+  @@:
+        pop     ebp edi esi edx ecx ebx
+        ret
+
+
+;;============================================================================;;
+; mention_add ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Adds a mention to mention_list where its text is next in the body, after   ;;
+;? the previous one. A text not found is left out.                            ;;
+;;----------------------------------------------------------------------------;;
+;> IN : edx = the text                                                        ;;
+;>      ecx = its length, not 0                                               ;;
+;>      mention_mxid, mention_mxid_len = the user                             ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+mention_add:
+        pushad
+        mov     esi, [mention_body]
+        mov     ebx, [mention_from]                     ; ebx = offset tried
+
+.try:
+        mov     eax, [mention_body_len]
+        sub     eax, ebx
+        cmp     eax, ecx
+        jb      .done
+        push    ecx esi
+        add     esi, ebx
+        mov     edi, edx
+        repe    cmpsb
+        pop     esi ecx
+        je      .found
+        inc     ebx
+        jmp     .try
+
+.found:
+        mov     eax, dword [mention_list]
+        imul    eax, sizeof.MentionSpan
+        lea     edi, [mention_list + 4 + eax]
+        mov     [edi + MentionSpan.offset], ebx
+        mov     [edi + MentionSpan.length], ecx
+        add     ebx, ecx
+        mov     [mention_from], ebx
+        inc     dword [mention_list]
+
+; the user's own MXID?
+        xor     eax, eax
+        mov     ecx, [user_id_len]
+        cmp     ecx, [mention_mxid_len]
+        jne     @f
+        jecxz   @f
+        mov     esi, [mention_mxid]
+        push    edi
+        mov     edi, user_id_buf
+        repe    cmpsb
+        pop     edi
+        jne     @f
+        inc     eax
+
+  @@:
+        mov     [edi + MentionSpan.own], eax
+        DEBUGF  1, " . mention: %u bytes at %u, own %u\n", [edi + MentionSpan.length], [edi + MentionSpan.offset], eax
+
+.done:
+        popad
+        ret
 
 
 ;;============================================================================;;

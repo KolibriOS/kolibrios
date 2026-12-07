@@ -315,6 +315,7 @@ find_message_by_event_id:
 ;>      esi = body pointer                                                    ;;
 ;>      ecx = body length                                                     ;;
 ;>      edx = flags to set                                                    ;;
+;>      eax = MentionList of the new body, or 0                               ;;
 ;< OUT: eax = 0 on success, -1 on allocation failure                          ;;
 ;;============================================================================;;
 struct replace_locals
@@ -324,6 +325,7 @@ struct replace_locals
         replace_flags   dd ?
         replace_block   dd ?
         replace_prefix  dd ?    ; label length
+        replace_mentions dd ?   ; MentionList, then its copy in the block
 ends
 
 replace_message_body:
@@ -340,6 +342,7 @@ replace_message_body:
         mov      [replace_frame.replace_body], esi
         mov      [replace_frame.replace_length], ecx
         mov      [replace_frame.replace_flags], edx
+        mov      [replace_frame.replace_mentions], eax
 
 ; room for the label before the body (none once deleted)
         mov      eax, [ebx + Message.flags]
@@ -347,8 +350,10 @@ replace_message_body:
         call     message_prefix
         mov      [replace_frame.replace_prefix], ecx
 
-; allocate one replacement block: sender + NUL + label + new body + NUL
-        mov      ecx, [ebx + Message.sender_len]
+; allocate one replacement block: sender + NUL + label + new body + NUL + mentions
+        mov      esi, [replace_frame.replace_mentions]
+        call     mention_list_size
+        add      ecx, [ebx + Message.sender_len]
         add      ecx, [replace_frame.replace_length]
         add      ecx, [replace_frame.replace_prefix]
         add      ecx, 1
@@ -378,6 +383,13 @@ replace_message_body:
         rep      movsb
         mov      byte [edi], 0
 
+; then its mentions
+        inc      edi
+        mov      esi, [replace_frame.replace_mentions]
+        mov      edx, [replace_frame.replace_prefix]
+        call     store_mentions
+        mov      [replace_frame.replace_mentions], eax
+
 ; free the old block
         mov      esi, [replace_frame.replace_target]
         mov      edx, [esi + Message.sender_ptr]
@@ -396,6 +408,8 @@ replace_message_body:
         mov      [esi + Message.body_len], eax
         mov      eax, [replace_frame.replace_flags]
         or       [esi + Message.flags], eax
+        mov      eax, [replace_frame.replace_mentions]
+        mov      [esi + Message.mentions], eax
         xor      eax, eax
         jmp      .done
 
@@ -425,6 +439,7 @@ mark_message_deleted:
         mov      esi, str_message_deleted
         mov      ecx, str_message_deleted.size
         mov      edx, MESSAGE_FLAG_DELETED
+        xor      eax, eax                                       ; no mentions
         jmp      replace_message_body
 
 
@@ -513,8 +528,9 @@ struct append_locals
         src             dd ?    ; Message*
         sender_len      dd ?    ; raw sender byte count (no NUL)
         body_len        dd ?    ; raw body byte count (no NUL)
-        text_block      dd ?    ; sender + NUL + body + NUL (for now)
+        text_block      dd ?    ; sender + NUL + body + NUL + mentions
         prefix_len      dd ?    ; label before the body
+        mentions        dd ?    ; their copy in the block, or 0
 ends
 
 append_message_to_room:
@@ -541,8 +557,11 @@ append_message_to_room:
         mov      [append_frame.prefix_len], ecx
         add      [append_frame.body_len], ecx
 
-; text block
-        mov      ecx, [append_frame.sender_len]
+; text block, then the mentions
+        mov      esi, [append_frame.src]
+        mov      esi, [esi + Message.mentions]
+        call     mention_list_size
+        add      ecx, [append_frame.sender_len]
         add      ecx, [append_frame.body_len]
         add      ecx, 2                                 ; two NULs
         mcall    SF_SYS_MISC, SSF_MEM_ALLOC, ecx
@@ -571,6 +590,14 @@ append_message_to_room:
         sub      ecx, [append_frame.prefix_len]
         rep      movsb
         mov      byte [edi], 0
+
+; then its mentions
+        inc      edi
+        mov      esi, [append_frame.src]
+        mov      esi, [esi + Message.mentions]
+        mov      edx, [append_frame.prefix_len]
+        call     store_mentions
+        mov      [append_frame.mentions], eax
 
 ; message array
         mov      ebx, [append_frame.room]
@@ -625,6 +652,9 @@ append_message_to_room:
         mov      esi, [esi + Message.txn_id]
         mov      [eax + Message.txn_id], esi
 
+        mov      esi, [append_frame.mentions]
+        mov      [eax + Message.mentions], esi
+
         mov      esi, [append_frame.src]
         lea      esi, [esi + Message.reply_to]
         lea      edi, [eax + Message.reply_to]
@@ -670,6 +700,7 @@ struct prepend_locals
         body_len        dd ?
         text_block      dd ?
         prefix_len      dd ?    ; label before the body, see message_prefix
+        mentions        dd ?    ; their copy in the block, or 0
 ends
 
 prepend_message_to_room:
@@ -696,8 +727,11 @@ prepend_message_to_room:
         mov      [prepend_frame.prefix_len], ecx
         add      [prepend_frame.body_len], ecx
 
-; allocate text block (sender + NUL + body + NUL)
-        mov      ecx, [prepend_frame.sender_len]
+; allocate text block (sender + NUL + body + NUL + mentions)
+        mov      esi, [prepend_frame.src]
+        mov      esi, [esi + Message.mentions]
+        call     mention_list_size
+        add      ecx, [prepend_frame.sender_len]
         add      ecx, [prepend_frame.body_len]
         add      ecx, 2
         mcall    SF_SYS_MISC, SSF_MEM_ALLOC, ecx
@@ -726,6 +760,14 @@ prepend_message_to_room:
         sub      ecx, [prepend_frame.prefix_len]
         rep      movsb
         mov      byte [edi], 0
+
+; then its mentions
+        inc      edi
+        mov      esi, [prepend_frame.src]
+        mov      esi, [esi + Message.mentions]
+        mov      edx, [prepend_frame.prefix_len]
+        call     store_mentions
+        mov      [prepend_frame.mentions], eax
 
 ; ensure capacity
         mov      ebx, [prepend_frame.room]
@@ -802,6 +844,9 @@ prepend_message_to_room:
         mov      esi, [prepend_frame.src]
         mov      esi, [esi + Message.txn_id]
         mov      [eax + Message.txn_id], esi
+
+        mov      esi, [prepend_frame.mentions]
+        mov      [eax + Message.mentions], esi
 
         mov      esi, [prepend_frame.src]
         lea      esi, [esi + Message.reply_to]
@@ -1011,6 +1056,61 @@ free_message_media:
 
 .done:
         popad
+        ret
+
+
+;;============================================================================;;
+; mention_list_size ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? The bytes a MentionList takes: its count, then its spans.                  ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = MentionList, or 0                                               ;;
+;< OUT: ecx = bytes, 0 if none                                                ;;
+;;============================================================================;;
+mention_list_size:
+        xor      ecx, ecx
+        test     esi, esi
+        jz       .done
+        mov      ecx, [esi]
+        imul     ecx, sizeof.MentionSpan
+        add      ecx, 4
+
+.done:
+        ret
+
+
+;;============================================================================;;
+; store_mentions ;////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Copies a MentionList after a stored body, its offsets moved past the       ;;
+;? body's label.                                                              ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = MentionList, or 0                                               ;;
+;>      edi = where it goes                                                   ;;
+;>      edx = the label's length                                              ;;
+;< OUT: eax = the copy, or 0 if none                                          ;;
+;;============================================================================;;
+store_mentions:
+        push     ecx esi edi
+        xor      eax, eax
+        test     esi, esi
+        jz       .done
+        call     mention_list_size
+        mov      eax, edi
+        cld
+        rep      movsb
+        mov      ecx, [eax]
+        lea      edi, [eax + 4]
+
+.shift:
+        jecxz    .done
+        add      [edi + MentionSpan.offset], edx
+        add      edi, sizeof.MentionSpan
+        dec      ecx
+        jmp      .shift
+
+.done:
+        pop      edi esi ecx
         ret
 
 
