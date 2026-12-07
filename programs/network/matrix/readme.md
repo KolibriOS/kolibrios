@@ -23,6 +23,7 @@ It uses the [Client-Server API v3](https://spec.matrix.org/latest/client-server-
 - Messages are sent in the background and in order. A failed one is marked "not sent".
 - Right-click a message to copy, reply, edit or delete it.
 - Replies show the message they answer.
+- Mentions are highlighted; mentions of you in red.
 - Clickable links open in WebView.
 - A system notification for mentions while the window is inactive.
 
