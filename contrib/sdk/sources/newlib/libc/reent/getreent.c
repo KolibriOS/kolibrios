@@ -20,3 +20,16 @@ void init_reent()
     ::"r"(ent));
     __sinit(ent);
 }
+
+/* thread exit: close its stdio (3 kernel futexes), free its reent */
+void fini_reent()
+{
+    struct _reent *ent;
+
+    __asm__ __volatile__(
+    "movl %%fs:16, %0"
+    :"=r"(ent));
+
+    ent->__cleanup(ent);                // _cleanup_r from __sinit
+    _ksys_free(ent);
+}

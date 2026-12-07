@@ -1,6 +1,7 @@
 #include <newlib.h>
 
 void init_reent();
+void fini_reent();
 
 void   _exit(int __status) __attribute__((noreturn));
 
@@ -18,6 +19,8 @@ __thread_startup (int (*entry)(void*), void *param,
     init_reent();                       // initialize thread reentry structure
 
     retval = entry(param);              // call user thread function
+
+    fini_reent();                       // free what init_reent made
 
     _exit(retval);
 };
