@@ -1052,7 +1052,9 @@ proc HTTP_send identifier, dataptr, datalength ;////////////////////////////////
         dec     edx
         jz      .fail
 
+        push    ebx             ; ssl_ctx: mcall sets ebx
         mcall   5, 1            ; yield 10ms
+        pop     ebx
         jmp     .tls_write_loop
   
   .done:
@@ -2333,7 +2335,9 @@ proc http_send_and_init socketnum, buffer, req_length, identifier, flags ;//////
         dec     edx
         jz      .error
 
+        push    ebx             ; ssl_ctx: mcall sets ebx
         mcall   5, 1            ; yield 10ms
+        pop     ebx
         jmp     .tls_write_loop
 
 
