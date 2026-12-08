@@ -1008,6 +1008,8 @@ draw_separators:
 ;;============================================================================;;
 draw_room_status_strip:
         push    ebx ecx edx esi edi
+        mov     dword [load_older_shown], 0
+        mov     dword [status_icon], 0
 
 ; a sync error takes priority, and is shown even without an active room
         mov     eax, [sync_error]
@@ -1035,8 +1037,9 @@ draw_room_status_strip:
         cmp     dword [ebx + Room.pag_state], 2
         je      .start_of_room
 
+; idle with history left: offer to load it, the room may be too short to scroll
         cmp     dword [ebx + Room.prev_batch_len], 0
-        jne     .done
+        jne     .load_older
 
         cmp     dword [ebx + Room.msg_count], 0
         je      .done
@@ -1047,6 +1050,25 @@ draw_room_status_strip:
         mov     eax, [color_bg_status]
         mov     [status_bg], eax
         mov     dword [status_fg], COLOR_TXT_ACCENT
+        jmp     .draw
+
+.load_older:
+        mov     dword [load_older_shown], 1
+        mov     dword [status_icon], icon_reload
+        mov     eax, [color_bg_warning]
+        mov     [status_bg], eax
+        mov     eax, [color_txt_warning]
+        mov     [status_fg], eax
+
+; why it stopped too, if the strip is wide enough
+        mov     edi, str_load_older_long
+        mov     dword [status_len], str_load_older_long.size
+        mov     eax, [xsize]
+        sub     eax, SIDEBAR_WIDTH + PANEL_GAP + WIN_MARGIN * 2 + SCROLLBAR_WIDTH + SCROLLBAR_GAP
+        cmp     eax, str_load_older_long.size * FONT_CHAR_W + FILE_ICON_SIZE + STRIP_ICON_GAP + STRIP_TEXT_PAD * 2
+        jae     .draw
+        mov     edi, str_load_older
+        mov     dword [status_len], str_load_older.size
         jmp     .draw
 
 .loading:
@@ -1110,9 +1132,28 @@ draw_room_status_strip:
 
         mov     ecx, esi
         imul    ecx, FONT_CHAR_W
+        cmp     dword [status_icon], 0
+        je      @f
+        add     ecx, FILE_ICON_SIZE + STRIP_ICON_GAP    ; the icon goes left of the text
+  @@:
         sar     ecx, 1
-        sub     eax, ecx                                ; text X
+        sub     eax, ecx                                ; text X, or the icon's
 
+        cmp     dword [status_icon], 0
+        je      .text
+        push    eax esi
+        mov     edx, eax
+        shl     edx, 16
+        add     edx, WIN_MARGIN + CHAT_HEADER_H + (LOADING_STRIP_H - FILE_ICON_SIZE) / 2
+        mov     esi, [status_icon]
+        mov     ebx, [status_bg]
+        mov     eax, [status_fg]
+        and     eax, 0x00FFFFFF                         ; without the font bits
+        call    draw_mono_icon
+        pop     esi eax
+        add     eax, FILE_ICON_SIZE + STRIP_ICON_GAP
+
+.text:
         shl     eax, 16
         add     eax, WIN_MARGIN + CHAT_HEADER_H + (LOADING_STRIP_H - 16) / 2
         mov     ecx, eax
@@ -1122,6 +1163,67 @@ draw_room_status_strip:
 
 .done:
         pop     edi esi edx ecx ebx
+        ret
+
+
+;;============================================================================;;
+; load_older_at_mouse ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Whether the mouse is on the "Load older messages" strip.                   ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: eax = 1 if it is, 0 if not                                            ;;
+;;============================================================================;;
+load_older_at_mouse:
+        push     ebx ecx edx
+        xor      ecx, ecx
+        cmp      dword [load_older_shown], 0
+        je       .done
+        mcall    SF_MOUSE_GET, SSF_WINDOW_POSITION
+        movsx    edx, ax                                        ; y
+        sar      eax, 16                                        ; x
+
+        sub      edx, WIN_MARGIN + CHAT_HEADER_H
+        cmp      edx, LOADING_STRIP_H
+        jae      .done
+
+        sub      eax, WIN_MARGIN + SIDEBAR_WIDTH + PANEL_GAP
+        mov      ebx, [xsize]
+        sub      ebx, SIDEBAR_WIDTH + PANEL_GAP + WIN_MARGIN * 2 + SCROLLBAR_WIDTH + SCROLLBAR_GAP
+        cmp      eax, ebx
+        jae      .done
+        inc      ecx
+
+.done:
+        mov      eax, ecx
+        pop      edx ecx ebx
+        ret
+
+
+;;============================================================================;;
+; load_older_click ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Starts loading older messages if the mouse is on the "Load older           ;;
+;? messages" strip. A fresh start: the chain and auto limits reset.           ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: eax = 1 if the mouse was on the strip, 0 if not                       ;;
+;;============================================================================;;
+load_older_click:
+        call     load_older_at_mouse
+        test     eax, eax
+        jz       .done
+        push     ebx
+        mov      dword [pag_chain_count], 0
+        mov      dword [auto_pag_count], 0
+        call     acquire_state_lock                             ; sets eax, ebx
+        call     maybe_enqueue_pagination
+        call     release_state_lock
+        call     draw_room_status_strip                         ; now "Loading..."
+        pop      ebx
+        mov      eax, 1
+
+.done:
         ret
 
 
@@ -2299,8 +2401,9 @@ link_at_mouse:
 ;;============================================================================;;
 ; update_link_cursor ;////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Shows the hand cursor while the mouse is over a link or a download         ;;
-;? button, the arrow otherwise. The arrow while a dialog covers the chat.     ;;
+;? Shows the hand cursor while the mouse is over a link, a download button    ;;
+;? or the "Load older messages" strip, the arrow otherwise. The arrow while   ;;
+;? a dialog covers the chat.                                                  ;;
 ;;============================================================================;;
 update_link_cursor:
         pushad
@@ -2308,6 +2411,9 @@ update_link_cursor:
         cmp      dword [dialog_kind], DLG_NONE
         jne      @f
         call     link_at_mouse
+        test     eax, eax
+        jnz      .hand
+        call     load_older_at_mouse
         test     eax, eax
         jnz      .hand
         call     file_button_at_mouse

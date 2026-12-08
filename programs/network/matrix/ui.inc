@@ -149,6 +149,8 @@ CHAT_HEADER_BTN_TOP                     equ ((CHAT_HEADER_H - CHAT_HEADER_BTN_H)
 CHAT_HEADER_BTN_LBL_Y                   equ 5
 
 LOADING_STRIP_H                         equ 20
+STRIP_ICON_GAP                          equ 6
+STRIP_TEXT_PAD                          equ 8
 CHAT_REDRAW_STRIP_H                     equ 80
 
 ; chat scrollbar

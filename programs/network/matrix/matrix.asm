@@ -528,7 +528,8 @@ mouse:
 
 .no_input_box:
 ; right click on a message opens its menu
-; the press event bit lasts only until the next mouse packet, so also catch the held state turning on
+; the press event bit lasts only until the next mouse packet,
+; so also catch the held state turning on
         mcall    SF_MOUSE_GET, SSF_BUTTON_EXT
         mov      edx, eax
         and      edx, MOUSE_RIGHT_HELD
@@ -545,7 +546,7 @@ mouse:
         jmp      mainloop
 
 .no_right_click:
-; left click: a download button downloads, a link opens (eax still holds 37.3)
+; left click: load history, download a file or open a link (eax still holds 37.3)
         mov      edx, eax
         and      edx, MOUSE_LEFT_HELD
         xchg     edx, [mouse_left_held]
@@ -557,6 +558,9 @@ mouse:
         jnz      .no_left_click
 
 .left_click:
+        call     load_older_click
+        test     eax, eax
+        jnz      mainloop
         call     file_button_click
         test     eax, eax
         jnz      mainloop
@@ -1116,6 +1120,8 @@ str_lmenu                       db 'LMENU', 0
 status_len                      dd 0
 status_bg                       dd 0
 status_fg                       dd 0
+load_older_shown                dd 0
+status_icon                     dd 0
 
 mm_last_line_len                dd 0
 
@@ -1379,6 +1385,8 @@ szZ str_login_failed,           'Login failed - check your username and password
 szZ str_login_net_error,        'Could not reach the homeserver. Please try again.'
 
 szZ str_loading_hist,           'Loading older messages...'
+szZ str_load_older,             'Click to load older messages'
+szZ str_load_older_long,        'Loading paused: few messages found. Click to load more'
 szZ str_room_start,             'Start of room'
 szZ str_sync_err_network,       'Cannot reach the server. Retrying...'
 szZ str_sync_err_too_large,     'Sync data is too large for this client. Retrying...'
