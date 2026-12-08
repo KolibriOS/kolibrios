@@ -10,7 +10,7 @@ import time
 import shlex
 import signal
 import shutil
-from . makeflop import Floppy
+from lib.makeflop import Floppy
 
 def is_win32():
     return True if sys.platform == "win32" else False
