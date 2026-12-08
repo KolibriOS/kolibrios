@@ -310,12 +310,15 @@ still:
         jae     .check
 
         ; '-' or '+' of a row: step the value within the limits of the row
-        shr     eax, 1                  ; eax = row, CF = '+'
+        mov     edx, eax
+        and     edx, 1                  ; 1: '+'
+        shr     eax, 1                  ; the row
         imul    esi, eax, sizeof.ROW_LIMITS
         add     esi, rows
         mov     edi, [esi + ROW_LIMITS.variable]
         mov     ecx, [edi]
-        jc      .plus
+        test    edx, edx
+        jnz     .plus
         cmp     ecx, [esi + ROW_LIMITS.min]
         jbe     still
         dec     ecx
