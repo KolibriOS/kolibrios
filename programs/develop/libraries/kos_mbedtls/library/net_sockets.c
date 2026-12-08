@@ -149,6 +149,13 @@ int mbedtls_net_send( void *ctx, const unsigned char *buf, size_t len )
         return( MBEDTLS_ERR_NET_SEND_FAILED );
     }
 
+    /* 
+     * Kernel returns 0, not -1 with EWOULDBLOCK, when the TCP send
+     * buffer is full. Nothing was sent, so ask to try again.
+    */
+    if( ret == 0 && len > 0 )
+        return( MBEDTLS_ERR_SSL_WANT_WRITE );
+
     return( ret );
 }
 
