@@ -17,7 +17,7 @@
 
 #define INT64_MAX  0x7fffffffffffffffLL
 #define INT64_MIN  (-INT64_MAX - 1LL)
-#define UINT64_MAX (__CONCAT(INT64_MAX, U) * 2ULL + 1ULL)
+#define UINT64_MAX 0xffffffffffffffffULL
 
 #ifndef __int8_t_defined
 #define __int8_t_defined

@@ -38,7 +38,7 @@ struct return_value {
 
 struct shell_shm_buffer {
     volatile uint8_t cmd;
-    char data[SHELL_SHM_MAX - sizeof(((struct shell_shm_buffer*)NULL)->cmd) - sizeof(struct return_value) - sizeof(volatile int32_t)];
+    char data[SHELL_SHM_MAX - sizeof(uint8_t) - sizeof(struct return_value) - sizeof(volatile int32_t)];
     struct return_value return_value;
     volatile int32_t shm_lock;                 /*0 free, 1 held*/
 };

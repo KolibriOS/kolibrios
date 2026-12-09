@@ -11,6 +11,7 @@ SECTIONS
     .rodata : {
         *(.rodata)
         *(.rodata.*)
+        *(.data.ro)
         
         . = ALIGN(4);
 

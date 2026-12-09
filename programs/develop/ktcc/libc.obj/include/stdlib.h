@@ -1,6 +1,7 @@
 #ifndef _STDLIB_H_
 #define _STDLIB_H_
 
+#include <sys/cdefs.h>
 #include <stddef.h>
 
 #define RAND_MAX 65535

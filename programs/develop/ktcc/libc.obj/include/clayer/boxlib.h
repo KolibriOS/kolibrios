@@ -3,6 +3,7 @@
 #ifndef KOLIBRI_BOXLIB_H
 #define KOLIBRI_BOXLIB_H
 
+#include <sys/cdefs.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <sys/ksys.h>

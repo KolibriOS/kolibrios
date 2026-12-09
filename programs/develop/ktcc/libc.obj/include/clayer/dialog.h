@@ -1,6 +1,7 @@
 #ifndef KOLIBRI_DIALOG_H
 #define KOLIBRI_DIALOG_H
 
+#include <sys/cdefs.h>
 #include <stdlib.h>
 
 #define NOT_SUCCESS 0

@@ -8,6 +8,7 @@
 #ifndef KOLIBRI_INPUTBOX_H
 #define KOLIBRI_INPUTBOX_H
 
+#include <sys/cdefs.h>
 #include <stddef.h>
 
 DLLAPI unsigned __stdcall InputBox(void* Buffer, char* Caption, char* Prompt, char* Default,

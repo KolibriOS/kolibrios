@@ -76,6 +76,8 @@ memccpy
 memchr
 memcmp
 memcpy
+memmove
+memset
 strncat
 strchr
 strcat

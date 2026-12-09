@@ -1,6 +1,7 @@
 #ifndef _SETJMP_H_
 #define _SETJMP_H_
 
+#include <sys/cdefs.h>
 #include <stddef.h>
 
 typedef unsigned long __jmp_buf[6];

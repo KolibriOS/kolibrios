@@ -1,6 +1,7 @@
 #ifndef KOLIBRI_BUF2D_H
 #define KOLIBRI_BUF2D_H
 
+#include <sys/cdefs.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <sys/ksys.h>

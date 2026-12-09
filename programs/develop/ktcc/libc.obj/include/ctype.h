@@ -6,6 +6,7 @@
 ** as C requires; the characters from 128 on are in no class.
 */
 
+#include <sys/cdefs.h>
 #include <stddef.h>
 
 #define __ALNUM  1

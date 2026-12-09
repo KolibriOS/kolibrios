@@ -1,6 +1,7 @@
 #ifndef KOLIBRI_MSGBOX_H
 #define KOLIBRI_MSGBOX_H
 
+#include <sys/cdefs.h>
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>

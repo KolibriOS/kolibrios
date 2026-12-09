@@ -3,6 +3,7 @@
 #ifndef KOLIBRI_LIBIMG_H
 #define KOLIBRI_LIBIMG_H
 
+#include <sys/cdefs.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>

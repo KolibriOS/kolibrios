@@ -20,8 +20,8 @@ int main()
 
     if (color_select->status == SUCCESS) {
         printf("Color selected: #%06X\n", color_select->color);
-        rgb_t color_rgb = (rgb_t)color_select->color;
-        printf("Red:%d Green:%d Blue:%d", color_rgb.red, color_rgb.green, color_rgb.blue);
+        unsigned int color = color_select->color;
+        printf("Red:%d Green:%d Blue:%d", (color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF);
     } else {
         puts("No color selected!");
     }

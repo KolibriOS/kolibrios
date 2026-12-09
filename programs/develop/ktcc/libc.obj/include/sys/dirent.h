@@ -3,6 +3,7 @@
 #ifndef _DIRENT_H_
 #define _DIRENT_H_
 
+#include <sys/cdefs.h>
 #include <limits.h>
 #include <stddef.h>
 

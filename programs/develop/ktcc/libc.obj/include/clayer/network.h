@@ -1,6 +1,7 @@
 #ifndef KOLIBRI_NETWORK_H
 #define KOLIBRI_NETWORK_H
 
+#include <sys/cdefs.h>
 #include <sys/socket.h>
 #include <sys/ksys.h>
 

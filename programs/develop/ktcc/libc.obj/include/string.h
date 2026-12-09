@@ -1,6 +1,7 @@
 #ifndef _STRING_H_
 #define _STRING_H_
 
+#include <sys/cdefs.h>
 #include <stddef.h>
 
 DLLAPI void* memccpy(void* restrict dest, const void* restrict src, int c, size_t n);

@@ -8,6 +8,7 @@
 #ifndef KOLIBRI_HTTP_H
 #define KOLIBRI_HTTP_H
 
+#include <sys/cdefs.h>
 #include <stddef.h>
 
 // Bitflags for http_msg.flags

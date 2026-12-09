@@ -32,6 +32,7 @@
 #ifndef _STDIO_H_
 #define _STDIO_H_
 
+#include <sys/cdefs.h>
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
