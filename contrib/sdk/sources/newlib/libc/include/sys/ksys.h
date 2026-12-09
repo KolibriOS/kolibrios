@@ -1546,9 +1546,8 @@ KOSAPI void ksys_draw_bitmap_palette(void* bitmap, int x, int y, int w, int h, i
         "movl $65, %%eax\n\t"     // EAX = sysfunc number
         "int $0x40\n\t"
         "popl %%ebp"
-        :
-        : "a"(offset),
-        "b"(bitmap),
+        : "+a"(offset)
+        : "b"(bitmap),
         "c"((w << 16) + h),
         "d"((x << 16) + y),
         "S"(bpp),
