@@ -43,6 +43,10 @@ def run_qemu(start_dir = "workspace"):
 
 if __name__ == "__main__":
     program_name = build()
+    if program_name is None or not os.path.exists(program_name):
+        print("No program found in the build output; a NO_* setting may "
+              "disable this directory.", file = sys.stderr)
+        sys.exit(1)
 
     os.makedirs("workspace", exist_ok = True)
 
@@ -73,11 +77,11 @@ if __name__ == "__main__":
 
     log("Adding program to autorun.dat... ", end = "")
     lines_to_add = bytes(f"\r\n/SYS/{program_name.upper()}\t\t""\t0\t# Your program", "ascii")
-    autorun_dat = img.extract_file_path("SETTINGS\AUTORUN.DAT")
+    autorun_dat = img.extract_file_path(r"SETTINGS\AUTORUN.DAT")
     place_for_new_lines = autorun_dat.index(b"\r\n/SYS/@TASKBAR")# b"\r\n### Hello, ASM World! ###")
     autorun_dat = autorun_dat[:place_for_new_lines] + lines_to_add + autorun_dat[place_for_new_lines:]
-    img.delete_path("SETTINGS\AUTORUN.DAT")
-    img.add_file_path("SETTINGS\AUTORUN.DAT", autorun_dat)
+    img.delete_path(r"SETTINGS\AUTORUN.DAT")
+    img.add_file_path(r"SETTINGS\AUTORUN.DAT", autorun_dat)
     log("Done")
 
     img.save(kolibri_img)

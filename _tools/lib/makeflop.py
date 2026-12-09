@@ -765,7 +765,7 @@ class Floppy:
                 print(out_path)
 
     def add_all(self, in_directory, prefix=""):
-        """
+        r"""
         Adds all files from specified directory to image.
         Files will be uppercased. Long filenames are not checked and will cause an exception.
         prefix can be used to prefix a directory path (ending with \) to the added files.

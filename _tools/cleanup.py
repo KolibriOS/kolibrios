@@ -5,14 +5,14 @@ import shutil
 
 import workspace.build
 
+# Make build.py remove the stuff it built
+workspace.build.clean()
+
 # Remove workspace folder
 shutil.rmtree("workspace", ignore_errors = True)
 
 # Remove tup database
 shutil.rmtree(".tup", ignore_errors = True)
-
-# Make build.py remove the stuff it built
-workspace.build.clean()
 
 # Remove files copied from _tools/workspace
 tools = os.path.dirname(os.path.realpath(__file__))
