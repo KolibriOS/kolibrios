@@ -2,6 +2,7 @@ LIBRARY box_lib.obj
 
 EXPORTS
 edit_box_draw
+edit_box_key
 edit_box_key_safe
 edit_box_mouse
 edit_box_set_text

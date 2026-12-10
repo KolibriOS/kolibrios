@@ -96,7 +96,9 @@ strrev
 strspn
 strstr
 strtok
+strtok_r
 strxfrm
+strpbrk
 __errno
 ;____SYS____
 closedir
