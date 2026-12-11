@@ -37,6 +37,7 @@ struct putimage_format
         conv_24         dd ?
         conv_32         dd ?
 ends
+assert putimage_format.conv_16 = 2*4 & putimage_format.conv_32 = 4*4
 
 iglobal
 align 4
@@ -45,7 +46,8 @@ putimage_stores         dd 0, 0, putimage_store_16, putimage_store_24, \
 putimage_fallbacks      dd 0, 0, putimage_conv_any_16, putimage_conv_any_24, \
                                                     putimage_conv_any_32
 
-; 1, 2 and 4bpp are absent: their runs cannot be skipped over
+; 1, 2 and 4bpp are absent: their runs cannot be skipped over. A row without
+; converters is there for src_bpp, to skip runs
 putimage_formats:
         dd putimage_get8bpp,  1, 0, 0, putimage_conv_8_32
         dd putimage_get9bpp,  1, 0, 0, 0
@@ -182,7 +184,9 @@ virtual at esp
    .src_bpp     dd      ?
    .dst_bpp     dd      ?
    .mask        dd      ?
-   .row         dd      ?
+   .cursor_at   dd      ?
+   .cursor_px   dd      ?
+   .past_cursor dd      ?
    .stack_data = $ - putimg
    .edi         dd      ?
    .esi         dd      ?
@@ -303,12 +307,6 @@ end virtual
         imul    ecx, 0x01010101                 ; the slot in all four lanes
         mov     [putimg.mask], ecx
 
-        mov     [putimg.row], putimage_row
-        cmp     [_display.select_cursor], select_cursor
-        jne     .row_done
-        mov     [putimg.row], putimage_row_cursor
-  .row_done:
-
 ; _display.bytes_per_pixel is 2, 3 or 4, so it indexes the tables directly
         mov     eax, [_display.bytes_per_pixel]
         mov     [putimg.dst_bpp], eax
@@ -328,7 +326,8 @@ end virtual
         add     edi, sizeof.putimage_format
         jmp     .format
 
-; past the table are the getters that carry a bit position between calls
+; a getter not in the table (1, 2, 4bpp) keeps a bit position between calls,
+; so skipped pixels must still be fetched
   .format_stateful:
         mov     [putimg.skip], putimage_skip_getter
         jmp     .format_done
@@ -350,8 +349,50 @@ put_image_end:
         mov     edi, [putimg.real_sy]
 
   .new_line:
+        cmp     [_display.select_cursor], select_cursor
+        jne     .whole_row
+
+; a row the software cursor crosses: the pixels under it go one by one
+        mov     eax, [putimg.real_sy_and_abs_cy]
+        sub     eax, edi                        ; screen y of this row
+        cmp     ax, [Y_UNDER_sub_CUR_hot_y_add_curh]
+        jae     .whole_row
+        sub     ax, [Y_UNDER_subtraction_CUR_hot_y]
+        jb      .whole_row
+        mov     [putimg.cursor_at], eax         ; y within the cursor
+
+; the cursor columns, clipped to the image
+        movzx   ecx, [X_UNDER_sub_CUR_hot_x_add_curh] ; right edge
+        cmp     ecx, [putimg.real_sx_and_abs_cx]
+        jbe     @f
+        mov     ecx, [putimg.real_sx_and_abs_cx]
+  @@:
+        mov     eax, [putimg.real_sx_and_abs_cx]
+        sub     eax, ecx
+        mov     [putimg.past_cursor], eax       ; pixels right of the cursor
+        movzx   eax, [X_UNDER_subtraction_CUR_hot_x]  ; left edge
+        cmp     eax, [putimg.abs_cx]
+        jae     @f
+        mov     eax, [putimg.abs_cx]
+  @@:
+        sub     ecx, eax
+        jbe     .whole_row                      ; the cursor is beside the image
+        mov     [putimg.cursor_px], ecx
+
+        mov     ecx, eax
+        sub     ax, [X_UNDER_subtraction_CUR_hot_x]
+        mov     word [putimg.cursor_at + 2], ax ; x within the cursor
+        sub     ecx, [putimg.abs_cx]            ; pixels left of the cursor
+        call    putimage_row
+        mov     ecx, [putimg.cursor_px]
+        call    putimage_row_cursor
+        mov     ecx, [putimg.past_cursor]
+        jmp     .rest
+
+  .whole_row:
         mov     ecx, [putimg.real_sx]
-        call    [putimg.row]
+  .rest:
+        call    putimage_row
         call    putimage_next_row
         dec     edi
         jnz     .new_line
@@ -368,18 +409,12 @@ put_image_end:
 
 ;------------------------------------------------------------------------------
 
-; a row the software cursor sits on; the rest go to putimage_row untouched
-; edi = rows left, otherwise as putimage_row; putimg refs carry +4
+; the pixels under the software cursor: the cursor keeps ours in its saved
+; area and shows its own where it is opaque
+; ecx = pixels, nonzero, otherwise as putimage_row; putimg refs carry +4
 
 align 4
 putimage_row_cursor:
-
-        mov     eax, [putimg.real_sy_and_abs_cy + 4]
-        sub     eax, edi                        ; screen y of this row
-        cmp     ax, [Y_UNDER_sub_CUR_hot_y_add_curh]
-        jae     putimage_row
-        sub     ax, [Y_UNDER_subtraction_CUR_hot_y]
-        jb      putimage_row
 
   .new_x:
         push    [putimg.edi + 4]
@@ -389,39 +424,13 @@ putimage_row_cursor:
         jne     .skip
 
         push    ecx
-  .sh:
-        neg     ecx
-        add     ecx, [putimg.real_sx_and_abs_cx + 8]
-
-; check for X
-        cmp     cx, [X_UNDER_sub_CUR_hot_x_add_curh]
-        jae     .no_mouse_area
-        sub     cx, [X_UNDER_subtraction_CUR_hot_x]
-        jb      .no_mouse_area
-        shl     ecx, 16
-
-        add     ecx, [putimg.real_sy_and_abs_cy + 8]
-        sub     ecx, edi
-
-; check for Y
-        cmp     cx, [Y_UNDER_sub_CUR_hot_y_add_curh]
-        jae     .no_mouse_area
-        sub     cx, [Y_UNDER_subtraction_CUR_hot_y]
-        jb      .no_mouse_area
-
-; check mouse area for putpixel
+        mov     ecx, [putimg.cursor_at + 8]
         call    check_mouse_area_for_putpixel_new.1
-        cmp     ecx, -1
-        jne     .no_mouse_area
-
-        mov     ecx, [esp]
-        jmp     .sh
-
-  .no_mouse_area:
         pop     ecx
         call    [putimg.store + 4]
 
   .skip:
+        add     [putimg.cursor_at + 4], 1 shl 16 ; the next x within the cursor
         add     edx, [putimg.dst_bpp + 4]
         inc     ebp
         dec     ecx
@@ -445,13 +454,16 @@ putimage_next_row:
         ret
 
 ;------------------------------------------------------------------------------
-; esi = source, edx = framebuffer offset, ebp = window map, ecx = width, bl = slot
+; esi = source, edx = framebuffer offset, ebp = window map, bl = slot,
+; ecx = width, may be zero
 ; esi, edx, ebp come back past the row; putimg refs carry +8, +12 with the run
 ; start pushed
 
 align 4
 putimage_row:
 
+        test    ecx, ecx
+        jz      .empty
         push    edi                     ; the caller's row counter
         lea     edi, [LFB_BASE + edx]
 
@@ -462,7 +474,8 @@ putimage_row:
         je      .ours
 
   .skip_dw:
-; four at a time: xor turns a slot byte into zero, and zero borrows into bit 7
+; four at a time: xor zeroes our bytes and sub sets bit 7 of a zero byte, so
+; none of ours is missed; bytes from 81h set it too and only go to the byte scan
         cmp     ecx, 4
         jb      .skip_tail
         mov     edx, [ebp]
@@ -486,23 +499,16 @@ putimage_row:
         jmp     .go
 
   .ours:
-        mov     edx, ecx
-        shr     edx, 2
-        jz      .ours_byte
-        lea     ebp, [ebp + edx*4]
-        neg     edx
-  .ours_dw:
-        cmp     [ebp + edx*4], eax
-        jne     .ours_dw_end
-        inc     edx
-        jnz     .ours_dw
-  .ours_dw_end:
-        lea     ebp, [ebp + edx*4]
-  .ours_byte:
-        mov     edx, ebp
-        sub     edx, [esp]
-        sub     ecx, edx                ; pixels left past the matched dwords
-        jz      .ours_go
+; four at a time while all four are ours
+        cmp     ecx, 4
+        jb      .ours_tail
+        cmp     [ebp], eax
+        jne     .ours_scan
+        add     ebp, 4
+        sub     ecx, 4
+        jmp     .ours
+  .ours_tail:
+        jecxz   .ours_go        ; the dwords took the whole row
   .ours_scan:
         cmp     [ebp], bl
         jne     .ours_go
@@ -522,12 +528,16 @@ putimage_row:
         test    ecx, ecx
         jnz     .find
 
-  .done:
         lea     edx, [edi - LFB_BASE]
         pop     edi
+  .empty:
         ret
 
 ;------------------------------------------------------------------------------
+; a run of other windows' pixels is skipped, a run of ours converted
+; esi = source, edi = framebuffer, ecx = pixels, nonzero; both come back past
+; the run. putimg refs here carry +16, or +20 with something pushed
+
 align 4
 putimage_skip_bytes:
         mov     eax, [putimg.dst_bpp + 16]
@@ -551,23 +561,20 @@ putimage_skip_getter:
         jnz     .one
         ret
 
-; esi = source, edi = framebuffer, ecx = pixels, nonzero; both come back past
-; the run. putimg refs here carry +16, or +20 with something pushed
-
 align 4
 putimage_conv_16_16:
-; the getter 565 is the screen 565, so the pixels travel untouched
+; the source and the screen are both 565, so the pixels travel untouched
         shr     ecx, 1
         jnc     @f
         movsw
   @@:
-        rep     movsd
+        rep movsd
         ret
 
 align 4
 putimage_conv_24_24:
         lea     ecx, [ecx + ecx*2]
-        rep     movsb
+        rep movsb
         ret
 
 align 4
@@ -588,7 +595,8 @@ putimage_conv_8_32:
 
 align 4
 putimage_conv_24_32:
-; a dword read takes a byte of the next pixel, so the last four go slow
+; a dword read takes the first byte of the next pixel as well, so the last
+; one to four pixels go one by one
         cmp     ecx, 5
         jb      .one
   .four:
@@ -622,7 +630,7 @@ putimage_conv_24_32:
 
 align 4
 putimage_conv_32_32:
-        rep     movsd
+        rep movsd
         ret
 
 ;------------------------------------------------------------------------------
