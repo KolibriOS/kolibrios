@@ -519,6 +519,61 @@ align 4
         ret
 ;------------------------------------------------------------------------------
 
+; _display.win_map_lock guards the window map and the software cursor: the
+; drawing takes it for reading, a change of either takes it for writing.
+; APPDATA.win_map_held marks the holder. An exception under the lock does not
+; come back to win_map_unlock, so exc_c calls it; debug_suspend waits for it,
+; because a stopped holder would stop every other thread that draws.
+; All registers are preserved.
+
+align 4
+win_map_lock_read:
+        pushad
+        mov     eax, [current_slot]
+        lock or [eax + APPDATA.win_map_held], WIN_MAP_HELD_READ
+        mov     ecx, _display.win_map_lock
+        call    down_read
+        popad
+        ret
+
+align 4
+win_map_lock_write:
+        pushad
+        mov     eax, [current_slot]
+        lock or [eax + APPDATA.win_map_held], WIN_MAP_HELD_WRITE
+        mov     ecx, _display.win_map_lock
+        call    down_write
+        popad
+        ret
+
+; does nothing if the thread does not hold the lock
+align 4
+win_map_unlock:
+        pushad
+        mov     ebx, [current_slot]
+        mov     ecx, _display.win_map_lock
+        test    [ebx + APPDATA.win_map_held], WIN_MAP_HELD_READ
+        jnz     .read
+        test    [ebx + APPDATA.win_map_held], WIN_MAP_HELD_WRITE
+        jz      .done
+        call    up_write
+        jmp     .released
+
+  .read:
+        call    up_read
+
+; the flag goes after the lock: debug_suspend sees a holder until then
+  .released:
+        lock and [ebx + APPDATA.win_map_held], not (WIN_MAP_HELD_READ or WIN_MAP_HELD_WRITE)
+        test    [ebx + APPDATA.win_map_held], WIN_MAP_HELD_SUSPEND
+        jz      .done
+        call    debug_suspend_deferred
+
+  .done:
+        popad
+        ret
+;------------------------------------------------------------------------------
+
 align 4
 ;? Scan all windows from bottom to top, calling `setscreen` for each one
 ;? intersecting given screen area
@@ -527,6 +582,14 @@ align 4
 ;> ecx = right
 ;> edx = bottom
 calculatescreen:
+        call    win_map_lock_write
+        call    window._.calculate_screen
+        call    win_map_unlock
+        ret
+
+align 4
+;? calculatescreen with the window map lock held for writing
+window._.calculate_screen:
         push    esi
         pushfd
         cli
@@ -1044,9 +1107,10 @@ waredraw:
 
         mov     edi, [thread_count]
         movzx   esi, word[WIN_POS + edi * 2]
+        call    win_map_lock_write
         call    window._.set_screen
-
         call    window._.set_top_wnd
+        call    win_map_unlock
 
         inc     [_display.mask_seqno]
         popad
@@ -1203,7 +1267,7 @@ restore_minimized_window:
         mov     ebp, window._.set_screen
         cmp     eax, [thread_count]
         jz      @f
-        mov     ebp, calculatescreen
+        mov     ebp, window._.calculate_screen
 ;--------------------------------------
 align 4
 @@:
@@ -1213,12 +1277,14 @@ align 4
         mov     edx, [edi + WDATA.box.height]
         add     ecx, eax
         add     edx, ebx
+        call    win_map_lock_write
         call    ebp
 
         cmp     ebp, window._.set_screen
         jne     @f
         call    window._.set_top_wnd
     @@:
+        call    win_map_unlock
         inc     [_display.mask_seqno]
 ;--------------------------------------
 align 4
