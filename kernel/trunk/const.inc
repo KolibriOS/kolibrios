@@ -562,7 +562,8 @@ struct  APPDATA
         tid             dd ?            ;+112   thread id
         def_priority    db ?            ;+116
         cur_priority    db ?            ;+117
-                        dw ?            ;+118
+        win_map_held    db ?            ;+118   WIN_MAP_HELD_* flags
+                        db ?            ;+119
                         dd ?            ;+120
         state           db ?            ;+124   thread state
         wnd_number      db ?            ;+125
@@ -604,6 +605,11 @@ TSTATE_ZOMBIE         = 3
 TSTATE_TERMINATING    = 4
 TSTATE_WAITING        = 5
 TSTATE_FREE           = 9
+
+; APPDATA.win_map_held: how the thread holds _display.win_map_lock
+WIN_MAP_HELD_READ     = 1
+WIN_MAP_HELD_WRITE    = 2
+WIN_MAP_HELD_SUSPEND  = 4       ; debug_suspend waits for the lock to go
 
 ; Window constants(fl_wstate):
 WSTATE_NORMAL    = 00000000b

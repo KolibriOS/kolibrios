@@ -157,6 +157,10 @@ exc_c:                            ; exceptions (all but 7th - #NM)
         jne     @f
         call    page_fault_handler ; SEE: core/memory.inc
   @@:
+; a fault under the window map lock (a bad image pointer) does not come back
+; to its unlock: the thread ends here or goes to its handler. A debugger can
+; resume it at the fault, then it goes on without the lock
+        call    win_map_unlock
         mov     esi, [current_slot]
         btr     [esi + APPDATA.except_mask], ebx
         jnc     @f

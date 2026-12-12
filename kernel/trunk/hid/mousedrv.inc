@@ -166,6 +166,7 @@ __sys_draw_pointer:
 
 align 4
 .redrawmouse:
+        call    win_map_lock_write
         pushfd
         cli
         call    draw_mouse_under
@@ -190,6 +191,7 @@ align 4
         mov     [X_UNDER_sub_CUR_hot_x_add_curh], ax
   @@:
         popfd
+        call    win_map_unlock
 .nodmp:
         popad
         ret

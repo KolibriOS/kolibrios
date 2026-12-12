@@ -84,6 +84,13 @@ debug_suspend:
         call    get_debuggee_thread
         jc      .ret
 
+; every thread that draws waits for a holder of the window map lock, so it
+; stops in win_map_unlock
+        test    [eax + APPDATA.win_map_held], WIN_MAP_HELD_READ or WIN_MAP_HELD_WRITE
+        jz      @f
+        lock or [eax + APPDATA.win_map_held], WIN_MAP_HELD_SUSPEND
+        jmp     .ret
+@@:
         mov     cl, [eax + APPDATA.state] ; process state
         test    cl, cl
         jz      .1
@@ -99,7 +106,23 @@ debug_suspend:
         inc     ecx
         jmp     .2
 
+; win_map_unlock: the thread has let the lock go; it stops unless the
+; debugger has resumed it since debug_suspend
+debug_suspend_deferred:
+        pushfd
+        cli
+        mov     eax, [current_slot]
+        test    [eax + APPDATA.win_map_held], WIN_MAP_HELD_SUSPEND
+        jz      .ret
+        lock and [eax + APPDATA.win_map_held], not WIN_MAP_HELD_SUSPEND
+        mov     [eax + APPDATA.state], TSTATE_RUN_SUSPENDED
+        call    change_task
+.ret:
+        popfd
+        ret
+
 do_resume:
+        lock and [eax + APPDATA.win_map_held], not WIN_MAP_HELD_SUSPEND
         mov     cl, [eax + APPDATA.state]
         cmp     cl, TSTATE_RUN_SUSPENDED
         jz      .1

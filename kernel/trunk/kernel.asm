@@ -456,6 +456,8 @@ high_code:
 
         stdcall kernel_alloc, [_display.win_map_size]
         mov     [_display.win_map], eax
+        mov     ecx, _display.win_map_lock
+        call    init_rwsem
 
         xor     eax, eax
         inc     eax
@@ -2052,8 +2054,10 @@ sysfn_zmodif:
         mov     edx, [edx + WDATA.box.height]
         add     ecx, eax
         add     edx, ebx
+        call    win_map_lock_write
         call    window._.set_screen
         call    window._.set_top_wnd
+        call    win_map_unlock
         call    window._.redraw_top_wnd
 
         shl     esi, BSF sizeof.WDATA
@@ -2288,6 +2292,8 @@ sysfn_set_screen_sizes:
         cmp     edx, [display_height_standard]
         ja      .exit
 
+; putimage reads the screen size too, so it changes under the lock
+        call    win_map_lock_write
         pushfd
         cli
         mov     eax, ecx
@@ -2299,9 +2305,10 @@ sysfn_set_screen_sizes:
 ; eax - new Screen_Max_X
 ; edx - new Screen_Max_Y
         mov     [do_not_touch_winmap], 1
-        call    set_screen
+        call    set_screen_locked
         mov     [do_not_touch_winmap], 0
         popfd
+        call    win_map_unlock
         call    change_task
 .exit:
         ret
@@ -3461,7 +3468,9 @@ align 4
 ;--------------------------------------
 align 4
 sys_putimage_bpp:
+        call    win_map_lock_read
         call    vesa20_putimage
+        call    win_map_unlock
         pop     ebp esi ebp
         ret
 ;        jmp     [draw_pointer]
@@ -4324,6 +4333,13 @@ set_screen:
 ; ecx - new BytesPerScanLine
 ; edx - new Screen_Max_Y
 
+        call    win_map_lock_write
+        call    set_screen_locked
+        call    win_map_unlock
+        ret
+
+;? set_screen with the window map lock held for writing
+set_screen_locked:
         pushfd
         cli
 
@@ -4372,7 +4388,7 @@ set_screen:
         mov     edx, [_display.height]
         dec     ecx
         dec     edx
-        call    calculatescreen
+        call    window._.calculate_screen
         pop     edi
         pop     esi
         pop     ebx
