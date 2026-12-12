@@ -111,12 +111,20 @@ down_read:
         mov     eax, [current_slot]
         mov     [esp + MUTEX_WAITER.task], eax
         mov     [esp + MUTEX_WAITER.type], RWSEM_WAITING_FOR_READ
-        mov     [eax + APPDATA.state], TSTATE_RUN_SUSPENDED
 
         list_add_tail esp, ecx      ;esp= new waiter, ecx= list head
 
+; up_write clears the task when it gives the lock to this reader; a wakeup
+; from elsewhere (debugger resume) leaves it set
+.wait:
+        mov     eax, [esp + MUTEX_WAITER.task]
+        test    eax, eax
+        jz      .granted
+        mov     [eax + APPDATA.state], TSTATE_RUN_SUSPENDED
         call    change_task
+        jmp     .wait
 
+.granted:
         add     esp, sizeof.MUTEX_WAITER
         popfd
         ret
@@ -138,7 +146,6 @@ down_write:
         mov     edx, [current_slot]
         mov     [esp + MUTEX_WAITER.task], edx
         mov     [esp + MUTEX_WAITER.type], RWSEM_WAITING_FOR_WRITE
-        mov     [edx + APPDATA.state], TSTATE_RUN_SUSPENDED
 
         list_add_tail esp, ecx      ;esp= new waiter, ecx= list head
 
@@ -218,6 +225,7 @@ up_write:
         list_del eax
         mov     edx, [eax + MUTEX_WAITER.task]
         mov     [edx + APPDATA.state], TSTATE_RUNNING
+        mov     [eax + MUTEX_WAITER.task], 0    ; down_read: the lock is given
         inc     esi
         cmp     edi, ebx
         je      .wake_done
