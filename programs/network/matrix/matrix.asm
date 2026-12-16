@@ -64,7 +64,7 @@ SYNC_ERR_TOO_LARGE                      equ 2
 SYNC_ERR_BAD_JSON                       equ 3
 SYNC_ERR_LOGGED_OUT                     equ 4       ; access token rejected
 
-ROOM_ID_MAX_LEN                         equ 128
+ROOM_ID_MAX_LEN                         equ 256
 ROOM_NAME_MAX_LEN                       equ 128
 ROOM_TOPIC_MAX_LEN                      equ 256
 ROOM_ARRAY_CAPACITY                     equ 100

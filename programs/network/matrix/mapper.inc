@@ -2695,6 +2695,10 @@ map_rooms_from_sync:
         cmp      dword [encrypted_room_lost], 0
         jne      .room_full
 
+; not a valid room ID?
+        cmp      dword [esi + json_object_entry.name_length], ROOM_ID_MAX_LEN - 1
+        ja       .next_room
+
         mov      ebx, [esi + json_object_entry.value]           ; this room's object
         mov      eax, [room_count]
         cmp      eax, ROOM_ARRAY_CAPACITY
@@ -2712,10 +2716,6 @@ map_rooms_from_sync:
 ; store room ID
         mov      eax, [esi + json_object_entry.name]
         call     strlen_asciiz                                  ; eax = length
-        cmp      eax, ROOM_ID_MAX_LEN - 1
-        jbe      @f
-        mov      eax, ROOM_ID_MAX_LEN - 1
-  @@:
         mov      [ebp + Room.id_len], eax
         mov      ecx, eax
         mov      esi, [esi + json_object_entry.name]
@@ -2841,6 +2841,11 @@ map_rooms_from_sync:
         jnz      .name_done
 
         mov      ecx, [ebp + Room.id_len]
+        cmp      ecx, ROOM_NAME_MAX_LEN - 1
+        jbe      @f
+        mov      ecx, ROOM_NAME_MAX_LEN - 1
+
+  @@:
         lea      esi, [ebp + Room.id]
         lea      edi, [ebp + Room.name]
         push     ecx
