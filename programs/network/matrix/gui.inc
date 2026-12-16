@@ -256,18 +256,21 @@ fit_window_span:
 ;;============================================================================;;
 ; define_window ;/////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Defines the window and reads its client size into xsize / ysize. Call it   ;;
-;? between SSF_BEGIN_DRAW and SSF_END_DRAW.                                   ;;
+;? Begins drawing, defines the window and reads its client size into xsize /  ;;
+;? ysize. Call SSF_END_DRAW after the content.                                ;;
 ;;----------------------------------------------------------------------------;;
 ;< OUT: eax = 0 to draw the content                                           ;;
-;<      eax = 1 to skip it: rolled up, or just grown to the minimum size      ;;
-;?      (that sends a new redraw)                                             ;;
+;<      eax = 1 to skip it: rolled up, only lost the focus, or just grown to  ;;
+;?      the minimum size (that sends a new redraw)                            ;;
 ;;============================================================================;;
 define_window:
         push     ebx ecx edx esi edi
-        mov      edx, WIN_STYLE
-        add      edx, [sys_colors.work]
-        mcall    SF_CREATE_WINDOW, <[win_x], [win_w]>, <[win_y], [win_h]>, edx, 0, str_title
+        call     only_lost_focus
+        test     eax, eax
+        jnz      .frame_only
+
+        mcall    SF_REDRAW, SSF_BEGIN_DRAW
+        call     .frame
         mcall    SF_THREAD_INFO, thread_info, -1
 
 ; nothing to draw while rolled up
@@ -299,9 +302,7 @@ define_window:
         jmp      .skip
 
 .size_ok:
-; losing the focus only redraws the frame: what we drew is still intact
         call     window_is_active
-        mov      edx, [window_was_active]
         mov      [window_was_active], eax
 
 ; inactive, we get no mouse events to take the hand cursor back
@@ -309,22 +310,6 @@ define_window:
         jnz      @f
         call     set_cursor                                     ; eax = 0: the arrow
   @@:
-        xor      ecx, ecx
-        xchg     ecx, [redraw_from_event]
-        test     ecx, ecx
-        jz       .content
-        test     eax, eax
-        jnz      .content
-        test     edx, edx
-        jz       .content
-        mov      eax, [thread_info.client_box.width]
-        cmp      eax, [xsize]
-        jne      .content
-        mov      eax, [thread_info.client_box.height]
-        cmp      eax, [ysize]
-        je       .skip
-
-.content:
         mov      eax, [thread_info.client_box.width]
         mov      [xsize], eax
         mov      eax, [thread_info.client_box.height]
@@ -334,10 +319,58 @@ define_window:
         pop      edi esi edx ecx ebx
         ret
 
+; no SSF_BEGIN_DRAW: it deletes our buttons, and the click that brings the
+; focus back must find them
+.frame_only:
+        mov      dword [window_was_active], 0
+        xor      eax, eax
+        call     set_cursor                                     ; the arrow
+        call     .frame
+
 .skip:
-        mov      dword [redraw_from_event], 0
         mov      eax, 1
         pop      edi esi edx ecx ebx
+        ret
+
+.frame:
+        mov      edx, WIN_STYLE
+        add      edx, [sys_colors.work]
+        mcall    SF_CREATE_WINDOW, <[win_x], [win_w]>, <[win_y], [win_h]>, edx, 0, str_title
+        ret
+
+
+;;============================================================================;;
+; only_lost_focus ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Tells whether the kernel asked for this redraw only because we lost the    ;;
+;? focus: then the frame changes, but what we drew is still intact.           ;;
+;;----------------------------------------------------------------------------;;
+;< OUT: eax = 1 if so, 0 if not                                               ;;
+;? Clears redraw_from_event. Clobbers ebx, ecx, edx.                          ;;
+;;============================================================================;;
+only_lost_focus:
+        xor      eax, eax
+        xchg     eax, [redraw_from_event]
+        test     eax, eax
+        jz       .no
+        cmp      dword [window_was_active], 0
+        je       .no
+
+        mcall    SF_THREAD_INFO, thread_info, -1
+        test     [thread_info.wnd_state], WIN_STATE_ROLLED_UP
+        jnz      .no
+        mov      eax, [thread_info.client_box.width]
+        cmp      eax, [xsize]
+        jne      .no
+        mov      eax, [thread_info.client_box.height]
+        cmp      eax, [ysize]
+        jne      .no
+        call     window_is_active
+        xor      eax, 1
+        ret
+
+.no:
+        xor      eax, eax
         ret
 
 
@@ -346,7 +379,7 @@ define_window:
 ;;----------------------------------------------------------------------------;;
 ;? Tells whether our window is the active one (sysfn 18.7).                   ;;
 ;;----------------------------------------------------------------------------;;
-;> IN : thread_info, read by define_window                                    ;;
+;> IN : thread_info, read with sysfn 9                                        ;;
 ;< OUT: eax = 1 if active, 0 if not                                           ;;
 ;;============================================================================;;
 window_is_active:
@@ -2823,8 +2856,6 @@ draw_reply_context:
 ;;----------------------------------------------------------------------------;;
 ;;============================================================================;;
 draw_login_window:
-        mcall    SF_REDRAW, SSF_BEGIN_DRAW
-
         call     theme_init
 
         call     define_window
@@ -3018,8 +3049,6 @@ draw_post_denied:
 ;;============================================================================;;
 draw_main_window:
         call     acquire_state_lock
-        mcall    SF_REDRAW, SSF_BEGIN_DRAW
-
         call     theme_init
 
         call     define_window
