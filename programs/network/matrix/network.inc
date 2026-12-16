@@ -116,6 +116,50 @@ alloc_response_buffer:
 
 
 ;;============================================================================;;
+; parse_response ;////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Parses the JSON in a context's response buffer into its arena.             ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebp = network_context*                                                ;;
+;>      ebx = length of the response                                          ;;
+;< OUT: eax = json_value* (root), or 0 if it is not valid or does not fit     ;;
+;<            the arena (ar_full = 1)                                         ;;
+;;============================================================================;;
+parse_response:
+        push     ebx ecx edx esi
+        mov      esi, [ebp + network_context.ctx_response_ptr]
+        cmp      ebx, [ebp + network_context.ctx_response_size]
+        jb       @f
+        mov      ebx, [ebp + network_context.ctx_response_size]
+        dec      ebx
+
+  @@:
+        mov      byte [esi + ebx], 0
+
+.parse:
+        mov      eax, ebp
+        call     json_arena_reset
+        lea      eax, [ebp + network_context.ctx_json_settings]
+        cinvoke  json_parse_ex, eax, esi, ebx, 0
+        test     eax, eax
+        jnz      .done
+        cmp      dword [ebp + network_context.ctx_arena + json_arena.ar_full], 0
+        jne      .done
+
+; json.obj rejects half a surrogate pair: repair them and parse again
+        mov      ecx, ebx
+        call     json_repair_surrogates
+        test     eax, eax
+        jz       .done
+        DEBUGF   1, " . replaced %d lone surrogates in the JSON\n", eax
+        jmp      .parse
+
+.done:
+        pop      esi edx ecx ebx
+        ret
+
+
+;;============================================================================;;
 ; build_api_url ;/////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Concatenates the configured homeserver base URL with a request path.       ;;
@@ -769,20 +813,7 @@ process_pagination:
         jnz      .abort_idle
 
 ; parse response
-        mov      eax, dword [pag_context + network_context.ctx_response_size]
-        cmp      ebx, eax
-        jb       @f
-        mov      ebx, eax
-        dec      ebx
-  @@:
-        mov      edx, dword [pag_context + network_context.ctx_response_ptr]
-        mov      byte [edx + ebx], 0
-
-        mov      eax, pag_context
-        call     json_arena_reset
-
-        mov      esi, dword [pag_context + network_context.ctx_response_ptr]
-        cinvoke  json_parse_ex, pag_context + network_context.ctx_json_settings, esi, ebx, 0
+        call     parse_response
         test     eax, eax
         jz       .abort_idle
 
@@ -1077,22 +1108,7 @@ discover_homeserver:
         test     eax, eax
         jnz      .done                                  ; fallback
 
-; NUL-terminate the response
-        mov      eax, dword [sync_context + network_context.ctx_response_size]
-        cmp      ebx, eax
-        jb       @f
-        mov      ebx, eax
-        dec      ebx
-  @@:
-        mov      edx, dword [sync_context + network_context.ctx_response_ptr]
-        mov      byte [edx + ebx], 0
-
-; reset the arena
-        mov      eax, sync_context
-        call     json_arena_reset
-
-        mov      esi, dword [sync_context + network_context.ctx_response_ptr]
-        cinvoke  json_parse_ex, sync_context + network_context.ctx_json_settings, esi, ebx, 0
+        call     parse_response
         test     eax, eax
         jz       .done
         push     eax
@@ -1267,20 +1283,7 @@ matrix_login:
         ret
 
 .response_ok:
-        mov      eax, dword [sync_context + network_context.ctx_response_size]
-        cmp      ebx, eax
-        jb       @f
-        mov      ebx, eax
-        dec      ebx
-  @@:
-        mov      edx, dword [sync_context + network_context.ctx_response_ptr]
-        mov      byte [edx + ebx], 0
-
-        mov      eax, sync_context
-        call     json_arena_reset
-
-        mov      esi, dword [sync_context + network_context.ctx_response_ptr]
-        cinvoke  json_parse_ex, sync_context + network_context.ctx_json_settings, esi, ebx, 0
+        call     parse_response
         test     eax, eax
         jnz      .parse_ok
 
@@ -1456,20 +1459,7 @@ matrix_upload_filter:
         jmp      .fail
 
 .response_ok:
-        mov      eax, dword [sync_context + network_context.ctx_response_size]
-        cmp      ebx, eax
-        jb       @f
-        mov      ebx, eax
-        dec      ebx
-  @@:
-        mov      edx, dword [sync_context + network_context.ctx_response_ptr]
-        mov      byte [edx + ebx], 0
-
-        mov      eax, sync_context
-        call     json_arena_reset
-
-        mov      esi, dword [sync_context + network_context.ctx_response_ptr]
-        cinvoke  json_parse_ex, sync_context + network_context.ctx_json_settings, esi, ebx, 0
+        call     parse_response
         test     eax, eax
         jnz      .parse_ok
         DEBUGF   1, " . filter upload: bad response JSON\n"
@@ -1552,18 +1542,7 @@ matrix_media_config:
         cmp      dword [ebp + network_context.ctx_http_status], HTTP_OK
         jne      .failed
 
-        mov      eax, [ebp + network_context.ctx_response_size]
-        cmp      ebx, eax
-        jb       @f
-        lea      ebx, [eax - 1]
-
-  @@:
-        mov      edx, [ebp + network_context.ctx_response_ptr]
-        mov      byte [edx + ebx], 0
-        mov      eax, ebp
-        call     json_arena_reset
-        mov      esi, [ebp + network_context.ctx_response_ptr]
-        cinvoke  json_parse_ex, send_context + network_context.ctx_json_settings, esi, ebx, 0
+        call     parse_response
         test     eax, eax
         jz       .failed
         push     eax                                            ; the root
@@ -1665,20 +1644,7 @@ matrix_sync:
 
 .fetch_ok:
         DEBUGF   1, " . got %d bytes of sync JSON\n", ebx
-        mov      eax, dword [sync_context + network_context.ctx_response_size]
-        cmp      ebx, eax
-        jb       @f
-        mov      ebx, eax
-        dec      ebx
-  @@:
-        mov      edx, dword [sync_context + network_context.ctx_response_ptr]
-        mov      byte [edx + ebx], 0
-
-        mov      eax, sync_context
-        call     json_arena_reset
-
-        mov      esi, dword [sync_context + network_context.ctx_response_ptr]
-        cinvoke  json_parse_ex, sync_context + network_context.ctx_json_settings, esi, ebx, 0
+        call     parse_response
         test     eax, eax
         jnz      .parse_ok
 
@@ -2023,20 +1989,7 @@ matrix_send_message:
         ret
 
 .ok:
-        mov      eax, dword [send_context + network_context.ctx_response_size]
-        cmp      ebx, eax
-        jb       @f
-        mov      ebx, eax
-        dec      ebx
-  @@:
-        mov      edx, dword [send_context + network_context.ctx_response_ptr]
-        mov      byte [edx + ebx], 0
-
-        mov      eax, send_context
-        call     json_arena_reset
-
-        mov      esi, dword [send_context + network_context.ctx_response_ptr]
-        cinvoke  json_parse_ex, send_context + network_context.ctx_json_settings, esi, ebx, 0
+        call     parse_response
         test     eax, eax
         jz       .parse_error
         push     eax
@@ -2223,20 +2176,7 @@ matrix_join_room:
         jnz      .net_fail
 
 ; parse the response body for an "error" field
-        mov      eax, dword [send_context + network_context.ctx_response_size]
-        cmp      ebx, eax
-        jb       @f
-        mov      ebx, eax
-        dec      ebx
-  @@:
-        mov      edx, dword [send_context + network_context.ctx_response_ptr]
-        mov      byte [edx + ebx], 0
-
-        mov      eax, send_context
-        call     json_arena_reset
-
-        mov      esi, dword [send_context + network_context.ctx_response_ptr]
-        cinvoke  json_parse_ex, send_context + network_context.ctx_json_settings, esi, ebx, 0
+        call     parse_response
         test     eax, eax
         jz       .parse_fail
 

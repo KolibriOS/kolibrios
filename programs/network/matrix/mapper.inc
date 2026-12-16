@@ -146,6 +146,86 @@ json_arena_reset:
 
 
 ;;============================================================================;;
+; json_repair_surrogates ;////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Replaces surrogate escapes that are not part of a pair with \ufffd.        ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = JSON text                                                       ;;
+;>      ecx = its length                                                      ;;
+;< OUT: eax = how many were replaced                                          ;;
+;;============================================================================;;
+json_repair_surrogates:
+        push     ebx ecx edx esi
+        xor      eax, eax
+        lea      edx, [esi + ecx]                       ; end of the text
+
+.scan:
+        cmp      esi, edx
+        jae      .done
+        cmp      byte [esi], '\'
+        je       .escape
+        inc      esi
+        jmp      .scan
+
+.escape:
+; too close to the end for \uXXXX?
+        lea      ecx, [esi + 6]
+        cmp      ecx, edx
+        ja       .done
+        cmp      byte [esi + 1], 'u'
+        je       @f
+        add      esi, 2
+        jmp      .scan
+
+  @@:
+        call     .half
+        cmp      bl, 1
+        jb       .next
+        ja       .replace
+
+; a first half: the second one must follow
+        lea      ecx, [esi + 12]
+        cmp      ecx, edx
+        ja       .replace
+        cmp      word [esi + 6], '\u'
+        jne      .replace
+        add      esi, 6
+        call     .half
+        cmp      bl, 2
+        je       .next
+        sub      esi, 6
+
+.replace:
+        mov      dword [esi + 2], 'fffd'
+        inc      eax
+
+.next:
+        add      esi, 6
+        jmp      .scan
+
+.done:
+        pop      esi edx ecx ebx
+        ret
+
+; bl = which half of a pair the \uXXXX at esi is: 1, 2, or 0 if neither
+.half:
+        mov      cx, [esi + 2]
+        or       cx, 0x2020                             ; lower case
+        xor      ebx, ebx
+        cmp      cl, 'd'
+        jne      .half_done
+        cmp      ch, '8'
+        jb       .half_done
+        inc      ebx
+        cmp      ch, 'c'
+        jb       .half_done
+        inc      ebx
+
+.half_done:
+        ret
+
+
+;;============================================================================;;
 ; add_member ;////////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Adds or updates a member mapping.                                          ;;
