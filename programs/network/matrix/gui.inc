@@ -2660,7 +2660,8 @@ message_is_ours:
 ; message_sender_name ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? The name shown for a message's sender, our own too: the display name in    ;;
-;? the room, else the MXID.                                                   ;;
+;? the room, with the MXID after it if that name is ambiguous, else the MXID. ;;
+;? Valid until the next call. The caller must hold state_lock.                ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Message*                                                        ;;
 ;>      eax = Room* the message is in                                         ;;
@@ -2668,7 +2669,8 @@ message_is_ours:
 ;<      esi = name length in bytes, 0 if the message has no sender            ;;
 ;;============================================================================;;
 message_sender_name:
-        push     eax ecx
+        push     eax ecx edi
+        mov      edi, eax
         mov      edx, [ebx + Message.sender_ptr]
         mov      ecx, [ebx + Message.sender_len]
         dec      ecx                                            ; drop NUL
@@ -2684,11 +2686,33 @@ message_sender_name:
         jz       .done
         cmp      dword [eax + Member.name_len], 0
         je       .done
-        lea      edx, [eax + Member.name]
-        mov      esi, [eax + Member.name_len]
+        mov      ecx, eax                                       ; Member*
+        mov      edx, edi
+        call     name_is_ambiguous
+        lea      edx, [ecx + Member.name]
+        mov      esi, [ecx + Member.name_len]
+        test     eax, eax
+        jz       .done
+
+; "name (MXID)"
+        mov      eax, ecx
+        mov      ecx, esi
+        mov      esi, edx
+        mov      edi, sender_name_buf
+        cld
+        rep      movsb
+        mov      word [edi], ' ('
+        add      edi, 2
+        mov      ecx, [eax + Member.mxid_len]
+        lea      esi, [eax + Member.mxid]
+        rep      movsb
+        mov      byte [edi], ')'
+        mov      edx, sender_name_buf
+        lea      esi, [edi + 1]
+        sub      esi, edx
 
 .done:
-        pop      ecx eax
+        pop      edi ecx eax
         ret
 
 

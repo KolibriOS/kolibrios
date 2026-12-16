@@ -359,6 +359,81 @@ find_member:
 
 
 ;;============================================================================;;
+; name_is_ambiguous ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Tells whether a member's display name does not say who they are: someone   ;;
+;? else in the room has it too, or it looks like another MXID. The caller must;;
+;? hold state_lock.                                                           ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = Member*, with a name                                            ;;
+;>      edx = Room*                                                           ;;
+;< OUT: eax = 1 if so, 0 if not                                               ;;
+;;============================================================================;;
+name_is_ambiguous:
+        push     ebx ecx edx esi edi
+        mov      ebx, eax
+
+; is the name their own MXID?
+        mov      ecx, [ebx + Member.name_len]
+        lea      edi, [ebx + Member.name]
+        cmp      ecx, [ebx + Member.mxid_len]
+        jne      .find_at
+        lea      esi, [ebx + Member.mxid]
+        cld
+        repe     cmpsb
+        je       .no
+        mov      ecx, [ebx + Member.name_len]
+        lea      edi, [ebx + Member.name]
+
+; "@", one or more characters, ":", one or more characters
+.find_at:
+        mov      al, '@'
+        cld
+        repne    scasb
+        jne      .others
+        dec      ecx
+        jle      .others
+        inc      edi
+        mov      al, ':'
+        repne    scasb
+        jne      .others
+        test     ecx, ecx
+        jnz      .yes
+
+.others:
+        mov      eax, [edx + Room.members]
+        mov      edx, [edx + Room.member_count]
+
+.next:
+        dec      edx
+        js       .no
+        cmp      eax, ebx
+        je       .skip
+        mov      ecx, [ebx + Member.name_len]
+        cmp      [eax + Member.name_len], ecx
+        jne      .skip
+        lea      esi, [ebx + Member.name]
+        lea      edi, [eax + Member.name]
+        repe     cmpsb
+        je       .yes
+
+.skip:
+        add      eax, sizeof.Member
+        jmp      .next
+
+.yes:
+        mov      eax, 1
+        jmp      .done
+
+.no:
+        xor      eax, eax
+
+.done:
+        pop      edi esi edx ecx ebx
+        ret
+
+
+;;============================================================================;;
 ; map_member_events ;/////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Stores the display names that an array of events sets with m.room.member   ;;

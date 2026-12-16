@@ -1642,6 +1642,7 @@ link_url                        rb LINK_URL_MAX + 1
 notify_param                    rb 256
 notify_scratch                  rb NOTIFY_LINE_CHARS            ; one line in cp866
 reply_line                      rb REPLY_LINE_MAX
+sender_name_buf                 rb 2 * MEMBER_STR_MAX + 1               ; "name (MXID)"
 card_line                       rb 48                                   ; a file card's second line
 icon_palette                    rd 2                                    ; one-bit icons: background, icon
 icon_buf                        rb FILE_ICON_SIZE * FILE_ICON_SIZE * 3  ; one system icon, recoloured
