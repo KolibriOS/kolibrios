@@ -2690,6 +2690,8 @@ message_sender_name:
         mov      esi, ecx                                       ; the MXID
         test     eax, eax
         jz       .done
+        cmp      dword [eax + Member.name_len], 0
+        je       .done
         lea      edx, [eax + Member.name]
         mov      esi, [eax + Member.name_len]
 

@@ -229,7 +229,8 @@ json_repair_surrogates:
 ; add_member ;////////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Stores a member's display name (map_mxid, map_name) in a room, and grows   ;;
-;? the room's array if it is full. The caller must hold state_lock.           ;;
+;? the room's array if it is full. An empty name means they have none, a long ;;
+;? one is cut. The caller must hold state_lock.                               ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebp = Room*                                                           ;;
 ;>      edx = 1 to replace a name we have, 0 to keep it                       ;;
@@ -238,15 +239,32 @@ json_repair_surrogates:
 add_member:
         push     eax ebx ecx edx esi edi
 
-; guard against empty and oversized strings
+; guard against an empty or oversized MXID
         mov      ecx, [map_mxid_len]
         dec      ecx
         cmp      ecx, MEMBER_STR_MAX - 1
         jae      .done
+
+; cut a long name between two characters
         mov      ecx, [map_name_len]
-        dec      ecx
         cmp      ecx, MEMBER_STR_MAX - 1
-        jae      .done
+        jbe      .name_fits
+        mov      esi, [map_name_ptr]
+        mov      ecx, MEMBER_STR_MAX
+
+.cut:
+        dec      ecx
+        mov      al, [esi + ecx]
+        and      al, 0xC0
+        cmp      al, 0x80
+        jne      .name_cut
+        test     ecx, ecx
+        jnz      .cut
+
+.name_cut:
+        mov      [map_name_len], ecx
+
+.name_fits:
 
         mov      eax, ebp
         mov      esi, [map_mxid_ptr]
@@ -344,7 +362,8 @@ find_member:
 ; map_member_events ;/////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Stores the display names that an array of events sets with m.room.member   ;;
-;? in a room. The caller must hold state_lock.                                ;;
+;? in a room. Someone who joined without a name has none; someone who left    ;;
+;? keeps the one they had. The caller must hold state_lock.                   ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebp = Room*                                                           ;;
 ;>      eax = json_value* (array of events)                                   ;;
@@ -396,12 +415,43 @@ map_member_events:
         mov      eax, key_displayname
         call     get_json_string
         test     edx, edx
+        jnz      .have_name
+
+; no name: did they join without one?
+        mov      dword [map_name_len], 0
+        mov      eax, key_membership
+        call     get_json_string
+        test     edx, edx
         jz       .next
+        mov      eax, key_join
+        call     json_cmp_asciiz
+        test     eax, eax
+        jnz      .store
+
+; they left: the name they had
+        mov      ebx, [esi]
+        mov      eax, key_unsigned
+        call     get_json_key_value
+        test     edx, edx
+        jz       .next
+        mov      ebx, edx
+        mov      eax, key_prev_content
+        call     get_json_key_value
+        test     edx, edx
+        jz       .next
+        mov      ebx, edx
+        mov      eax, key_displayname
+        call     get_json_string
+        test     edx, edx
+        jz       .next
+
+.have_name:
         mov      eax, [edx + json_value.u_ptr]
         mov      [map_name_ptr], eax
         mov      eax, [edx + json_value.u_length]
         mov      [map_name_len], eax
 
+.store:
         mov      edx, edi
         call     add_member
 
@@ -2928,7 +2978,13 @@ map_rooms_from_sync:
         test     edx, edx
         jz       .messages_done
 
+; names changed since that state
         mov      eax, edx
+        mov      edx, 1
+        push     eax
+        call     map_member_events
+        pop      eax
+
         cmp      dword [eax + json_value.type], json_array
         jne      .messages_done
 
