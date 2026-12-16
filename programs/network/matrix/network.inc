@@ -26,6 +26,8 @@ API_ERR                                 equ -1
 API_ERR_TOO_LARGE                       equ -2      ; response does not fit the buffer
 
 CTX_PATH_SIZE                           equ 2048    ; fits a 128-char UTF-8 room alias, escaped
+CTX_BODY_SIZE                           equ 8192
+SEND_BODY_TAIL                          equ 1024    ; JSON around a message's content and after it
 
 HTTP_OK                                 equ 200
 HTTP_UNAUTHORIZED                       equ 401
@@ -64,7 +66,7 @@ struct network_context
         ctx_url                 rb 512 + CTX_PATH_SIZE  ; homeserver_url + ctx_path
         ctx_auth                rb 1024
         ctx_path                rb CTX_PATH_SIZE
-        ctx_body                rb 8192
+        ctx_body                rb CTX_BODY_SIZE
         ctx_event_id            rb EVENT_ID_MAX_LEN
         ctx_scratch             rb EVENT_ID_MAX_LEN
         ctx_arena               json_arena
@@ -1902,6 +1904,7 @@ matrix_send_message:
         xor      edx, edx
         call     append_message_content
         pop      eax
+        jc       .too_long
         cmp      byte [eax + ActionJob.event_id], 0
         jne      .reply
         mov      esi, json_send_p3
@@ -1938,10 +1941,12 @@ matrix_send_message:
         push     eax
         mov      edx, str_edit_fallback
         call     append_message_content
+        jc       .edit_too_long
         mov      esi, json_edit_p2
         call     copy_asciiz
         xor      edx, edx
         call     append_message_content
+        jc       .edit_too_long
         mov      esi, json_edit_p3
         call     copy_asciiz
         pop      eax
@@ -1951,6 +1956,14 @@ matrix_send_message:
         call     copy_asciiz
 
         jmp      .body_done
+
+.edit_too_long:
+        pop      eax
+
+.too_long:
+        DEBUGF   1, " . message too long to send\n"
+        mov      eax, -1
+        ret
 
 ; a file: no markdown
 .file:
@@ -2039,14 +2052,30 @@ matrix_send_message:
 ;? Appends a message's msgtype, body and formatted_body (from md_html_buf),   ;;
 ;? with the prefix before each text.                                          ;;
 ;;----------------------------------------------------------------------------;;
-;> IN : edi = destination                                                     ;;
+;> IN : edi = destination, in send_context's ctx_body                         ;;
 ;>      ebx = message text                                                    ;;
 ;>      ebp = its length, in bytes                                            ;;
 ;>      edx = ASCIIZ prefix, or 0 for none                                    ;;
 ;< OUT: edi = advanced past the written bytes                                 ;;
+;<      CF = 1 if it does not fit, then nothing is written                    ;;
 ;? Clobbers eax, ecx, esi.                                                    ;;
 ;;============================================================================;;
 append_message_content:
+; an edit writes the content twice, so a long one may not fit
+        mov      esi, ebx
+        mov      ecx, ebp
+        call     json_escaped_length
+        push     eax
+        mov      esi, md_html_buf
+        mov      ecx, [md_html_len]
+        call     json_escaped_length
+        pop      ecx
+        add      eax, ecx
+        add      eax, edi
+        add      eax, SEND_BODY_TAIL
+        cmp      eax, send_context + network_context.ctx_body + CTX_BODY_SIZE
+        ja       .too_long
+
         mov      esi, json_send_p1
         call     copy_asciiz
         call     .prefix
@@ -2059,6 +2088,11 @@ append_message_content:
         mov      esi, md_html_buf
         mov      ecx, [md_html_len]
         call     append_json_escaped
+        clc
+        ret
+
+.too_long:
+        stc
         ret
 
 .prefix:

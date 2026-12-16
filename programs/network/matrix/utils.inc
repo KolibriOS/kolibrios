@@ -112,6 +112,54 @@ append_json_escaped:
 
 
 ;;============================================================================;;
+; json_escaped_length ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Counts the bytes append_json_escaped writes for a byte string.             ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = source pointer                                                  ;;
+;>      ecx = source length                                                   ;;
+;< OUT: eax = escaped length, in bytes                                        ;;
+;? Clobbers ecx, esi.                                                         ;;
+;;============================================================================;;
+json_escaped_length:
+        push     edx
+        xor      edx, edx
+        test     ecx, ecx
+        jz       .done
+
+.loop:
+        lodsb
+        cmp      al, '"'
+        je       .two
+        cmp      al, '\'
+        je       .two
+        cmp      al, 0x1F
+        ja       .one
+        cmp      al, 0x0A
+        je       .two
+        cmp      al, 0x0D
+        je       .two
+        cmp      al, 0x09
+        je       .two
+        jmp      .next                     ; other control bytes are dropped
+
+.two:
+        inc      edx
+
+.one:
+        inc      edx
+
+.next:
+        dec      ecx
+        jnz      .loop
+
+.done:
+        mov      eax, edx
+        pop      edx
+        ret
+
+
+;;============================================================================;;
 ; copy_asciiz ;///////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Copies a NUL-terminated string to a destination buffer.                    ;;
