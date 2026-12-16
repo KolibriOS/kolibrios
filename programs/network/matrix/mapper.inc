@@ -693,7 +693,7 @@ room_is_encrypted:
 is_known_encrypted_room:
         push     ecx edx esi edi ebp
         mov      edi, eax                           ; the ID we are looking for
-        mov      esi, encrypted_room_ids
+        mov      esi, [encrypted_room_ids]
         mov      ecx, [encrypted_room_count]
         test     ecx, ecx
         jz       .not_found
@@ -713,7 +713,7 @@ is_known_encrypted_room:
         jmp      .strcmp
 
 .next_id:
-        add      esi, ROOM_ID_MAX_LEN
+        add      esi, ENCRYPTED_ROOM_ID_SIZE
         dec      ecx
         jnz      .id_scan
 
@@ -731,8 +731,8 @@ is_known_encrypted_room:
 ;;============================================================================;;
 ; remember_encrypted_room ;///////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Adds a room ID to the list of rooms dropped for being encrypted. Does      ;;
-;? nothing if the list is full or the ID is too long to store.                ;;
+;? Adds a room ID to the list of rooms dropped for being encrypted, growing  ;;
+;? the list if it is full. If that fails, sets encrypted_room_lost.           ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = pointer to ASCIIZ room ID                                       ;;
 ;< OUT: none                                                                  ;;
@@ -743,17 +743,31 @@ remember_encrypted_room:
         mov      esi, eax
 
         call     strlen_asciiz
-        cmp      eax, ROOM_ID_MAX_LEN - 1
-        ja       .done
+        cmp      eax, ENCRYPTED_ROOM_ID_SIZE - 1
+        ja       .lost
 
-        mov      ecx, [encrypted_room_count]
-        cmp      ecx, ENCRYPTED_ROOM_CAPACITY
-        jae      .done
+        mov      ebp, [encrypted_room_count]
+        cmp      ebp, [encrypted_room_slots]
+        jb       .store
 
-        imul     edi, ecx, ROOM_ID_MAX_LEN
-        add      edi, encrypted_room_ids
+        lea      ecx, [ebp + ENCRYPTED_ROOM_GROW]
+        imul     ecx, ENCRYPTED_ROOM_ID_SIZE
+        mcall    SF_SYS_MISC, SSF_MEM_REALLOC, ecx, [encrypted_room_ids]
+        test     eax, eax
+        jz       .lost
+        mov      [encrypted_room_ids], eax
+        add      dword [encrypted_room_slots], ENCRYPTED_ROOM_GROW
+
+.store:
+        imul     edi, ebp, ENCRYPTED_ROOM_ID_SIZE
+        add      edi, [encrypted_room_ids]
         call     copy_asciiz
         inc      dword [encrypted_room_count]
+        jmp      .done
+
+.lost:
+        DEBUGF   1, " !Error: failed to remember an encrypted room\n"
+        mov      dword [encrypted_room_lost], 1
 
 .done:
         popa
@@ -2550,7 +2564,10 @@ map_rooms_from_sync:
         test     ebx, ebx
         jnz      .have_room
 
-; new room?
+; new room? it could be an encrypted one we failed to remember
+        cmp      dword [encrypted_room_lost], 0
+        jne      .room_full
+
         mov      ebx, [esi + json_object_entry.value]           ; this room's object
         mov      eax, [room_count]
         cmp      eax, ROOM_ARRAY_CAPACITY
@@ -2912,7 +2929,7 @@ map_rooms_from_sync:
         ret
 
 .room_full:
-        DEBUGF   1, " . room_array is full, dropping room\n"
+        DEBUGF   1, " . room limit reached, dropping room\n"
         mov      dword [room_limit_hit], 1
         jmp      .next_room
 

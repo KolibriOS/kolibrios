@@ -67,7 +67,8 @@ ROOM_ID_MAX_LEN                         equ 128
 ROOM_NAME_MAX_LEN                       equ 128
 ROOM_TOPIC_MAX_LEN                      equ 256
 ROOM_ARRAY_CAPACITY                     equ 100
-ENCRYPTED_ROOM_CAPACITY                 equ 100
+ENCRYPTED_ROOM_GROW                     equ 64      ; slots added when the list is full
+ENCRYPTED_ROOM_ID_SIZE                  equ 256
 EVENT_ID_MAX_LEN                        equ 64
 MEDIA_SERVER_MAX                        equ 255     ; mxc://server/id
 MEDIA_ID_MAX                            equ 255
@@ -1271,7 +1272,10 @@ sync_error                      dd SYNC_ERR_NONE
 sync_fail_count                 dd 0
 sync_retry_delay                dd SYNC_RETRY_MIN
 room_limit_hit                  dd 0
+encrypted_room_ids              dd 0                    ; allocated, grows
 encrypted_room_count            dd 0
+encrypted_room_slots            dd 0
+encrypted_room_lost             dd 0                    ; 1: one could not be stored
 wait_ticks                      dd 0
 
 timezone_offset_min             dd TIMEZONE_OFFSET_MIN
@@ -1684,7 +1688,6 @@ transfer_header_ok              dd ?                                    ; 1: sta
 upload_buf                      rb UPLOAD_CHUNK                         ; the transfer worker's, for uploads
 upload_wait_start               dd ?                                    ; when the body was sent, in ticks
 save_name                       rb FILE_NAME_MAX + 1
-encrypted_room_ids              rb ROOM_ID_MAX_LEN * ENCRYPTED_ROOM_CAPACITY
 
 md_html_buf                     rb MD_HTML_BUF_SIZE
 
