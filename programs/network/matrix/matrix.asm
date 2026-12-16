@@ -608,9 +608,7 @@ mouse:
         cmp      dword [mouse_prev_scroll], 0
         je       .wheel_chat_persist
 
-        mov      dword [pag_chain_count], 0
-        mov      dword [auto_pag_count], 0
-        call     maybe_enqueue_pagination
+        call     scroll_load_older
 
 .wheel_chat_persist:
         push     eax
@@ -685,10 +683,7 @@ mouse:
         cmp      dword [mouse_prev_scroll], 0
         je       .no_pag_trigger
 
-        mov      dword [pag_chain_count], 0
-        mov      dword [auto_pag_count], 0
-
-        call     maybe_enqueue_pagination
+        call     scroll_load_older
 
 .no_pag_trigger:
 ; save room scroll_offset

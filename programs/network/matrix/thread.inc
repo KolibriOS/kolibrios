@@ -417,7 +417,10 @@ start_pag_worker:
 ;;============================================================================;;
 ; maybe_enqueue_pagination ;//////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Checks the active room and enqueues a pagination job if appropriate.       ;;
+;? Checks the active room and enqueues a pagination job if appropriate. Call  ;;
+;? it under state_lock.                                                       ;;
+;;----------------------------------------------------------------------------;;
+;? Clobbers eax.                                                              ;;
 ;;============================================================================;;
 maybe_enqueue_pagination:
         push     ebx
@@ -446,6 +449,25 @@ maybe_enqueue_pagination:
 
 .done:
         pop      ebx
+        ret
+
+
+;;============================================================================;;
+; scroll_load_older ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Loads older messages when the user has scrolled to the top.                ;;
+;;----------------------------------------------------------------------------;;
+;< OUT: none                                                                  ;;
+;? Preserves all registers.                                                   ;;
+;;============================================================================;;
+scroll_load_older:
+        pushad
+        mov      dword [pag_chain_count], 0
+        mov      dword [auto_pag_count], 0
+        call     acquire_state_lock
+        call     maybe_enqueue_pagination
+        call     release_state_lock
+        popad
         ret
 
 
