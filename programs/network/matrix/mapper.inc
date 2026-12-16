@@ -2545,6 +2545,41 @@ strip_reply_fallback:
 
 
 ;;============================================================================;;
+; timeline_is_limited ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Tells whether the server left out messages between the last sync and this  ;;
+;? one's timeline.                                                            ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = json_value* (the room object)                                   ;;
+;< OUT: eax = 1 if so, 0 if not                                               ;;
+;;============================================================================;;
+timeline_is_limited:
+        push     ebx edx
+        mov      eax, key_timeline
+        call     get_json_key_value
+        test     edx, edx
+        jz       .no
+        mov      ebx, edx
+        mov      eax, key_limited
+        call     get_json_key_value
+        test     edx, edx
+        jz       .no
+        cmp      dword [edx + json_value.type], json_boolean
+        jne      .no
+        cmp      dword [edx + json_value.u_length], 0       ; its value
+        je       .no
+        mov      eax, 1
+        jmp      .done
+
+.no:
+        xor      eax, eax
+
+.done:
+        pop      edx ebx
+        ret
+
+
+;;============================================================================;;
 ; map_rooms_from_sync ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Maps data from a /sync response to application-specific structures.        ;;
@@ -2708,14 +2743,22 @@ map_rooms_from_sync:
         jmp      .name_lookup
 
 .have_room:
-        cmp      dword [sync_unreadable], SYNC_START_OVER_AFTER
-        jb       @f
-        call     clear_room_history
-
-  @@:
         mov      ebp, ebx                                       ; the existing slot
         mov      ebx, [esi + json_object_entry.value]           ; this room's object
         mov      [map_room_obj], ebx
+
+; a gap after the messages we have: keep only what follows it
+        cmp      dword [sync_unreadable], SYNC_START_OVER_AFTER
+        jae      .clear_history
+        call     timeline_is_limited
+        test     eax, eax
+        jz       .name_lookup
+        DEBUGF   1, " . sync: missed messages, history cleared\n"
+
+.clear_history:
+        xchg     ebx, ebp
+        call     clear_room_history
+        xchg     ebx, ebp
 
 .name_lookup:
 
