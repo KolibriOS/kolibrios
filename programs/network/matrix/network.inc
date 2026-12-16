@@ -17,8 +17,8 @@ end virtual
 
 RESPONSE_SIZE_SYNC                      equ 16 * 1024 * 1024
 RESPONSE_SIZE_SEND                      equ 16 * 1024
-RESPONSE_SIZE_PAG                       equ 512 * 1024
-SYNC_RELEASE_MIN                        equ 1024 * 1024         ; arena use that makes a sync give its memory back
+RESPONSE_SIZE_PAG                       equ 8 * 1024 * 1024     ; fits 30 events of the maximum size
+BUFFER_RELEASE_MIN                      equ 1024 * 1024         ; arena use that makes a context give its memory back
 
 ; api_get/api_post/api_put result codes
 API_OK                                  equ 0
@@ -1068,6 +1068,8 @@ process_pagination:
         jmp      .done
 
 .done:
+        mov      ebp, pag_context
+        call     release_buffers
         add      esp, sizeof.pag_locals
         pop      edi esi ebx
         pop      ebp
@@ -1711,7 +1713,8 @@ matrix_sync:
 
         pop      eax
         cinvoke  json_value_free_ex, sync_context + network_context.ctx_json_settings, eax
-        call     release_sync_memory
+        mov      ebp, sync_context
+        call     release_buffers
         mov      dword [initial_sync_done], 1
         xor      eax, eax
         ret
@@ -1720,53 +1723,54 @@ matrix_sync:
         DEBUGF   1, " . sync mapping skipped, room_count=%d\n", [room_count]
         pop      eax
         cinvoke  json_value_free_ex, sync_context + network_context.ctx_json_settings, eax
-        call     release_sync_memory
+        mov      ebp, sync_context
+        call     release_buffers
         mov      dword [initial_sync_done], 1
         xor      eax, eax
         ret
 
 
 ;;============================================================================;;
-; release_sync_memory ;///////////////////////////////////////////////////////;;
+; release_buffers ;///////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? After a large sync, replaces the sync response buffer and JSON arena with  ;;
-;? freshly reserved blocks. Reserved pages take no memory until written, so   ;;
-;? the memory that sync touched goes back to the system.                      ;;
+;? After a large response, replaces a context's response buffer and JSON      ;;
+;? arena with freshly reserved blocks. Reserved pages take no memory until    ;;
+;? written, so the memory that response touched goes back to the system.      ;;
 ;;----------------------------------------------------------------------------;;
-;> IN : none                                                                  ;;
+;> IN : ebp = network_context*                                                ;;
 ;< OUT: none                                                                  ;;
 ;;============================================================================;;
-release_sync_memory:
+release_buffers:
         pusha
 
-        mov      eax, dword [sync_context + network_context.ctx_arena + json_arena.ar_cur]
-        sub      eax, dword [sync_context + network_context.ctx_arena + json_arena.ar_base]
-        cmp      eax, SYNC_RELEASE_MIN
+        mov      eax, [ebp + network_context.ctx_arena + json_arena.ar_cur]
+        sub      eax, [ebp + network_context.ctx_arena + json_arena.ar_base]
+        cmp      eax, BUFFER_RELEASE_MIN
         jb       .done
 
 ; response buffer: reserve the new block first, so a failure keeps the old one
-        mov      ecx, dword [sync_context + network_context.ctx_response_size]
+        mov      ecx, [ebp + network_context.ctx_response_size]
         mcall    SF_SYS_MISC, SSF_MEM_ALLOC, ecx
         test     eax, eax
         jz       .done
-        xchg     eax, dword [sync_context + network_context.ctx_response_ptr]
+        xchg     eax, [ebp + network_context.ctx_response_ptr]
         mov      ecx, eax
         mcall    SF_SYS_MISC, SSF_MEM_FREE, ecx
 
 ; JSON arena, the same way
-        mov      esi, dword [sync_context + network_context.ctx_arena + json_arena.ar_end]
-        sub      esi, dword [sync_context + network_context.ctx_arena + json_arena.ar_base]
+        mov      esi, [ebp + network_context.ctx_arena + json_arena.ar_end]
+        sub      esi, [ebp + network_context.ctx_arena + json_arena.ar_base]
         mcall    SF_SYS_MISC, SSF_MEM_ALLOC, esi
         test     eax, eax
         jz       .done
-        mov      ecx, dword [sync_context + network_context.ctx_arena + json_arena.ar_base]
-        mov      dword [sync_context + network_context.ctx_arena + json_arena.ar_base], eax
-        mov      dword [sync_context + network_context.ctx_arena + json_arena.ar_cur], eax
+        mov      ecx, [ebp + network_context.ctx_arena + json_arena.ar_base]
+        mov      [ebp + network_context.ctx_arena + json_arena.ar_base], eax
+        mov      [ebp + network_context.ctx_arena + json_arena.ar_cur], eax
         add      eax, esi
-        mov      dword [sync_context + network_context.ctx_arena + json_arena.ar_end], eax
+        mov      [ebp + network_context.ctx_arena + json_arena.ar_end], eax
         mcall    SF_SYS_MISC, SSF_MEM_FREE, ecx
 
-        DEBUGF   1, " . released the memory of a large sync\n"
+        DEBUGF   1, " . released the memory of a large response\n"
 
 .done:
         popa

@@ -21,7 +21,7 @@ version                                 equ '0.1b'
 
 JSON_ARENA_SIZE_SYNC                    equ 32 * 1024 * 1024    ; the parse tree needs about 2x the JSON size
 JSON_ARENA_SIZE_SEND                    equ 64 * 1024
-JSON_ARENA_SIZE_PAG                     equ 512 * 1024
+JSON_ARENA_SIZE_PAG                     equ 32 * 1024 * 1024
 JSON_ARENA_SIZE_TRANSFER                equ 16 * 1024
 SYNC_WORKER_STACK_SIZE                  equ 16384 * 4
 PAG_WORKER_STACK_SIZE                   equ 16384 * 4
