@@ -262,6 +262,7 @@ api_get:
         jnz      .got_connection
 
         DEBUGF   1, " . api_get: stale id, reopening\n"
+        invoke   HTTP_free, [ebp + network_context.ctx_http_id]  ; closes it if still open
         mov      dword [ebp + network_context.ctx_http_id], 0
 
 .open_fresh:
@@ -399,6 +400,7 @@ api_post:
         jnz      .got_connection
 
         DEBUGF   1, " . api_post: stale id, reopening\n"
+        invoke   HTTP_free, [ebp + network_context.ctx_http_id]  ; closes it if still open
         mov      dword [ebp + network_context.ctx_http_id], 0
         mov      dword [post_frame.reused], 0
 
@@ -545,6 +547,7 @@ api_put:
         jnz      .got_connection
 
         DEBUGF   1, " . api_put: stale id, reopening\n"
+        invoke   HTTP_free, [ebp + network_context.ctx_http_id]  ; closes it if still open
         mov      dword [ebp + network_context.ctx_http_id], 0
         mov      dword [put_frame.reused], 0
 
