@@ -639,7 +639,6 @@ tup.append_table(extra_files, {
  {"kolibrios/media/zsea/plugins/convert.obj", VAR_PROGS .. "/media/zsea/plugins/convert/convert.obj"},
  {"kolibrios/media/zsea/plugins/rotate.obj", VAR_PROGS .. "/media/zsea/plugins/rotate/rotate.obj"},
  {"kolibrios/media/zsea/plugins/scaling.obj", VAR_PROGS .. "/media/zsea/plugins/scaling/scaling.obj"},
- {"kolibrios/network/matrix", VAR_PROGS .. "/network/matrix/matrix"},
  {"kolibrios/utils/AMDtemp", VAR_PROGS .. "/system/amd_temp_view/AMDtemp"},
  {"kolibrios/utils/fspeed", VAR_PROGS .. "/testing/fspeed/fspeed"},
  {"kolibrios/utils/mgb", VAR_PROGS .. "/testing/mgb/mgb"},
@@ -838,6 +837,7 @@ if tup.getconfig('NO_FASM') ~= 'full' and tup.getconfig('NO_GCC') ~= 'full' then
     {"kolibrios/certs/cacert.pem", SRC_PROGS .. "/develop/libraries/kos_mbedtls/cacert.pem"},
     {"kolibrios/lib/mbedtls.obj", VAR_PROGS .. "/develop/libraries/kos_mbedtls/library/mbedtls.obj"},
     {"kolibrios/lib/json.obj", VAR_PROGS .. "/develop/libraries/json/json.obj"},
+    {"kolibrios/network/matrix", VAR_PROGS .. "/network/matrix/matrix"}, -- needs json.obj
   })
 end
 if tup.getconfig('NO_NASM') ~= 'full' then
