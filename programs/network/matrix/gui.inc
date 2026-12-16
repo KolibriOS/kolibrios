@@ -2659,8 +2659,8 @@ message_is_ours:
 ;;============================================================================;;
 ; message_sender_name ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? The name shown for a message's sender: "You" for our own, else the         ;;
-;? display name in the room, else the MXID.                                   ;;
+;? The name shown for a message's sender, our own too: the display name in    ;;
+;? the room, else the MXID.                                                   ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Message*                                                        ;;
 ;>      eax = Room* the message is in                                         ;;
@@ -2669,14 +2669,6 @@ message_is_ours:
 ;;============================================================================;;
 message_sender_name:
         push     eax ecx
-        mov      ecx, eax
-        call     message_is_ours
-        mov      edx, str_you
-        mov      esi, str_you.size
-        test     eax, eax
-        jnz      .done
-
-        mov      eax, ecx
         mov      edx, [ebx + Message.sender_ptr]
         mov      ecx, [ebx + Message.sender_len]
         dec      ecx                                            ; drop NUL
