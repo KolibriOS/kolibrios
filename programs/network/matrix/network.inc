@@ -1097,9 +1097,21 @@ discover_homeserver:
         test     edx, edx
         jz       .parse_fail
 
-; copy base_url into homeserver_url
+; only https://, the password goes there; else keep the fallback
         mov      esi, [edx + json_value.u_ptr]
         mov      ecx, [edx + json_value.u_length]
+        cmp      ecx, str_https_prefix.size
+        jbe      .parse_fail
+        mov      eax, [esi]
+        or       eax, 0x20202020                        ; the scheme may be in capitals
+        cmp      eax, 'http'
+        jne      .parse_fail
+        mov      eax, [esi + 4]
+        or       al, 0x20
+        cmp      eax, 's://'
+        jne      .parse_fail
+
+; copy base_url into homeserver_url
         cmp      ecx, 255
         jbe      @f
         mov      ecx, 255
