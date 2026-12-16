@@ -227,6 +227,85 @@ remove_room_from_array:
 
 
 ;;============================================================================;;
+; clear_room_history ;////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Removes a room's messages, except local echoes, so that its history loads  ;;
+;? again from the next prev_batch. The caller must hold state_lock.           ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Room*                                                           ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+clear_room_history:
+        pushad
+        mov      ecx, [ebx + Room.msg_count]
+        mov      esi, ecx
+        imul     esi, sizeof.Message
+        add      esi, [ebx + Room.msg_array]
+
+; from the last message back
+.next:
+        dec      ecx
+        js       .messages_done
+        sub      esi, sizeof.Message
+        test     dword [esi + Message.flags], MESSAGE_FLAG_PENDING
+        jnz      .next
+        call     remove_message
+        jmp      .next
+
+.messages_done:
+        mov      dword [ebx + Room.prev_batch_len], 0
+        mov      byte  [ebx + Room.prev_batch], 0
+        mov      dword [ebx + Room.pag_state], 0
+        mov      dword [ebx + Room.scroll_offset], ROOM_SCROLL_BOTTOM
+        cmp      ebx, [active_room_ptr]
+        jne      .done
+
+; the redraw loads the open room's history
+        mov      dword [chat_scroll_offset], CHAT_SCROLL_BOTTOM
+        mov      dword [auto_pag_count], 0
+        mov      dword [pag_chain_count], 0
+
+.done:
+        popad
+        ret
+
+
+;;============================================================================;;
+; remove_missing_rooms ;//////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Removes the rooms that are not in a sync response's rooms.join. The caller ;;
+;? must hold state_lock.                                                      ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = json_value* (the join object)                                   ;;
+;< OUT: none                                                                  ;;
+;;============================================================================;;
+remove_missing_rooms:
+        pushad
+        mov      ebp, eax
+        mov      esi, [room_count]
+
+; from the last room back: removing one moves those after it
+.next:
+        dec      esi
+        js       .done
+        mov      edi, esi
+        imul     edi, sizeof.Room
+        add      edi, room_array
+        mov      ebx, ebp
+        lea      eax, [edi + Room.id]
+        call     get_json_key_value
+        test     edx, edx
+        jnz      .next
+        mov      ebx, edi
+        call     remove_room
+        jmp      .next
+
+.done:
+        popad
+        ret
+
+
+;;============================================================================;;
 ; find_message_by_body ;//////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Finds a message in a room by its body pointer, which identifies a drawn    ;;

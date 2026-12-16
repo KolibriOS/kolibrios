@@ -2616,6 +2616,12 @@ map_rooms_from_sync:
         test     ecx, ecx
         jz       .nothing_to_map
 
+; started over: the response has every room we are in
+        cmp      dword [sync_unreadable], SYNC_START_OVER_AFTER
+        jb       .room_loop
+        DEBUGF   1, " . sync: starting over with %d rooms\n", ecx
+        call     remove_missing_rooms
+
 .room_loop:
         DEBUGF   1, " . room_loop iter, remaining=%d\n", ecx
 
@@ -2702,6 +2708,11 @@ map_rooms_from_sync:
         jmp      .name_lookup
 
 .have_room:
+        cmp      dword [sync_unreadable], SYNC_START_OVER_AFTER
+        jb       @f
+        call     clear_room_history
+
+  @@:
         mov      ebp, ebx                                       ; the existing slot
         mov      ebx, [esi + json_object_entry.value]           ; this room's object
         mov      [map_room_obj], ebx

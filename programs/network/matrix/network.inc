@@ -848,6 +848,14 @@ process_pagination:
         cmp      dword [ebx + Room.pag_state], 1
         jne      .abort_apply_unlock
 
+; was its history cleared while we were fetching?
+        lea      esi, [ebx + Room.prev_batch]
+        mov      edi, pag_current_prev_batch
+        mov      ecx, [ebx + Room.prev_batch_len]
+        inc      ecx
+        repe     cmpsb
+        jne      .abort_apply_unlock
+
         mov      [pframe.room_ptr], ebx
 
 ; if chunk is empty, just skip
@@ -1061,7 +1069,7 @@ process_pagination:
         jmp      .abort_idle
 
 .abort_apply_unlock:
-; room was removed while we were fetching
+; room was removed or cleared while we were fetching
         call     release_state_lock
         mov      eax, [pframe.json_root]
         cinvoke  json_value_free_ex, pag_context + network_context.ctx_json_settings, eax
@@ -1581,6 +1589,8 @@ matrix_media_config:
 ; matrix_sync ;///////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Fetches room updates and events from the server.                           ;;
+;? After SYNC_START_OVER_AFTER responses in a row that could not be read, it  ;;
+;? starts over: all rooms again, without messages (they load as history).     ;;
 ;;----------------------------------------------------------------------------;;
 ;< OUT: eax = SYNC_ERR_NONE on success                                        ;;
 ;<            SYNC_ERR_NETWORK if the request failed                          ;;
@@ -1594,6 +1604,11 @@ matrix_sync:
 
         mov      esi, str_sync_path_p1
         call     copy_asciiz
+
+; starting over?
+        mov      esi, filter_body_rooms
+        cmp      dword [sync_unreadable], SYNC_START_OVER_AFTER
+        jae      @f
 
 ; the first sync uses the lighter filter, if it was uploaded
         mov      esi, filter_id_buf
@@ -1611,6 +1626,8 @@ matrix_sync:
 
         cmp      dword [initial_sync_done], 0
         je       @f
+        cmp      dword [sync_unreadable], SYNC_START_OVER_AFTER
+        jae      @f
         mov      esi, str_sync_path_p3
         call     copy_asciiz
 
@@ -1642,6 +1659,11 @@ matrix_sync:
 
 .too_large:
         mov      eax, SYNC_ERR_TOO_LARGE
+
+.unreadable:
+        inc      dword [sync_unreadable]
+        mov      ebp, sync_context
+        call     release_buffers
         ret
 
 .fetch_ok:
@@ -1656,12 +1678,11 @@ matrix_sync:
 
         DEBUGF   1, " . failed to parse sync JSON\n"
         mov      eax, SYNC_ERR_BAD_JSON
-        ret
+        jmp      .unreadable
 
 .arena_full:
         DEBUGF   1, " . sync JSON does not fit the arena\n"
-        mov      eax, SYNC_ERR_TOO_LARGE
-        ret
+        jmp      .too_large
 
 .parse_ok:
         push     eax
@@ -1706,6 +1727,7 @@ matrix_sync:
 
   @@:
         call     open_first_room
+        mov      dword [sync_unreadable], 0
         call     release_state_lock
         test     eax, eax
         jnz      .map_failed

@@ -55,6 +55,7 @@ SYNC_RETRY_MIN                          equ 100
 SYNC_RETRY_MAX                          equ 3000
 SYNC_RETRY_SLICE                        equ 10
 SYNC_NET_ERR_SHOW_AFTER                 equ 2       ; consecutive failures
+SYNC_START_OVER_AFTER                   equ 2       ; consecutive responses that could not be read
 
 ; sync error codes, shown in the room status strip
 SYNC_ERR_NONE                           equ 0
@@ -1267,6 +1268,7 @@ sync_worker_alive               dd 0
 sync_worker_tid                 dd 0
 sync_error                      dd SYNC_ERR_NONE
 sync_fail_count                 dd 0
+sync_unreadable                 dd 0                    ; responses in a row that could not be read
 sync_retry_delay                dd SYNC_RETRY_MIN
 room_limit_hit                  dd 0
 encrypted_room_ids              dd 0                    ; allocated, grows
@@ -1489,6 +1491,8 @@ szZ json_empty_object,          '{}'
 
 ; first sync
 szZ filter_body_initial,        '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"include_leave":false,"ephemeral":{"types":[]},"account_data":{"types":["m.fully_read"]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.member","m.room.encryption","m.room.power_levels","m.room.create"]},"timeline":{"limit":5,"unread_thread_notifications":true}}}'
+; starting over: every room, no messages
+szZ filter_body_rooms,          '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"include_leave":false,"ephemeral":{"types":[]},"account_data":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.member","m.room.encryption","m.room.power_levels","m.room.create"]},"timeline":{"limit":1,"types":[],"unread_thread_notifications":true}}}'
 ; later syncs
 szZ filter_body,                '{"presence":{"types":[]},"account_data":{"types":[]},"room":{"include_leave":false,"ephemeral":{"types":["m.receipt"]},"account_data":{"types":["m.fully_read"]},"state":{"lazy_load_members":true,"types":["m.room.name","m.room.topic","m.room.member","m.room.encryption","m.room.power_levels","m.room.create"]},"timeline":{"limit":20,"unread_thread_notifications":true}}}'
 
