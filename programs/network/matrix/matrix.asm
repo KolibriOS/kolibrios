@@ -250,7 +250,8 @@ START:
 
         DEBUGF   1,  "ok\n"
 
-        mcall    SF_SET_EVENTS_MASK, EVM_REDRAW or EVM_KEY or EVM_BUTTON or EVM_MOUSE
+; no mouse events while inactive
+        mcall    SF_SET_EVENTS_MASK, EVM_REDRAW or EVM_KEY or EVM_BUTTON or EVM_MOUSE or EVM_MOUSE_FILTER
 
         call     theme_init
         call     window_fit_screen

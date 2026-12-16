@@ -303,6 +303,12 @@ define_window:
         call     window_is_active
         mov      edx, [window_was_active]
         mov      [window_was_active], eax
+
+; inactive, we get no mouse events to take the hand cursor back
+        test     eax, eax
+        jnz      @f
+        call     set_cursor                                     ; eax = 0: the arrow
+  @@:
         xor      ecx, ecx
         xchg     ecx, [redraw_from_event]
         test     ecx, ecx
@@ -2403,11 +2409,13 @@ link_at_mouse:
 ;;----------------------------------------------------------------------------;;
 ;? Shows the hand cursor while the mouse is over a link, a download button    ;;
 ;? or the "Load older messages" strip, the arrow otherwise. The arrow while   ;;
-;? a dialog covers the chat.                                                  ;;
+;? a dialog covers the chat or the window is inactive.                        ;;
 ;;============================================================================;;
 update_link_cursor:
         pushad
         xor      eax, eax
+        cmp      dword [window_was_active], 0
+        je       @f
         cmp      dword [dialog_kind], DLG_NONE
         jne      @f
         call     link_at_mouse
@@ -2424,7 +2432,23 @@ update_link_cursor:
         mov      eax, [cursor_hand]
 
   @@:
-; only call the kernel when it changes: setting redraws the pointer
+        call     set_cursor
+        popad
+        ret
+
+
+;;============================================================================;;
+; set_cursor ;////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Sets our window's cursor. Calls the kernel only when it changes: setting   ;;
+;? redraws the pointer.                                                       ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = cursor handle, or 0 for the arrow                               ;;
+;< OUT: none                                                                  ;;
+;? Preserves all registers.                                                   ;;
+;;============================================================================;;
+set_cursor:
+        pushad
         cmp      eax, [cursor_shown]
         je       .done
         mov      [cursor_shown], eax
