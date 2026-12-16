@@ -523,7 +523,7 @@ text_first_line:
 ;;----------------------------------------------------------------------------;;
 ;> IN : esi = source ASCIIZ                                                   ;;
 ;>      edi = destination buffer                                              ;;
-;< OUT: edi advanced past the trailing NUL                                    ;;
+;< OUT: edi = the trailing NUL, as copy_asciiz leaves it                      ;;
 ;;============================================================================;;
 url_escape:
         push    eax ebx
@@ -584,7 +584,6 @@ url_escape:
 
 .done:
         mov     byte [edi], 0
-        inc     edi
         pop     ebx eax
         ret
 

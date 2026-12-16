@@ -25,7 +25,7 @@ API_OK                                  equ 0
 API_ERR                                 equ -1
 API_ERR_TOO_LARGE                       equ -2      ; response does not fit the buffer
 
-CTX_PATH_SIZE                           equ 2048    ; fits a 128-char UTF-8 room alias, escaped
+CTX_PATH_SIZE                           equ 2560    ; fits a room ID and a 511-char token, escaped
 CTX_BODY_SIZE                           equ 8192
 SEND_BODY_TAIL                          equ 1024    ; JSON around a message's content and after it
 
@@ -732,13 +732,13 @@ process_pagination:
         call     copy_asciiz
 
         mov      esi, [pframe.room_id_ptr]
-        call     copy_asciiz
+        call     url_escape
 
         mov      esi, str_messages_path_p2
         call     copy_asciiz
 
         mov      esi, pag_current_prev_batch
-        call     copy_asciiz
+        call     url_escape
 
         mov      esi, str_messages_path_p3
         call     copy_asciiz
@@ -1437,7 +1437,7 @@ matrix_upload_filter:
         call     copy_asciiz
 
         mov      esi, user_id_buf
-        call     copy_asciiz
+        call     url_escape
 
         mov      esi, str_filter_path_p2
         call     copy_asciiz
@@ -1623,7 +1623,7 @@ matrix_sync:
         mov      esi, filter_id_initial
 
   @@:
-        call     copy_asciiz
+        call     url_escape
 
         mov      esi, str_sync_path_p2
         call     copy_asciiz
@@ -1634,7 +1634,7 @@ matrix_sync:
         call     copy_asciiz
 
         mov      esi, next_batch_buf
-        call     copy_asciiz
+        call     url_escape
 
   @@:
         mov      ebp, sync_context
@@ -1823,7 +1823,6 @@ matrix_send_receipt:
         call     copy_asciiz
         mov      esi, receipt_room_id
         call     url_escape
-        dec      edi                                ; back over the NUL
         mov      esi, str_receipt_path_p2
         call     copy_asciiz
         mov      esi, receipt_event_id
@@ -1906,7 +1905,7 @@ matrix_send_message:
         call     copy_asciiz
 
         lea      esi, [ebx + ActionJob.room_id]
-        call     copy_asciiz
+        call     url_escape
 
         mov      esi, str_send_path_p2
         call     copy_asciiz
@@ -2335,14 +2334,13 @@ matrix_redact_event:
         mov      esi, str_send_path_p1
         call     copy_asciiz
         pop      esi                                            ; room ID
-        call     copy_asciiz
+        call     url_escape
         mov      esi, str_redact_path_p2
         call     copy_asciiz
 
 ; room version 3 event IDs are plain base64, with "/" and "+"
         pop      esi
         call     url_escape
-        dec      edi                                            ; back onto its NUL
         mov      byte [edi], '/'
         inc      edi
         inc      dword [redact_txn_counter]
@@ -2392,7 +2390,7 @@ matrix_leave_room:
         call     copy_asciiz
 
         pop      esi
-        call     copy_asciiz
+        call     url_escape
 
         mov      esi, str_leave_path_p2
         call     copy_asciiz
@@ -2449,7 +2447,7 @@ matrix_forget_room:
         call     copy_asciiz
 
         pop      esi
-        call     copy_asciiz
+        call     url_escape
 
         mov      esi, str_forget_path_p2
         call     copy_asciiz
