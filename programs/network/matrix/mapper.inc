@@ -1514,6 +1514,8 @@ apply_matrix_event:
         call    find_message_by_event_id
         test    ebx, ebx
         jz      .done
+        test    dword [ebx + Message.flags], MESSAGE_FLAG_DELETED
+        jnz     .done                                   ; stays deleted
 
         push    ebx                                     ; save target Message*
 
@@ -1644,6 +1646,8 @@ apply_matrix_event:
         jz      .done
 
         mov     ecx, [edx + json_value.u_length]
+        test    ecx, ecx
+        jz      .done
         cmp     ecx, EVENT_ID_MAX_LEN - 1
         ja      .done
         mov     esi, [edx + json_value.u_ptr]
@@ -1727,6 +1731,8 @@ apply_matrix_event:
 
         mov     eax, [edx + json_value.u_ptr]
         mov     ecx, [edx + json_value.u_length]
+        cmp     ecx, USER_ID_MAX                        ; copied to fixed buffers later
+        ja      .msg_drop
         mov     [esp + Message.sender_ptr], eax
         mov     [esp + Message.sender_len], ecx
 

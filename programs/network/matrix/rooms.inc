@@ -270,6 +270,8 @@ find_message_by_body:
 ;;============================================================================;;
 find_message_by_event_id:
         push     ecx esi edi ebp
+        cmp      byte [eax], 0                       ; a local echo has no ID yet
+        je       .not_found
         mov      edi, eax                            ; the event_id
         mov      esi, [ebx + Room.msg_array]
         mov      ecx, [ebx + Room.msg_count]

@@ -70,6 +70,7 @@ ROOM_ARRAY_CAPACITY                     equ 100
 ENCRYPTED_ROOM_GROW                     equ 64      ; slots added when the list is full
 ENCRYPTED_ROOM_ID_SIZE                  equ 256
 EVENT_ID_MAX_LEN                        equ 64
+USER_ID_MAX                             equ 255
 MEDIA_SERVER_MAX                        equ 255     ; mxc://server/id
 MEDIA_ID_MAX                            equ 255
 FILE_NAME_MAX                           equ 255
