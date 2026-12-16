@@ -746,12 +746,12 @@ dialog_mouse_dispatch:
         jmp      mainloop
 
 room_clicked:
-        movzx    eax, ah                        ; save clicked room index
+        movzx    eax, ah                        ; the room's button number
         sub      eax, ROOM_BUTTON_ID_BASE
         push     eax
         call     acquire_state_lock
         pop      eax
-        call     find_room_by_index
+        call     find_room_by_button
         test     ebx, ebx
         jz       .not_found
 
@@ -1257,12 +1257,13 @@ current_window                  dd 0
 active_room                     dd 0
 active_room_ptr                 dd 0
 room_count                      dd 0
+last_room_button                dd -1                   ; number given to the newest room
 initial_sync_done               dd 0
 state_lock                      dd 0
 sync_dirty                      dd 0
 sync_dirty_sidebar              dd 0
-input_dirty                     dd 0        ; 1: full redraw
-badge_reserve                   dd 0        ; sidebar: pixels taken by the unread badge
+input_dirty                     dd 0                    ; 1: full redraw
+badge_reserve                   dd 0                    ; sidebar: pixels taken by the unread badge
 sync_stop                       dd 0
 sync_worker_alive               dd 0
 sync_worker_tid                 dd 0

@@ -80,6 +80,77 @@ find_room_by_index:
 
 
 ;;============================================================================;;
+; new_room_button ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Picks a button number no room has. Numbers are reused as late as possible, ;;
+;? so a click on a removed room's button does not open another room. The      ;;
+;? caller must hold state_lock.                                               ;;
+;;----------------------------------------------------------------------------;;
+;> IN : none                                                                  ;;
+;< OUT: edx = the number, below ROOM_ARRAY_CAPACITY                           ;;
+;;============================================================================;;
+new_room_button:
+        push     ebx ecx
+        mov      edx, [last_room_button]
+
+.next:
+        inc      edx
+        cmp      edx, ROOM_ARRAY_CAPACITY
+        jb       @f
+        xor      edx, edx
+
+  @@:
+        mov      ebx, room_array
+        mov      ecx, [room_count]
+
+.scan:
+        test     ecx, ecx
+        jz       .done
+        cmp      [ebx + Room.button], edx
+        je       .next
+        add      ebx, sizeof.Room
+        dec      ecx
+        jmp      .scan
+
+.done:
+        mov      [last_room_button], edx
+        pop      ecx ebx
+        ret
+
+
+;;============================================================================;;
+; find_room_by_button ;///////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Finds a room by its button number.                                         ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = button number                                                   ;;
+;< OUT: ebx = Room* if found, else 0                                          ;;
+;<      eax = its index in room_array                                         ;;
+;;============================================================================;;
+find_room_by_button:
+        push     ecx
+        mov      ecx, eax
+        mov      ebx, room_array
+        xor      eax, eax
+
+.scan:
+        cmp      eax, [room_count]
+        jae      .not_found
+        cmp      [ebx + Room.button], ecx
+        je       .done
+        add      ebx, sizeof.Room
+        inc      eax
+        jmp      .scan
+
+.not_found:
+        xor      ebx, ebx
+
+.done:
+        pop      ecx
+        ret
+
+
+;;============================================================================;;
 ; remove_room ;///////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Removes a room and keeps the active room selection valid. If the active    ;;

@@ -1627,7 +1627,6 @@ draw_sidebar_rooms:
 ; Y of the first room, shifted up by the current scroll offset
         mov      edi, [sidebar_list_top]
         sub      edi, [sidebar_scrollbar.position]
-        xor      ebp, ebp
 
 .draw_rooms:
         pusha
@@ -1653,7 +1652,7 @@ draw_sidebar_rooms:
         mov      ecx, edi
         shl      ecx, 16
         add      ecx, SIDEBAR_BUTTON_H
-        mov      edx, ebp
+        mov      edx, [ebx + Room.button]
         add      edx, ROOM_BUTTON_ID_BASE
         mcall    SF_DEFINE_BUTTON, <WIN_MARGIN + SIDEBAR_CONTENT_MARGIN, SIDEBAR_BUTTON_W>, ecx, edx, esi
         pop      ebx
@@ -1718,7 +1717,6 @@ draw_sidebar_rooms:
 
         add      ebx, sizeof.Room
         add      edi, SIDEBAR_BUTTON_H
-        inc      ebp
         dec      ecx
         jnz      .draw_rooms
 

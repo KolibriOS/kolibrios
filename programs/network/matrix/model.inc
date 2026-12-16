@@ -86,6 +86,7 @@ ends
 struct Room
         id              rb ROOM_ID_MAX_LEN
         id_len          dd ?
+        button          dd ?                    ; its sidebar button's ID, less ROOM_BUTTON_ID_BASE
         name            rb ROOM_NAME_MAX_LEN
         name_len        dd ?
         topic           rb ROOM_TOPIC_MAX_LEN

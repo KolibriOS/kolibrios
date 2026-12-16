@@ -2702,10 +2702,12 @@ map_rooms_from_sync:
 
         mov      [map_room_obj], ebx
 
+        call     new_room_button
         inc      dword [room_count]
         imul     eax, sizeof.Room
         add      eax, room_array
         mov      ebp, eax                                       ; the slot to fill
+        mov      [ebp + Room.button], edx
 
 ; store room ID
         mov      eax, [esi + json_object_entry.name]
