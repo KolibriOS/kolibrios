@@ -498,7 +498,8 @@ release_action_queue_lock:
 ;;============================================================================;;
 ; action_worker_thread ;//////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Runs the user's requests (ActionJob) one at a time, in queue order.        ;;
+;? Runs the user's requests (ActionJob) one at a time, in queue order. Once   ;;
+;? action_stop is set and the queue is empty, logs out and stops.             ;;
 ;;============================================================================;;
 action_worker_thread:
         DEBUGF   1, " . action worker started\n"
@@ -510,9 +511,6 @@ action_worker_thread:
         mov      dword [action_worker_stack], STACK_CANARY
 
   @@:
-        cmp      dword [action_stop], 0
-        jnz      .done
-
 ; copy the job out under the queue lock
         call     acquire_action_queue_lock
         mov      eax, [action_queue_head]
@@ -529,60 +527,59 @@ action_worker_thread:
         inc      eax
         and      eax, ACTION_QUEUE_CAP - 1
         mov      [action_queue_head], eax
-        mov      dword [action_busy], 1
         call     release_action_queue_lock
 
         mov      eax, [action_current.kind]
         cmp      eax, ACTION_SEND
         jne      @f
         call     action_send
-        jmp      .job_done
+        jmp      .loop
 
   @@:
         cmp      eax, ACTION_DELETE
         jne      @f
         call     action_delete
-        jmp      .job_done
+        jmp      .loop
 
   @@:
         cmp      eax, ACTION_JOIN
         jne      @f
         call     action_join
-        jmp      .job_done
+        jmp      .loop
 
   @@:
         cmp      eax, ACTION_LEAVE
         jne      @f
         call     action_leave
-        jmp      .job_done
+        jmp      .loop
 
   @@:
         cmp      eax, ACTION_LOGIN
         jne      @f
         call     action_login
-        jmp      .job_done
+        jmp      .loop
 
   @@:
         cmp      eax, ACTION_EDIT
         jne      @f
         call     action_edit
-        jmp      .job_done
+        jmp      .loop
 
   @@:
         cmp      eax, ACTION_SEND_FILE
-        jne      .job_done
+        jne      .loop
         call     action_send_file
-
-.job_done:
-        mov      dword [action_busy], 0
         jmp      .loop
 
 .idle:
         call     release_action_queue_lock
+        cmp      dword [action_stop], 0
+        jne      .done
         mcall    SF_SLEEP, 1
         jmp      .loop
 
 .done:
+        call     matrix_logout
         DEBUGF   1, " . action worker stopped\n"
         mov      dword [action_worker_alive], 0
         mov      dword [action_worker_tid], 0
@@ -619,26 +616,32 @@ start_action_worker:
 
 
 ;;============================================================================;;
-; action_idle ;///////////////////////////////////////////////////////////////;;
+; terminate_workers ;/////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Checks whether the action worker has no job left (or isn't running).       ;;
-;;----------------------------------------------------------------------------;;
-;< OUT: eax = 0 if idle                                                       ;;
+;? Ends the workers that did not stop by themselves, so that none outlives    ;;
+;? the main thread.                                                           ;;
 ;;============================================================================;;
-action_idle:
-        xor      eax, eax
-        cmp      dword [action_worker_alive], 0
-        je       .done
-        push     ebx
-        call     acquire_action_queue_lock
-        mov      eax, [action_queue_head]
-        sub      eax, [action_queue_tail]
-        or       eax, [action_busy]
-        call     release_action_queue_lock
-        pop      ebx
+terminate_workers:
+        pushad
+        mov      esi, .tids
+        mov      edi, 4
 
-.done:
+.next:
+        lodsd
+        mov      ecx, [eax]
+        test     ecx, ecx
+        jz       @f
+        DEBUGF   1, " . ending worker, tid=%d\n", ecx
+        mcall    SF_SYSTEM, SSF_TERMINATE_THREAD_ID, ecx
+
+  @@:
+        dec      edi
+        jnz      .next
+        popad
         ret
+
+align 4
+.tids   dd       sync_worker_tid, pag_worker_tid, action_worker_tid, transfer_worker_tid
 
 
 ;;============================================================================;;

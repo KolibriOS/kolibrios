@@ -56,6 +56,7 @@ SYNC_RETRY_MAX                          equ 3000
 SYNC_RETRY_SLICE                        equ 10
 SYNC_NET_ERR_SHOW_AFTER                 equ 2       ; consecutive failures
 SYNC_START_OVER_AFTER                   equ 2       ; consecutive responses that could not be read
+EXIT_WAIT_MAX                           equ 1500    ; for the workers to stop, in 1/100 s
 
 ; sync error codes, shown in the room status strip
 SYNC_ERR_NONE                           equ 0
@@ -785,42 +786,27 @@ room_clicked:
         jmp      mainloop
 
 exit:
-        DEBUGF   1, " . stopping sync worker (alive=%d)\n", [sync_worker_alive]
+        DEBUGF   1, " . stopping the workers\n"
         mov      dword [sync_stop], 1
+        mov      dword [action_stop], 1
         mov      dword [wait_ticks], 0
 
 ; workers abort their own requests on sync_stop
-; the action worker stops once the queued sends are out
+; the action worker sends what is queued, then logs out
 .wait_worker:
-        cmp      dword [action_stop], 0
-        jne      @f
-        call     action_idle
-        test     eax, eax
-        jnz      .still_waiting
-        mov      dword [action_stop], 1
-
-  @@:
-        cmp      dword [sync_worker_alive], 0
-        jne      .still_waiting
-        cmp      dword [pag_worker_alive], 0
-        jne      .still_waiting
-        cmp      dword [transfer_worker_alive], 0
-        jne      .still_waiting
-        cmp      dword [action_worker_alive], 0
-        je       .worker_stopped
-
-.still_waiting:
+        mov      eax, [sync_worker_alive]
+        or       eax, [pag_worker_alive]
+        or       eax, [transfer_worker_alive]
+        or       eax, [action_worker_alive]
+        jz       .worker_stopped
         mcall    SF_SLEEP, 1
         inc      dword [wait_ticks]
-        cmp      dword [wait_ticks], 1000
+        cmp      dword [wait_ticks], EXIT_WAIT_MAX
         jb       .wait_worker
-        DEBUGF   1, " ! workers didn't exit, proceeding anyway\n"
-        mov      dword [action_stop], 1
+        DEBUGF   1, " ! workers didn't exit, ending them\n"
+        call     terminate_workers
 
 .worker_stopped:
-        mcall    SF_SLEEP, 1
-        mcall    SF_SLEEP, 1
-        call     matrix_logout
         mcall    SF_TERMINATE_PROCESS
 
 
@@ -1297,7 +1283,6 @@ action_worker_tid               dd 0
 action_queue_head               dd 0
 action_queue_tail               dd 0
 action_queue_lock               dd 0
-action_busy                     dd 0        ; 1 while the worker runs a job
 action_result                   dd 0
 action_result_ready             dd 0        ; 1: action_result is new
 dialog_busy                     dd 0
