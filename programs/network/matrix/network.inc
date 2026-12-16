@@ -248,11 +248,13 @@ api_get:
         mov      [get_frame.add_header], ecx
         mov      dword [get_frame.resp_len], 0
         mov      dword [ebp + network_context.ctx_http_status], 0
+        mov      dword [get_frame.reused], 0
 
 ; try existing connection first
         mov      edx, [ebp + network_context.ctx_http_id]
         test     edx, edx
         jz       .open_fresh
+        mov      dword [get_frame.reused], 1
 
         mov      eax, [get_frame.path]
         mov      ebx, [get_frame.add_header]
@@ -264,6 +266,7 @@ api_get:
         DEBUGF   1, " . api_get: stale id, reopening\n"
         invoke   HTTP_free, [ebp + network_context.ctx_http_id]  ; closes it if still open
         mov      dword [ebp + network_context.ctx_http_id], 0
+        mov      dword [get_frame.reused], 0
 
 .open_fresh:
         mov      eax, [get_frame.path]
@@ -293,7 +296,18 @@ api_get:
         jnz      .check_status
 
         DEBUGF   1, " . api_get: transfer incomplete, flags = 0x%x\n", [edx + http_msg.flags]
-        jmp      .cleanup
+
+; retry a reused connection once, unless it timed out
+        test     [edx + http_msg.flags], FLAG_TIMEOUT_ERROR
+        jnz      .cleanup
+        xor      eax, eax
+        xchg     eax, [get_frame.reused]
+        test     eax, eax
+        jz       .cleanup
+        DEBUGF   1, " . api_get: kept-alive connection was closed, retrying\n"
+        invoke   HTTP_free, edx
+        mov      dword [ebp + network_context.ctx_http_id], 0
+        jmp      .open_fresh
 
 .check_status:
         call     tz_from_http
