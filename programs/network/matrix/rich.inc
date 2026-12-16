@@ -14,6 +14,7 @@
 ;;----------------------------------------------------------------------------;;
 ;? Records the span of text between the previous style boundary and the       ;;
 ;? current scan position, tagging it with the style currently in effect.      ;;
+;? The last slot takes the rest of the text, as plain: only runs are drawn.   ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx              = current scan position                              ;;
 ;>      md_run_start     = start offset of the run                            ;;
@@ -31,7 +32,7 @@ md_emit_run:
 
         mov     edi, [style_run_count]
         cmp     edi, MAX_STYLE_RUNS
-        jae     @f
+        jae     .extend_last
 
         imul    edi, sizeof.style_run
         add     edi, style_runs
@@ -42,9 +43,66 @@ md_emit_run:
         mov     [edi + style_run.style], eax
 
         inc     dword [style_run_count]
+        cmp     dword [style_run_count], MAX_STYLE_RUNS
+        jne     @f
+        mov     [edi + style_run.style], STYLE_PLAIN
 
 @@:
         pop     edi ecx eax
+        ret
+
+.extend_last:
+        mov     edi, style_runs + sizeof.style_run * (MAX_STYLE_RUNS - 1)
+        mov     ecx, ebx
+        sub     ecx, [edi + style_run.offset]
+        mov     [edi + style_run.length], ecx
+        jmp     @b
+
+
+;;============================================================================;;
+; md_is_escape ;//////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Tells whether the backslash at the scan position escapes the next          ;;
+;? character: only ASCII punctuation, and not in code. Else it is text, as in ;;
+;? C:\Users.                                                                  ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = body base ptr                                                   ;;
+;>      ebx = offset of the backslash                                         ;;
+;>      ecx = body length                                                     ;;
+;>      edx = current style bitmask                                           ;;
+;< OUT: eax = 1 if it does, 0 if not                                          ;;
+;;============================================================================;;
+md_is_escape:
+        test    edx, STYLE_CODE
+        jnz     .no
+        lea     eax, [ebx + 1]
+        cmp     eax, ecx
+        jae     .no
+
+        mov     al, [esi + eax]
+        cmp     al, '!'
+        jb      .no
+        cmp     al, '/'
+        jbe     .yes
+        cmp     al, ':'
+        jb      .no
+        cmp     al, '@'
+        jbe     .yes
+        cmp     al, '['
+        jb      .no
+        cmp     al, '`'
+        jbe     .yes
+        cmp     al, '{'
+        jb      .no
+        cmp     al, '~'
+        ja      .no
+
+.yes:
+        mov     eax, 1
+        ret
+
+.no:
+        xor     eax, eax
         ret
 
 
@@ -149,12 +207,14 @@ parse_markdown:
 ; backslash escape
         cmp     al, '\'
         jne     .check_bold
+        mov     edx, [md_current_style]
+        call    md_is_escape
+        test    eax, eax
+        jz      .advance_one
 
         call    md_emit_run
         inc     ebx
         mov     [md_run_start], ebx
-        cmp     ebx, ecx
-        jae     .finalize
         inc     ebx
         jmp     .loop
 
@@ -586,10 +646,12 @@ markdown_render_out:
 ; \escape
         cmp     al, '\'
         jne     .check_bold
+        mov     edx, [md_out_style]
+        call    md_is_escape
+        test    eax, eax
+        jz      .literal
 
         inc     ebx
-        cmp     ebx, ecx
-        jae     .flush_url
         movzx   eax, byte [esi + ebx]
         call    md_emit_html_byte
         inc     ebx

@@ -252,7 +252,7 @@ STYLE_STRIKE                            equ 4
 STYLE_URL                               equ 8
 STYLE_MENTION                           equ 16
 STYLE_MENTION_OWN                       equ 32
-MAX_STYLE_RUNS                          equ 32
+MAX_STYLE_RUNS                          equ 128
 
 
 ;; --- text ellipsis ---
