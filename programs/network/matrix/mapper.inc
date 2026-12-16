@@ -228,236 +228,191 @@ json_repair_surrogates:
 ;;============================================================================;;
 ; add_member ;////////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Adds or updates a member mapping.                                          ;;
+;? Stores a member's display name (map_mxid, map_name) in a room, and grows   ;;
+;? the room's array if it is full. The caller must hold state_lock.           ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebp = Room*                                                           ;;
+;>      edx = 1 to replace a name we have, 0 to keep it                       ;;
+;< OUT: none                                                                  ;;
 ;;============================================================================;;
-struct add_member_locals
-        target          dd ?            ; Member*
-ends
-
 add_member:
-        push    ebp
-        mov     ebp, esp
-        push    ebx ecx edx esi edi
-        sub     esp, sizeof.add_member_locals
+        push     eax ebx ecx edx esi edi
 
-        virtual at esp
-          aml add_member_locals
-        end virtual
+; guard against empty and oversized strings
+        mov      ecx, [map_mxid_len]
+        dec      ecx
+        cmp      ecx, MEMBER_STR_MAX - 1
+        jae      .done
+        mov      ecx, [map_name_len]
+        dec      ecx
+        cmp      ecx, MEMBER_STR_MAX - 1
+        jae      .done
 
-; guard against oversized strings
-        cmp     dword [map_mxid_len], MEMBER_STR_MAX - 1
-        ja      .done
-        cmp     dword [map_name_len], MEMBER_STR_MAX - 1
-        ja      .done
-        cmp     dword [map_mxid_len], 0
-        je      .done
-        cmp     dword [map_name_len], 0
-        je      .done
+        mov      eax, ebp
+        mov      esi, [map_mxid_ptr]
+        mov      ecx, [map_mxid_len]
+        call     find_member
+        test     eax, eax
+        jz       .new
+        test     edx, edx
+        jz       .done
+        mov      ebx, eax
+        jmp      .write_name
 
-; search for existing MXID
-        mov     esi, member_table
-        mov     ecx, MEMBER_CAPACITY
+.new:
+        mov      eax, [ebp + Room.member_count]
+        cmp      eax, [ebp + Room.member_slots]
+        jb       .have_slot
 
-.search:
-        cmp     dword [esi + Member.used], 0
-        jz      .search_next
+        lea      ecx, [eax + MEMBER_GROW]
+        imul     ecx, sizeof.Member
+        mcall    SF_SYS_MISC, SSF_MEM_REALLOC, ecx, [ebp + Room.members]
+        test     eax, eax
+        jz       .done
+        mov      [ebp + Room.members], eax
+        add      dword [ebp + Room.member_slots], MEMBER_GROW
 
-        mov     eax, [map_mxid_len]
-        cmp     [esi + Member.mxid_len], eax
-        jne     .search_next
+.have_slot:
+        imul     ebx, [ebp + Room.member_count], sizeof.Member
+        add      ebx, [ebp + Room.members]
+        inc      dword [ebp + Room.member_count]
 
-        push    esi ecx
-        lea     edi, [esi + Member.mxid]
-        mov     esi, [map_mxid_ptr]
-        mov     ecx, eax
+        mov      ecx, [map_mxid_len]
+        mov      [ebx + Member.mxid_len], ecx
+        mov      esi, [map_mxid_ptr]
+        lea      edi, [ebx + Member.mxid]
         cld
-        repe    cmpsb
-        pop     ecx esi
-        jne     .search_next
-
-; overwrite the name
-        mov     [aml.target], esi
-        jmp     .write_name
-
-.search_next:
-        add     esi, sizeof.Member
-        dec     ecx
-        jnz     .search
-
-; find first free slot
-        mov     esi, member_table
-        mov     ecx, MEMBER_CAPACITY
-
-.find_free:
-        cmp     dword [esi + Member.used], 0
-        jz      .use_free
-        add     esi, sizeof.Member
-        dec     ecx
-        jnz     .find_free
-        jmp     .done                           ; table full
-
-.use_free:
-        mov     dword [esi + Member.used], 1
-        mov     [aml.target], esi
-
-; write MXID
-        mov     edi, [aml.target]
-        mov     ecx, [map_mxid_len]
-        mov     [edi + Member.mxid_len], ecx
-        mov     esi, [map_mxid_ptr]
-        lea     ebx, [edi + Member.mxid]
-        push    edi
-        mov     edi, ebx
-        cld
-        rep     movsb
-        mov     byte [edi], 0
-        pop     edi
+        rep      movsb
+        mov      byte [edi], 0
 
 .write_name:
-        mov     edi, [aml.target]
-        mov     ecx, [map_name_len]
-        mov     [edi + Member.name_len], ecx
-        mov     esi, [map_name_ptr]
-        lea     ebx, [edi + Member.name]
-        push    edi
-        mov     edi, ebx
+        mov      ecx, [map_name_len]
+        mov      [ebx + Member.name_len], ecx
+        mov      esi, [map_name_ptr]
+        lea      edi, [ebx + Member.name]
         cld
-        rep     movsb
-        mov     byte [edi], 0
-        pop     edi
+        rep      movsb
+        mov      byte [edi], 0
 
 .done:
-        add     esp, sizeof.add_member_locals
-        pop     edi esi edx ecx ebx
-        pop     ebp
+        pop      edi esi edx ecx ebx eax
         ret
 
 
 ;;============================================================================;;
 ; find_member ;///////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Looks up a member by MXID in the global table.                             ;;
+;? Looks up a room's member by MXID. The caller must hold state_lock.         ;;
 ;;----------------------------------------------------------------------------;;
-;> IN : esi = MXID ptr                                                        ;;
+;> IN : eax = Room*                                                           ;;
+;>      esi = MXID pointer                                                    ;;
 ;>      ecx = MXID length (excluding NUL)                                     ;;
-;< OUT: eax = Member* on success, 0 if not found                              ;;
+;< OUT: eax = Member*, or 0 if not found                                      ;;
 ;;============================================================================;;
 find_member:
-        push    ebx ecx edx esi edi
-
-        mov     edi, esi
-        mov     edx, ecx
-
-        mov     esi, member_table
-        mov     ecx, MEMBER_CAPACITY
-
-.scan:
-        cmp     dword [esi + Member.used], 0
-        jz      .next
-        cmp     [esi + Member.mxid_len], edx
-        jne     .next
-
-; cmpsb moves edi too: the next member is compared from the MXID's start
-        push    esi edi ecx
-        lea     esi, [esi + Member.mxid]
-        mov     ecx, edx
-        cld
-        repe    cmpsb
-        pop     ecx edi esi
-        jne     .next
-
-        mov     eax, esi
-        pop     edi esi edx ecx ebx
-        ret
+        push     ebx edx esi edi
+        mov      ebx, [eax + Room.member_count]
+        mov      eax, [eax + Room.members]
+        mov      edx, esi
 
 .next:
-        add     esi, sizeof.Member
-        dec     ecx
-        jnz     .scan
+        dec      ebx
+        js       .not_found
+        cmp      [eax + Member.mxid_len], ecx
+        jne      .skip
+        push     ecx
+        mov      esi, edx
+        lea      edi, [eax + Member.mxid]
+        cld
+        repe     cmpsb
+        pop      ecx
+        je       .done
 
-        xor     eax, eax
-        pop     edi esi edx ecx ebx
+.skip:
+        add      eax, sizeof.Member
+        jmp      .next
+
+.not_found:
+        xor      eax, eax
+
+.done:
+        pop      edi esi edx ebx
         ret
 
 
 ;;============================================================================;;
 ; map_member_events ;/////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Scans a state.events array for m.room.member events, and adds them to the  ;;
-;? global member table.                                                       ;;
+;? Stores the display names that an array of events sets with m.room.member   ;;
+;? in a room. The caller must hold state_lock.                                ;;
 ;;----------------------------------------------------------------------------;;
-;> IN : eax = json_value* (state.events array)                                ;;
+;> IN : ebp = Room*                                                           ;;
+;>      eax = json_value* (array of events)                                   ;;
+;>      edx = 1 to replace the names we have, 0 to keep them                  ;;
 ;< OUT: none                                                                  ;;
 ;;============================================================================;;
 map_member_events:
-        push    ebx ecx edx esi edi ebp
+        push     ebx ecx edx esi edi
+        mov      edi, edx
 
-        cmp     dword [eax + json_value.type], json_array
-        jne     .done
-
-        mov     ecx, [eax + json_value.u_length]
-        test    ecx, ecx
-        jz      .done
-
-        mov     esi, [eax + json_value.u_ptr]
+        cmp      dword [eax + json_value.type], json_array
+        jne      .done
+        mov      ecx, [eax + json_value.u_length]
+        mov      esi, [eax + json_value.u_ptr]
+        test     ecx, ecx
+        jz       .done
 
 .event_loop:
-        push    ecx esi
-
-        mov     ebx, [esi]                              ; event object
+        push     ecx
 
 ; type == "m.room.member" ?
-        mov     eax, key_type
-        call    get_json_key_value
-        test    edx, edx
-        jz      .next
+        mov      ebx, [esi]                             ; event object
+        mov      eax, key_type
+        call     get_json_key_value
+        test     edx, edx
+        jz       .next
+        mov      eax, str_m_room_member
+        call     json_cmp_asciiz
+        test     eax, eax
+        jz       .next
 
-        mov     eax, str_m_room_member
-        call    json_cmp_asciiz
-        test    eax, eax
-        jz      .next
+; state_key is the MXID
+        mov      ebx, [esi]
+        mov      eax, key_state_key
+        call     get_json_string
+        test     edx, edx
+        jz       .next
+        mov      eax, [edx + json_value.u_ptr]
+        mov      [map_mxid_ptr], eax
+        mov      eax, [edx + json_value.u_length]
+        mov      [map_mxid_len], eax
 
-; get state_key (the MXID)
-        mov     ebx, [esi]
-        mov     eax, key_state_key
-        call    get_json_string
-        test    edx, edx
-        jz      .next
+        mov      ebx, [esi]
+        mov      eax, key_content
+        call     get_json_key_value
+        test     edx, edx
+        jz       .next
+        mov      ebx, edx
+        mov      eax, key_displayname
+        call     get_json_string
+        test     edx, edx
+        jz       .next
+        mov      eax, [edx + json_value.u_ptr]
+        mov      [map_name_ptr], eax
+        mov      eax, [edx + json_value.u_length]
+        mov      [map_name_len], eax
 
-        mov     eax, [edx + json_value.u_ptr]
-        mov     [map_mxid_ptr], eax
-        mov     eax, [edx + json_value.u_length]
-        mov     [map_mxid_len], eax
-
-; get content
-        mov     ebx, [esi]
-        mov     eax, key_content
-        call    get_json_key_value
-        test    edx, edx
-        jz      .next
-
-        mov     ebx, edx
-        mov     eax, key_displayname
-        call    get_json_string
-        test    edx, edx
-        jz      .next
-
-; get displayname value
-        mov     eax, [edx + json_value.u_ptr]
-        mov     [map_name_ptr], eax
-        mov     eax, [edx + json_value.u_length]
-        mov     [map_name_len], eax
-
-        call    add_member
+        mov      edx, edi
+        call     add_member
 
 .next:
-        pop     esi ecx
-        add     esi, 4
-        dec     ecx
-        jnz     .event_loop
+        pop      ecx
+        add      esi, 4
+        dec      ecx
+        jnz      .event_loop
 
 .done:
-        pop     ebp edi esi edx ecx ebx
+        pop      edi esi edx ecx ebx
         ret
 
 
@@ -2742,6 +2697,9 @@ map_rooms_from_sync:
         mov      byte  [ebp + Room.last_event_id], 0
         mov      byte  [ebp + Room.read_event_id], 0
         mov      dword [ebp + Room.last_event_ts], 0
+        mov      dword [ebp + Room.members], 0
+        mov      dword [ebp + Room.member_count], 0
+        mov      dword [ebp + Room.member_slots], 0
         jmp      .name_lookup
 
 .have_room:
@@ -2953,6 +2911,7 @@ map_rooms_from_sync:
         jz       .members_done
 
         mov      eax, edx
+        mov      edx, 1                         ; the current names
         call     map_member_events
 
 .members_done:

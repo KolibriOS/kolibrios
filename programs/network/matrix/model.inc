@@ -107,6 +107,9 @@ struct Room
         last_event_id   rb EVENT_ID_MAX_LEN     ; newest timeline event, the receipt target
         read_event_id   rb EVENT_ID_MAX_LEN     ; event of the last receipt sent
         last_event_ts   dd ?                    ; time of the newest timeline event, seconds
+        members         dd ?                    ; Member array, 0 if none
+        member_count    dd ?
+        member_slots    dd ?                    ; members that fit the array
 ends
 
 struct ActionJob                                ; a request for the action worker
@@ -123,8 +126,7 @@ struct ActionJob                                ; a request for the action worke
         media_mime      dd ?                    ; a file's MIME type, ASCIIZ
 ends
 
-struct Member
-        used            dd ?                    ; 0 = free slot, 1 = occupied
+struct Member                                   ; someone's display name in one room
         mxid_len        dd ?
         name_len        dd ?
         mxid            rb MEMBER_STR_MAX

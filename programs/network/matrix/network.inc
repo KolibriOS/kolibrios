@@ -858,6 +858,21 @@ process_pagination:
 
         mov      [pframe.room_ptr], ebx
 
+; the senders' names, from when these messages were sent: newer ones stay
+        mov      ebx, [pframe.json_root]
+        mov      eax, key_state
+        call     get_json_key_value
+        test     edx, edx
+        jz       @f
+        mov      eax, edx
+        mov      ecx, [pframe.room_ptr]
+        push     ebp
+        mov      ebp, ecx
+        xor      edx, edx
+        call     map_member_events
+        pop      ebp
+
+  @@:
 ; if chunk is empty, just skip
         mov      edx, [pframe.chunk]
         mov      ecx, [edx + json_value.u_length]

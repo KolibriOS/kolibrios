@@ -183,7 +183,7 @@ send_clicked:
         lea      esi, [ebx + Message.event_id]
         lea      edi, [ebp + ActionJob.event_id]
         call     copy_asciiz
-        call     message_sender_name                            ; eax = 1 if ours
+        call     message_is_ours
         test     eax, eax
         jnz      .reply_done
         mov      ecx, [ebx + Message.sender_len]                ; with its NUL
@@ -956,7 +956,7 @@ message_can_delete:
         jnz      .done
         cmp      byte [ebx + Message.event_id], 0
         je       .done
-        call     message_sender_name                            ; eax = 1 if ours
+        call     message_is_ours
 
 .done:
         pop      esi edx
@@ -1251,7 +1251,7 @@ notify_build_param:
 .sender:
 ; display name, else the MXID
         push     ebx
-        mov      ebx, eax
+        xchg     ebx, eax                                       ; ebx = Message*, eax = Room*
         call     message_sender_name
         mov      ecx, esi
         mov      esi, edx

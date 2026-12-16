@@ -219,7 +219,7 @@ remove_room:
 ;;============================================================================;;
 ; remove_room_from_array ;////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Frees a room's message storage and compacts it out of room_array.          ;;
+;? Frees a room's messages and members and compacts it out of room_array.     ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Room* to remove                                                 ;;
 ;< OUT: none                                                                  ;;
@@ -255,6 +255,14 @@ remove_room_from_array:
 
 .free_array:
         mov     edx, [ebx + Room.msg_array]
+        test    edx, edx
+        jz      .free_members
+        push    ebx
+        mcall   SF_SYS_MISC, SSF_MEM_FREE, edx
+        pop     ebx
+
+.free_members:
+        mov     edx, [ebx + Room.members]
         test    edx, edx
         jz      .shift
         push    ebx

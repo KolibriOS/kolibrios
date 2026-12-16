@@ -1358,6 +1358,7 @@ draw_compose_bar:
         push     ebx
         call     message_sender_color
         push     eax
+        mov      eax, [active_room_ptr]
         call     message_sender_name
         pop      ebx
         mov      eax, COMPOSE_NAME_CHARS
@@ -2616,7 +2617,7 @@ message_sender_color:
         mov      ebp, [color_txt_secondary]
         jle      .done
         call     hash_sender_color
-        call     message_sender_name                            ; eax = 1 if ours
+        call     message_is_ours
         test     eax, eax
         jz       .done
         mov      ebp, COLOR_TXT_ACCENT
@@ -2628,62 +2629,72 @@ message_sender_color:
 
 
 ;;============================================================================;;
+; message_is_ours ;///////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Tells whether the user sent a message.                                     ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = Message*                                                        ;;
+;< OUT: eax = 1 if so, 0 if not                                               ;;
+;;============================================================================;;
+message_is_ours:
+        push     ecx esi edi
+        xor      eax, eax
+        mov      ecx, [ebx + Message.sender_len]
+        dec      ecx                                            ; drop NUL
+        jle      .done
+        cmp      ecx, [user_id_len]
+        jne      .done
+        mov      esi, [ebx + Message.sender_ptr]
+        mov      edi, user_id_buf
+        cld
+        repe     cmpsb
+        jne      .done
+        inc      eax
+
+.done:
+        pop      edi esi ecx
+        ret
+
+
+;;============================================================================;;
 ; message_sender_name ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? The name shown for a message's sender: "You" for our own, else the         ;;
-;? member's display name, else the MXID.                                      ;;
+;? display name in the room, else the MXID.                                   ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Message*                                                        ;;
+;>      eax = Room* the message is in                                         ;;
 ;< OUT: edx = name pointer                                                    ;;
 ;<      esi = name length in bytes, 0 if the message has no sender            ;;
-;<      eax = 1 if it is our own message, 0 if not                            ;;
 ;;============================================================================;;
 message_sender_name:
-        push     ecx edi
-        xor      eax, eax
+        push     eax ecx
+        mov      ecx, eax
+        call     message_is_ours
+        mov      edx, str_you
+        mov      esi, str_you.size
+        test     eax, eax
+        jnz      .done
+
+        mov      eax, ecx
         mov      edx, [ebx + Message.sender_ptr]
-        mov      esi, [ebx + Message.sender_len]
-        dec      esi                                            ; drop NUL
+        mov      ecx, [ebx + Message.sender_len]
+        dec      ecx                                            ; drop NUL
         jg       @f
         xor      esi, esi
         jmp      .done
 
   @@:
-; ours?
-        cmp      esi, [user_id_len]
-        jne      .lookup
-        mov      ecx, esi
-        push     esi
-        mov      esi, edx
-        mov      edi, user_id_buf
-        cld
-        repe     cmpsb
-        pop      esi
-        jne      .lookup
-        mov      edx, str_you
-        mov      esi, str_you.size
-        inc      eax
-        jmp      .done
-
-.lookup:
-        mov      ecx, esi
         mov      esi, edx
         call     find_member
+        mov      esi, ecx                                       ; the MXID
         test     eax, eax
-        jz       .mxid
-        cmp      dword [eax + Member.name_len], 0
-        je       .mxid
+        jz       .done
         lea      edx, [eax + Member.name]
         mov      esi, [eax + Member.name_len]
-        xor      eax, eax
-        jmp      .done
-
-.mxid:
-        mov      esi, ecx                                       ; edx is still the MXID
-        xor      eax, eax
 
 .done:
-        pop      edi ecx
+        pop      ecx eax
         ret
 
 
@@ -2699,21 +2710,13 @@ message_sender_name:
 draw_sender:
         push    ebx esi edx ecx edi eax
 
-; colour from the MXID, the accent for our own
-        mov     eax, [ebx + Message.sender_ptr]
-        mov     [ds_sender_ptr], eax
-        mov     eax, [ebx + Message.sender_len]
-        dec     eax                                         ; drop trailing NUL
+        cmp     dword [ebx + Message.sender_len], 1         ; just the NUL
         jle     .done
-        mov     [ds_sender_len], eax
-        call    hash_sender_color
-
+        call    message_sender_color
+        mov     ebp, eax
+        mov     eax, [active_room_ptr]
         call    message_sender_name
-        test    eax, eax
-        jz      .have_name
-        mov     ebp, COLOR_TXT_ACCENT
 
-.have_name:
 ; leave room for the timestamp on the same line
         mov     eax, [chat_wrap_chars]
         sub     eax, SENDER_SUFFIX_CHARS + TIMESTAMP_GAP_CHARS
@@ -2767,6 +2770,7 @@ draw_reply_context:
         jz       .not_loaded
 
 ; the original's sender (at most 255 bytes, an MXID)
+        mov      eax, [active_room_ptr]
         call     message_sender_name
         mov      ecx, esi
         mov      esi, edx

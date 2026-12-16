@@ -129,7 +129,7 @@ MAX_PAG_CHAIN                           equ 5
 PAG_MIN_NEW_MESSAGES                    equ 5       ; fewer from a page: fetch the next one
 
 MEMBER_STR_MAX                          equ 96
-MEMBER_CAPACITY                         equ 200
+MEMBER_GROW                             equ 20      ; members added to a room's array at once
 
 MD_HTML_BUF_SIZE                        equ 8192
 SEND_INPUT_MAX                          equ 400
@@ -1469,7 +1469,7 @@ szZ str_sync_path_p3,           '&since='
 szZ str_send_path_p1,           '/_matrix/client/v3/rooms/'
 szZ str_send_path_p2,           '/send/m.room.message/'
 szZ str_messages_path_p2,       '/messages?from='
-szZ str_messages_path_p3,       '&dir=b&limit=30&filter=%7B%22types%22%3A%5B%22m.room.message%22%2C%22m.room.redaction%22%5D%7D'
+szZ str_messages_path_p3,       '&dir=b&limit=30&filter=%7B%22types%22%3A%5B%22m.room.message%22%2C%22m.room.redaction%22%5D%2C%22lazy_load_members%22%3Atrue%7D'
 szZ str_join_path,              '/_matrix/client/v3/join/'
 szZ str_leave_path_p2,          '/leave'
 szZ str_forget_path_p2,         '/forget'
@@ -1694,4 +1694,3 @@ thread_info                     process_information
 
 room_array                      rb sizeof.Room * ROOM_ARRAY_CAPACITY
 room_swap_tmp                   rb sizeof.Room
-member_table                    rb sizeof.Member * MEMBER_CAPACITY
