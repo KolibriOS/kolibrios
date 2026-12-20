@@ -4,9 +4,9 @@ struct  thread_data
                         rb 1024
         stack           rb 0
 
-        home_dir        rb 1024         ; home directory in which the user is locked, asciiz
-        work_dir        rb 1024         ; working directory, must at all times begin and end with a '/', asciiz
-        fpath           rb 1024*3       ; file path, combination of home_dir, work_dir and filename
+        home_dir        rb MAX_PATH     ; home directory in which the user is locked, asciiz
+        work_dir        rb MAX_PATH     ; working directory, must at all times begin and end with a '/', asciiz
+        fpath           rb MAX_PATH*3   ; file path, combination of home_dir, work_dir and filename
                                         ; Will also be used to temporarily store username
 
         type            db ?    ; ASCII/EBDIC/IMAGE/..
@@ -269,7 +269,7 @@ create_path:            ; combine home_dir and work_dir strings into fpath
 
         lea     edi, [ebp + thread_data.fpath]
         lea     esi, [ebp + thread_data.home_dir]
-        mov     ecx, 1024
+        mov     ecx, MAX_PATH
   .loop1:
         lodsb
         cmp     al, 0x20
@@ -284,7 +284,7 @@ create_path:            ; combine home_dir and work_dir strings into fpath
        @@:
 
         lea     esi, [ebp + thread_data.work_dir]
-        mov     ecx, 1024
+        mov     ecx, MAX_PATH
   .loop2:
         lodsb
         cmp     al, 0x20
@@ -429,7 +429,7 @@ cmdCDUP:
         je      .done                                   ; if so, we can't go up.
 
 ; find the end of asciiz string work_dir
-        mov     ecx, 1024
+        mov     ecx, MAX_PATH
         xor     al, al
         lea     edi, [ebp + thread_data.work_dir]
         repne   scasb
@@ -438,7 +438,7 @@ cmdCDUP:
 ; and now search backwards, for a '/'
         mov     al,'/'
         neg     ecx
-        add     ecx, 1024
+        add     ecx, MAX_PATH
         std
         repne   scasb
         cld
@@ -460,6 +460,8 @@ cmdCDUP:
 ; Change Working Directory.
 ;
 ;------------------------------------------------
+; thread_data.buffer is scratch: +0 command line, +MAX_PATH saved work_dir, +2*MAX_PATH FileInfoA
+
 align 4
 cmdCWD:
 
@@ -470,9 +472,18 @@ cmdCWD:
         sub     ecx, 4
         jbe     .err
 
+; Keep the current directory: the target is only checked after the new path
+; has been assembled, and a rejected CWD must not leave work_dir changed.
+        push    esi
+        lea     esi, [ebp + thread_data.work_dir]
+        lea     edi, [ebp + thread_data.buffer + MAX_PATH]
+        mov     ecx, MAX_PATH/4
+        rep movsd
+        pop     esi
+
 ; get ready to copy the path
         add     esi, 4
-        mov     ecx, 1024
+        mov     ecx, MAX_PATH
         lea     edi, [ebp + thread_data.work_dir]
 
 ; if received dir starts with '/', we will simply copy it
@@ -487,7 +498,7 @@ cmdCWD:
         dec     edi
 
 ; and now append work_dir with received string
-        mov     ecx, 1024
+        mov     ecx, MAX_PATH
 
 ; scan for end byte, or '.'
   .copyloop:
@@ -508,8 +519,40 @@ cmdCWD:
        @@:
         mov     byte [edi], 0
 
-; TODO: Check directory on disk
+; make sure the target exists and is a directory
+        call    create_path
 
+; FileInfoBlock is 25 bytes; 32 reserved bytes keep esp aligned
+        sub     esp, 32
+        mov     dword [esp + FileInfoBlock.Function], SSF_GET_INFO
+        mov     dword [esp + FileInfoBlock.Position], 0
+        mov     dword [esp + FileInfoBlock.Flags], 0
+        mov     dword [esp + FileInfoBlock.Count], 0
+        lea     eax, [ebp + thread_data.buffer + MAX_PATH*2]
+        mov     dword [esp + FileInfoBlock.Buffer], eax
+        mov     byte [esp + FileInfoBlock.FileName - 1], 0      ; path is a pointer
+        lea     eax, [ebp + thread_data.fpath]
+        mov     dword [esp + FileInfoBlock.FileName], eax
+        mov     ebx, esp
+        mcall   SF_FILE
+        add     esp, 32
+
+        test    eax, eax
+        jnz     .restore_dir                            ; not found
+        mov     al, byte [ebp + thread_data.buffer + MAX_PATH*2 + FileInfoA.Attributes]
+        and     al, FA_FOLDER or FA_LABEL
+        jz      .restore_dir                            ; exists, but is not a folder
+        jmp     .dir_ok
+
+; Rejected: put the previous directory back before answering
+  .restore_dir:
+        lea     esi, [ebp + thread_data.buffer + MAX_PATH]
+        lea     edi, [ebp + thread_data.work_dir]
+        mov     ecx, MAX_PATH/4
+        rep movsd
+        jmp     .err
+
+  .dir_ok:
 
 ; Print the new working dir on the console
         lea     eax, [ebp + thread_data.work_dir]
@@ -547,13 +590,13 @@ cmdDELE:
   @@:
         sub     ecx, edx                ; ecx = <path> length
         jb      .err                    ; command line shorter than prefix
-        cmp     ecx, 1024               ; <path> must fit the path buffer
+        cmp     ecx, MAX_PATH           ; <path> must fit the path buffer
         jae     .err
 
         call    create_path
         dec     edi
         lea     esi, [ebp + thread_data.buffer + edx]
-        mov     ecx, 1024
+        mov     ecx, MAX_PATH
         cmp     byte [esi], '/'
         jne     .loop
         inc     esi
@@ -951,7 +994,7 @@ cmdPWD:
 
         lea     edi, [ebp + thread_data.buffer+5]
         lea     esi, [ebp + thread_data.work_dir]
-        mov     ecx, 1024
+        mov     ecx, MAX_PATH
   .loop:
         lodsb
         or      al, al
@@ -1049,7 +1092,7 @@ cmdRETR:
         test    [ebp + thread_data.permissions], PERMISSION_READ
         jz      permission_denied
 
-        cmp     ecx, 1024 + 5
+        cmp     ecx, MAX_PATH + 5
         jae     .cannot_open
 
         sub     ecx, 5
@@ -1060,7 +1103,7 @@ cmdRETR:
         call    create_path
         dec     edi
         lea     esi, [ebp + thread_data.buffer + 5]
-        mov     ecx, 1024
+        mov     ecx, MAX_PATH
         cmp     byte [esi], '/'
         jne     .loop
         inc     esi
@@ -1151,7 +1194,7 @@ cmdSTOR:
 
         ;sendFTP " Ready to receive"
         ; open datasocket
-        cmp     ecx, 1024 + 5
+        cmp     ecx, MAX_PATH + 5
         jae     .cannot_open
 
         sub     ecx, 5
@@ -1163,7 +1206,7 @@ cmdSTOR:
         call    create_path
         dec     edi
         lea     esi, [ebp + thread_data.buffer + 5]
-        mov     ecx, 1024
+        mov     ecx, MAX_PATH
         cmp     byte [esi], '/'
         jne     .loop
         inc     esi
@@ -1434,7 +1477,7 @@ cmdMKD:
         test    [ebp + thread_data.permissions], PERMISSION_WRITE
         jz      permission_denied
 
-        cmp     ecx, 1024 + 4
+        cmp     ecx, MAX_PATH + 4
         jae     .bad_request
 
         cmp     byte [ebp + thread_data.buffer + 4], 0x20       ; argument given?
@@ -1444,7 +1487,7 @@ cmdMKD:
         dec     edi
 
         lea     esi, [ebp + thread_data.buffer + 4]
-        mov     ecx, 1024
+        mov     ecx, MAX_PATH
         cmp     byte [esi], '/'
         jne     .copy
         inc     esi
@@ -1541,7 +1584,7 @@ cmdUSER:
 
         lea     esi, [ebp + thread_data.fpath]
         lea     eax, [ebp + thread_data.home_dir]
-        invoke  ini.get_str, path2, esi, str_home, eax, 1024, str_infinity
+        invoke  ini.get_str, path2, esi, str_home, eax, MAX_PATH, str_infinity
         cmp     eax, -1
         je      .login_fail
         cmp     dword [esi], -1

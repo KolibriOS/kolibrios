@@ -15,6 +15,7 @@
 DEBUG                   = 0             ; if set to one, program will run in a single thread
 
 BUFFERSIZE              = 8192
+MAX_PATH                = 1024          ; maximum path size, including the terminating zero
 
 ; using multiple's of 4
 STATE_CONNECTED         = 0*4
@@ -98,7 +99,7 @@ start:
 ; find path to main settings file (ftpd.ini)
         mov     edi, path               ; Calculate the length of zero-terminated string
         xor     al, al
-        mov     ecx, 1024
+        mov     ecx, MAX_PATH
         repne   scasb
         dec     edi
         mov     esi, str_ini            ; append it with '.ini', 0
@@ -473,8 +474,8 @@ diff16 "i_end", 0, $
 ; uninitialised data
 
         socketnum       dd ?
-        path            rb 1024
-        path2           rb 1024
+        path            rb MAX_PATH
+        path2           rb MAX_PATH
         params          rb 1024
         serverip        dd ?
         pasv_start      dw ?
