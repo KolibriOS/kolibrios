@@ -2905,19 +2905,19 @@ map_rooms_from_sync:
         test     edi, edi
         jz       .no_name_event
 
-; store content.name
+; store content.name; an empty, null or missing one means no name
         mov      ebx, edi
         mov      eax, key_name
         call     get_json_string                    ; content.name value
         test     edx, edx
-        jz       .no_name_event
+        jz       .id_as_name
+        mov      ecx, [edx + json_value.u_length]
+        test     ecx, ecx
+        jz       .id_as_name
 
         mov      esi, [edx + json_value.u_ptr]
-        mov      ecx, [edx + json_value.u_length]
-        cmp      ecx, ROOM_NAME_MAX_LEN - 1
-        jbe      @f
-        mov      ecx, ROOM_NAME_MAX_LEN - 1
-  @@:
+        mov      eax, ROOM_NAME_MAX_LEN - 1
+        call     utf8_fit
         lea      edi, [ebp + Room.name]
         push     ecx
         rep      movsb
@@ -2931,13 +2931,11 @@ map_rooms_from_sync:
         cmp      dword [ebp + Room.name_len], 0
         jnz      .name_done
 
+.id_as_name:
         mov      ecx, [ebp + Room.id_len]
-        cmp      ecx, ROOM_NAME_MAX_LEN - 1
-        jbe      @f
-        mov      ecx, ROOM_NAME_MAX_LEN - 1
-
-  @@:
         lea      esi, [ebp + Room.id]
+        mov      eax, ROOM_NAME_MAX_LEN - 1
+        call     utf8_fit
         lea      edi, [ebp + Room.name]
         push     ecx
         rep      movsb
@@ -2993,19 +2991,19 @@ map_rooms_from_sync:
         test     edi, edi
         jz       .topic_done
 
+; an empty, null or missing topic clears it
         mov      ebx, edi
         mov      eax, key_topic                         ; "topic"
         call     get_json_string
         test     edx, edx
-        jz       .topic_done
+        jz       .topic_clear
+        mov      ecx, [edx + json_value.u_length]
+        test     ecx, ecx
+        jz       .topic_clear
 
         mov      esi, [edx + json_value.u_ptr]
-        mov      ecx, [edx + json_value.u_length]
-        cmp      ecx, ROOM_TOPIC_MAX_LEN - 1
-        jbe      @f
-        mov      ecx, ROOM_TOPIC_MAX_LEN - 1
-
-  @@:
+        mov      eax, ROOM_TOPIC_MAX_LEN - 1
+        call     utf8_fit
         lea      edi, [ebp + Room.topic]
         push     ecx
         rep      movsb
@@ -3015,6 +3013,10 @@ map_rooms_from_sync:
         mov      [ebp + Room.topic_len], ecx
         DEBUGF   1, " . room topic stored (%d bytes)\n", ecx
         jmp      .topic_persist
+
+.topic_clear:
+        mov      dword [ebp + Room.topic_len], 0
+        mov      byte [ebp + Room.topic], 0
 
 .topic_done:
         DEBUGF   1, " . room has no topic\n"

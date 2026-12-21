@@ -271,6 +271,39 @@ utf8_prefix:
 
 
 ;;============================================================================;;
+; utf8_fit ;//////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Shortens UTF-8 text to at most a number of bytes, between two characters.  ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = text                                                            ;;
+;>      ecx = length in bytes                                                 ;;
+;>      eax = most bytes                                                      ;;
+;< OUT: ecx = length that fits                                                ;;
+;;============================================================================;;
+utf8_fit:
+        cmp      ecx, eax
+        jbe      .done
+        push     eax
+        mov      ecx, eax
+
+.back:
+        test     ecx, ecx
+        jz       .fit
+        mov      al, [esi + ecx]
+        and      al, 0xC0
+        cmp      al, 0x80
+        jne      .fit                                   ; a character starts here
+        dec      ecx
+        jmp      .back
+
+.fit:
+        pop      eax
+
+.done:
+        ret
+
+
+;;============================================================================;;
 ; utf8_repair ;///////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Replaces each byte that is not part of a whole UTF-8 character with '?',   ;;
