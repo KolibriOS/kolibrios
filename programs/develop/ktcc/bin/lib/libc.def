@@ -88,6 +88,7 @@ strcspn
 strdup
 strerror
 strlen
+strnlen
 strncat
 strncmp
 strncpy
