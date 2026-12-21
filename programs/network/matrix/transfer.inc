@@ -880,7 +880,8 @@ start_transfer_worker:
 ;? Downloads a file to its path, writing each 512 KiB buffer of http.obj as   ;;
 ;? it fills, so memory use doesn't grow with the file. The file is created    ;;
 ;? only once the server answers 200, and removed if the download fails.       ;;
-;? Gives up once sync_stop is set (exit).                                     ;;
+;? A chunked reply must fit in one buffer. Gives up once sync_stop is set     ;;
+;? (exit).                                                                    ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Transfer* (running)                                             ;;
 ;< OUT: eax = 0 if saved, -1 if not, 1 if cancelled                           ;;
@@ -940,6 +941,14 @@ transfer_download:
         mov      ecx, [edx + http_msg.content_received]
         mov      [ebx + Transfer.received], ecx
 
+; a chunked reply only fits in one buffer: http.obj can't stream it
+        test     [edx + http_msg.flags], FLAG_CHUNKED
+        jz       .wait
+        test     [edx + http_msg.flags], FLAG_GOT_ALL_DATA
+        jnz      .wait
+        cmp      [edx + http_msg.buffer_length], 0
+        je       .too_big
+
 ; 0: the buffer is full or the file complete
 .wait:
         test     eax, eax
@@ -988,6 +997,10 @@ transfer_download:
 
 .http_error:
         DEBUGF   1, " !Error: download: transfer failed, flags 0x%x\n", [edx + http_msg.flags]
+        jmp      .failed
+
+.too_big:
+        DEBUGF   1, " !Error: download: chunked reply bigger than the buffer\n"
         jmp      .failed
 
 .write_error:
@@ -1281,7 +1294,8 @@ upload_read_uri:
 ; transfer_write ;////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Writes what http.obj received since the last write, from the start of its  ;;
-;? (reused) buffer: creates the file the first time, then appends.            ;;
+;? (reused) buffer: creates the file the first time, then appends. A file     ;;
+;? that a full or failing disk may have left cut short is marked for removal. ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Transfer*                                                       ;;
 ;>      edx = http_msg*                                                       ;;
@@ -1307,7 +1321,17 @@ transfer_write:
         mov      [transfer_file_req.path], eax
         mcall    SF_FILE, transfer_file_req
         test     eax, eax
-        jnz      .done
+        jz       .written
+        cmp      eax, FILE_ERR_DISK_FULL
+        je       @f
+        cmp      eax, FILE_ERR_DEVICE
+        jne      .done
+
+  @@:
+        mov      dword [transfer_created], 1                    ; it may be there, cut short
+        jmp      .done
+
+.written:
         mov      dword [transfer_created], 1
         add      [transfer_written], ebx
         cmp      ebx, ecx

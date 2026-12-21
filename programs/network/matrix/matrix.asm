@@ -99,6 +99,8 @@ TRANSFER_ERR_NOT_FOUND                  equ 1
 TRANSFER_ERR_WRITE                      equ 2
 TRANSFER_ERR_CANCELLED                  equ 3
 TRANSFER_REPAINT_TICKS                  equ 20          ; progress on the cards, at most this often
+FILE_ERR_DISK_FULL                      equ 8           ; f70 errors that may leave a file cut short
+FILE_ERR_DEVICE                         equ 11
 
 ; MediaInfo kinds, from the msgtype
 MEDIA_FILE                              equ 0
