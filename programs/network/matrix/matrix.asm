@@ -1112,7 +1112,7 @@ status_icon                     dd 0
 
 mm_last_line_len                dd 0
 
-bundled_edit_ts                 dd 0
+bundled_edit_ts                 dq 0
 bundled_replace_obj             dd 0
 bundled_new_content             dd 0
 

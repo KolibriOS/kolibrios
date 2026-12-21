@@ -17,7 +17,7 @@ struct Message
         event_id        rb EVENT_ID_MAX_LEN
         flags           dd ?
         origin_ts       dd ?                    ; Unix ms, low 32 bits (UTC)
-        edit_ts         dd ?
+        edit_ts         dq ?                    ; Unix ms of the edit shown, 0 if none
         txn_id          dd ?                    ; transaction ID while MESSAGE_FLAG_PENDING
         reply_to        rb EVENT_ID_MAX_LEN     ; event it replies to, "" if none
         media_ptr       dd ?                    ; MediaInfo; 0 if not a file

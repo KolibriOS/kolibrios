@@ -216,6 +216,7 @@ send_clicked:
         mov      dword [esp + Message.origin_ts], 0                             ; set when the server confirms it
         mov      dword [esp + Message.flags], MESSAGE_FLAG_PENDING
         mov      dword [esp + Message.edit_ts], 0
+        mov      dword [esp + Message.edit_ts + 4], 0
         mov      dword [esp + Message.media_ptr], 0
         mov      dword [esp + Message.mentions], 0
         mov      [esp + Message.txn_id], eax

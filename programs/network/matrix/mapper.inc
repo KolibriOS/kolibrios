@@ -643,13 +643,14 @@ get_json_integer:
 ;> IN : ebx = event object (json_value* of type json_object)                  ;;
 ;< OUT: eax = body pointer, 0 if no bundled edit                              ;;
 ;<      ecx = body length                                                     ;;
-;<      [bundled_edit_ts] = the edit's ts, or 0 if no bundled edit            ;;
+;<      [bundled_edit_ts] = the edit's ts in ms (qword)                       ;;
 ;<      [bundled_new_content] = its m.new_content object                      ;;
 ;;============================================================================;;
 get_bundled_edit_body:
         push    ebx edx
 
         mov     dword [bundled_edit_ts], 0
+        mov     dword [bundled_edit_ts + 4], 0
 
         mov     eax, key_unsigned
         call    get_json_key_value
@@ -677,15 +678,9 @@ get_bundled_edit_body:
         test    edx, edx
         jz      .none
         mov     eax, [edx + json_value.u_length]
-        mov     ecx, [edx + json_value.u_ptr]
-        push    eax
-        mov     eax, ecx
-        xor     edx, edx
-        mov     ecx, 1000                       ; convert ms to seconds
-        div     ecx
-        pop     eax
-        div     ecx
-        mov     [bundled_edit_ts], eax
+        mov     dword [bundled_edit_ts], eax
+        mov     eax, [edx + json_value.u_ptr]
+        mov     dword [bundled_edit_ts + 4], eax
 
 ; now read the bundled body
         mov     ebx, [bundled_replace_obj]
@@ -1702,40 +1697,42 @@ apply_matrix_event:
         call    get_json_integer
         test    edx, edx
         jz      .edit_drop
-        mov     eax, [edx + json_value.u_length]
-        mov     ecx, [edx + json_value.u_ptr]
-        push    eax
-        mov     eax, ecx
-        xor     edx, edx
-        mov     ecx, 1000
-        div     ecx
-        pop     eax
-        div     ecx                                     ; eax = edit_ts (seconds)
+        mov     eax, [edx + json_value.u_length]        ; ms, low dword
+        mov     ecx, [edx + json_value.u_ptr]           ; high dword
 
-; check against the target's existing edit_ts
+; only an edit newer than the one shown; at the same ms the later one in a
+; sync wins, and the one shown when paging back (pages run newest first)
         mov     ebx, [esp]                              ; target Message*
-        cmp     [ebx + Message.edit_ts], eax
-        jge     .edit_drop                              ; existing >= new? skip
+        cmp     ecx, dword [ebx + Message.edit_ts + 4]
+        jne     @f
+        cmp     eax, dword [ebx + Message.edit_ts]
+        jne     @f
+        cmp     dword [pag_edit_pass], 2
+        je      .edit_drop
+        jmp     .edit_newer
 
-; store the new edit_ts
-        mov     [ebx + Message.edit_ts], eax
+  @@:
+        jb      .edit_drop
+
+.edit_newer:
+        push    ecx eax                                 ; its ts, kept once applied
 
 ; get the edit's new body
         mov     ebx, [aev_event]
         mov     eax, key_content
         call    get_json_key_value
         test    edx, edx
-        jz      .edit_drop
+        jz      .edit_drop_ts
         mov     ebx, edx
         mov     eax, key_new_content
         call    get_json_key_value                      ; content.m.new_content
         test    edx, edx
-        jz      .edit_drop
+        jz      .edit_drop_ts
         mov     ebx, edx
         mov     eax, key_body
         call    get_json_string                         ; m.new_content.body
         test    edx, edx
-        jz      .edit_drop
+        jz      .edit_drop_ts
 
         mov     esi, [edx + json_value.u_ptr]
         mov     ecx, [edx + json_value.u_length]
@@ -1743,10 +1740,18 @@ apply_matrix_event:
         mov     edx, eax
         or      edx, MESSAGE_FLAG_EDITED
         call    map_mentions                            ; eax = the new body's
-        pop     ebx
+        mov     ebx, [esp + 8]                          ; target Message*
         and     dword [ebx + Message.flags], not (MESSAGE_FLAG_RICH or MESSAGE_FLAG_EDIT_FAILED)
         call    replace_message_body
+        test    eax, eax
+        jnz     .edit_drop_ts
+        pop     dword [ebx + Message.edit_ts]
+        pop     dword [ebx + Message.edit_ts + 4]
+        pop     ebx
         jmp     .done
+
+.edit_drop_ts:
+        add     esp, 8
 
 .edit_drop:
         pop     ebx
@@ -1881,6 +1886,7 @@ apply_matrix_event:
         mov     [esp + Message.origin_ts], eax
 
         mov     dword [esp + Message.edit_ts], 0
+        mov     dword [esp + Message.edit_ts + 4], 0
         mov     dword [esp + Message.txn_id], 0
 
         mov     ebx, [aev_event]
@@ -1925,8 +1931,10 @@ apply_matrix_event:
         mov     [esp + Message.body_ptr], eax
         mov     [esp + Message.body_len], ecx
         or      dword [esp + Message.flags], MESSAGE_FLAG_EDITED
-        mov     eax, [bundled_edit_ts]
-        mov     [esp + Message.edit_ts], eax
+        mov     eax, dword [bundled_edit_ts]
+        mov     dword [esp + Message.edit_ts], eax
+        mov     eax, dword [bundled_edit_ts + 4]
+        mov     dword [esp + Message.edit_ts + 4], eax
         mov     ebx, [bundled_new_content]
         mov     [aev_content], ebx
         call    message_rich_flag

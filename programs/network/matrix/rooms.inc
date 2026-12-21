@@ -805,8 +805,11 @@ append_message_to_room:
         mov      [eax + Message.origin_ts], esi
 
         mov      esi, [append_frame.src]
-        mov      esi, [esi + Message.edit_ts]
-        mov      [eax + Message.edit_ts], esi
+        mov      esi, dword [esi + Message.edit_ts]
+        mov      dword [eax + Message.edit_ts], esi
+        mov      esi, [append_frame.src]
+        mov      esi, dword [esi + Message.edit_ts + 4]
+        mov      dword [eax + Message.edit_ts + 4], esi
 
         mov      esi, [append_frame.src]
         mov      esi, [esi + Message.txn_id]
@@ -998,8 +1001,11 @@ prepend_message_to_room:
         mov      [eax + Message.origin_ts], esi
 
         mov      esi, [prepend_frame.src]
-        mov      esi, [esi + Message.edit_ts]
-        mov      [eax + Message.edit_ts], esi
+        mov      esi, dword [esi + Message.edit_ts]
+        mov      dword [eax + Message.edit_ts], esi
+        mov      esi, [prepend_frame.src]
+        mov      esi, dword [esi + Message.edit_ts + 4]
+        mov      dword [eax + Message.edit_ts + 4], esi
 
         mov      esi, [prepend_frame.src]
         mov      esi, [esi + Message.txn_id]
