@@ -912,7 +912,9 @@ transfer_download:
         jne      .stopped
         cmp      dword [ebx + Transfer.cancel], 0
         jne      .cancelled
+        push     ebx                                            ; not kept on every error
         invoke   HTTP_receive, [transfer_http]
+        pop      ebx
         mov      edx, [transfer_http]
         test     [edx + http_msg.flags], 0xFFFF0000             ; FLAG_*_ERROR and the like
         jnz      .http_error
@@ -1118,7 +1120,9 @@ transfer_upload:
         mov      [edx + http_msg.timestamp], eax                ; our limit instead
 
   @@:
+        push     ebx                                            ; not kept on every error
         invoke   HTTP_receive, [transfer_http]
+        pop      ebx
         test     eax, eax
         jz       .answered
         push     ebx
