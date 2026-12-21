@@ -3078,7 +3078,20 @@ draw_login_window:
 ; may be the server's error text, so measure it in characters
   @@:
         call     utf8_length
+        push     edx
         mov      esi, eax
+        mov      eax, [xsize]
+        sub      eax, 2 * WIN_MARGIN
+        xor      edx, edx
+        mov      ecx, FONT_CHAR_W
+        div      ecx                                            ; characters that fit
+        cmp      esi, eax
+        jbe      @f
+        mov      esi, eax                                       ; the rest is cut off
+
+  @@:
+        pop      edx
+        mov      eax, esi
         imul     eax, FONT_CHAR_W
         mov      ecx, [xsize]
         sub      ecx, eax

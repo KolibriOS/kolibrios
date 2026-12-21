@@ -1383,10 +1383,8 @@ matrix_login:
 
         mov      esi, [edx + json_value.u_ptr]
         mov      ecx, [edx + json_value.u_length]
-        cmp      ecx, 255
-        jbe      @f
-        mov      ecx, 255
-  @@:
+        mov      eax, 255
+        call     utf8_fit
         mov      edi, login_error_text
         push     ecx
         rep      movsb
