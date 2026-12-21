@@ -2,9 +2,10 @@
 ; acquire_state_lock / release_state_lock ;///////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Protects app's states (room_array and the room/message state) shared by    ;;
-;? the UI and workers                                                         ;;
+;? the UI and workers. Clobbers eax.                                          ;;
 ;;============================================================================;;
 acquire_state_lock:
+        push     ebx                                            ; mcall sets it
         mov      eax, 1
 
 .spin:
@@ -16,6 +17,7 @@ acquire_state_lock:
         jmp      .spin
 
 .locked:
+        pop      ebx
         ret
 
 release_state_lock:
@@ -242,9 +244,10 @@ start_sync_worker:
 ;;============================================================================;;
 ; acquire_pag_queue_lock / release_pag_queue_lock ;///////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Serialises access to the pagination job queue.                             ;;
+;? Serialises access to the pagination job queue. Clobbers eax.               ;;
 ;;============================================================================;;
 acquire_pag_queue_lock:
+        push    ebx                                             ; mcall sets it
         mov     eax, 1
   .spin:
         xchg    eax, [pag_queue_lock]
@@ -254,6 +257,7 @@ acquire_pag_queue_lock:
         mov     eax, 1
         jmp     .spin
   .locked:
+        pop     ebx
         ret
 
 release_pag_queue_lock:
@@ -474,9 +478,10 @@ scroll_load_older:
 ;;============================================================================;;
 ; acquire_action_queue_lock / release_action_queue_lock ;/////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Serialises access to the action job queue.                                 ;;
+;? Serialises access to the action job queue. Clobbers eax.                   ;;
 ;;============================================================================;;
 acquire_action_queue_lock:
+        push     ebx                                            ; mcall sets it
         mov      eax, 1
 
 .spin:
@@ -488,6 +493,7 @@ acquire_action_queue_lock:
         jmp      .spin
 
 .locked:
+        pop      ebx
         ret
 
 release_action_queue_lock:

@@ -1302,7 +1302,7 @@ load_older_click:
         push     ebx
         mov      dword [pag_chain_count], 0
         mov      dword [auto_pag_count], 0
-        call     acquire_state_lock                             ; sets eax, ebx
+        call     acquire_state_lock                             ; sets eax
         call     maybe_enqueue_pagination
         call     release_state_lock
         call     draw_room_status_strip                         ; now "Loading..."
