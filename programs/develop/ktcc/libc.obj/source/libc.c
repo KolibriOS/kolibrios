@@ -78,6 +78,7 @@
 #include "string/strdup.c"
 #include "string/strerror.c"
 #include "string/strlen.c"
+#include "string/strnlen.c"
 #include "string/strncat.c"
 #include "string/strncmp.c"
 #include "string/strncpy.c"
@@ -256,6 +257,7 @@ ksys_dll_t EXPORTS[] = {
     { "strdup", &strdup },
     { "strerror", &strerror },
     { "strlen", &strlen },
+    { "strnlen", &strnlen },
     { "strncat", &strncat },
     { "strncmp", &strncmp },
     { "strncpy", &strncpy },
