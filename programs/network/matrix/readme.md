@@ -48,7 +48,7 @@ It uses the [Client-Server API v3](https://spec.matrix.org/latest/client-server-
 **Background work**
 - Sync, history, messages and file transfers run in their own threads, so the window never waits on the network.
 - Sync errors are shown above the chat and retried.
-- All threads stop cleanly on exit.
+- All threads stop cleanly on exit. If logging out takes a while, the window says so, and closing it again quits at once.
 
 ---
 

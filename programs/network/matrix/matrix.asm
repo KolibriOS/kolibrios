@@ -57,6 +57,7 @@ SYNC_RETRY_SLICE                        equ 10
 SYNC_NET_ERR_SHOW_AFTER                 equ 2       ; consecutive failures
 SYNC_START_OVER_AFTER                   equ 2       ; consecutive responses that could not be read
 EXIT_WAIT_MAX                           equ 1500    ; for the workers to stop, in 1/100 s
+EXIT_NOTICE_AFTER                       equ 50
 
 ; sync error codes, shown in the room status strip
 SYNC_ERR_NONE                           equ 0
@@ -791,7 +792,9 @@ exit:
         DEBUGF   1, " . stopping the workers\n"
         mov      dword [sync_stop], 1
         mov      dword [action_stop], 1
-        mov      dword [wait_ticks], 0
+        mov      dword [exit_notice_shown], 0
+        mcall    SF_SYSTEM_GET, SSF_TIME_COUNT
+        mov      [exit_start], eax
 
 ; workers abort their own requests on sync_stop
 ; the action worker sends what is queued, then logs out
@@ -801,11 +804,44 @@ exit:
         or       eax, [transfer_worker_alive]
         or       eax, [action_worker_alive]
         jz       .worker_stopped
-        mcall    SF_SLEEP, 1
-        inc      dword [wait_ticks]
-        cmp      dword [wait_ticks], EXIT_WAIT_MAX
+
+; the window stays alive meanwhile: repainted, and a second close quits now
+        mcall    SF_WAIT_EVENT_TIMEOUT, 1
+        cmp      eax, EV_REDRAW
+        je       .draw
+        cmp      eax, EV_KEY
+        jne      @f
+        mcall    SF_GET_KEY
+        jmp      .elapsed
+
+  @@:
+        cmp      eax, EV_BUTTON
+        jne      .elapsed
+        mcall    SF_GET_BUTTON
+        cmp      ah, BTN_CLOSE_ID
+        jne      .elapsed
+        DEBUGF   1, " . closed again, not waiting\n"
+        jmp      .end_workers
+
+.elapsed:
+        mcall    SF_SYSTEM_GET, SSF_TIME_COUNT
+        sub      eax, [exit_start]
+        cmp      eax, EXIT_WAIT_MAX
+        jae      .too_long
+        cmp      dword [exit_notice_shown], 0
+        jne      .wait_worker
+        cmp      eax, EXIT_NOTICE_AFTER
         jb       .wait_worker
+
+.draw:
+        call     draw_exit_window
+        mov      dword [exit_notice_shown], 1
+        jmp      .wait_worker
+
+.too_long:
         DEBUGF   1, " ! workers didn't exit, ending them\n"
+
+.end_workers:
         call     terminate_workers
 
 .worker_stopped:
@@ -1124,6 +1160,8 @@ szZ str_compose_editing,        'Editing message'
 szZ str_compose_replying,       'Replying to '
 szZ str_compose_hint,           ' - Esc to cancel'
 szZ str_reply_not_loaded,       'In reply to an earlier message'
+szZ str_exit_logout,            'Logging out... Close again to quit now.'
+szZ str_exit_closing,           'Closing... Close again to quit now.'
 szZ str_login,                  'Login'
 szZ str_login_heading,          'Matrix Login'
 szZ str_username_label,         'Username'
@@ -1263,7 +1301,8 @@ encrypted_room_ids              dd 0                    ; allocated, grows
 encrypted_room_count            dd 0
 encrypted_room_slots            dd 0
 encrypted_room_lost             dd 0                    ; 1: one could not be stored
-wait_ticks                      dd 0
+exit_start                      dd 0                    ; when exit began, in 1/100 s
+exit_notice_shown               dd 0
 
 timezone_offset_min             dd TIMEZONE_OFFSET_MIN
 tz_detected                     dd 0

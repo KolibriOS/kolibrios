@@ -395,6 +395,53 @@ window_is_active:
 
 
 ;;============================================================================;;
+; draw_exit_window ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws the window while exit waits for the workers: why it waits, and that  ;;
+;? closing it again quits at once.                                            ;;
+;;============================================================================;;
+draw_exit_window:
+        pushad
+        call     define_window
+        test     eax, eax
+        jnz      .done
+
+        mov      ebx, [xsize]
+        sub      ebx, WIN_MARGIN * 2
+        add      ebx, WIN_MARGIN shl 16
+        mov      ecx, [ysize]
+        sub      ecx, WIN_MARGIN * 2
+        add      ecx, WIN_MARGIN shl 16
+        mcall    SF_DRAW_RECT, , , [color_bg]
+
+; logging out, or still logging in
+        mov      edx, str_exit_logout
+        mov      esi, str_exit_logout.length
+        cmp      dword [access_token_len], 0
+        jne      @f
+        mov      edx, str_exit_closing
+        mov      esi, str_exit_closing.length
+
+  @@:
+        mov      ebx, [xsize]
+        mov      eax, esi
+        imul     eax, FONT_CHAR_W
+        sub      ebx, eax
+        sar      ebx, 1
+        shl      ebx, 16
+        mov      eax, [ysize]
+        sub      eax, BODY_LINE_H
+        sar      eax, 1
+        add      ebx, eax
+        mcall    SF_DRAW_TEXT, , [color_txt]
+
+.done:
+        mcall    SF_REDRAW, SSF_END_DRAW
+        popad
+        ret
+
+
+;;============================================================================;;
 ; draw_window_margins ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Fills the WIN_MARGIN strips around the content, which the kernel no longer ;;
