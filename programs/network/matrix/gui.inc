@@ -1803,16 +1803,42 @@ redraw_sidebar:
         add      ecx, SIDEBAR_BUTTON_H
         mcall    SF_DRAW_RECT, ebx, ecx, [color_bg_sidebar]
 
+; clear below the last room
+        mov      eax, [room_count]
+        imul     eax, SIDEBAR_BUTTON_H
+        add      eax, [sidebar_list_top]
+        sub      eax, [sidebar_scrollbar.position]
+        mov      ecx, [sidebar_list_bottom]
+        sub      ecx, eax
+        jle      @f
+        shl      eax, 16
+        add      ecx, eax
+        mcall    SF_DRAW_RECT, ebx, ecx, [color_bg_sidebar]
+
+  @@:
 ; draw buttons on top
         call     draw_sidebar_rooms
 
         mov      eax, [sidebar_scrollbar.max_area]
         cmp      eax, [sidebar_scrollbar.cur_area]
-        jbe      .done
+        jbe      .no_scrollbar
 
         mov      dword [sidebar_scrollbar.all_redraw], 1
         push     dword sidebar_scrollbar
         call     [scrollbar_draw]
+        jmp      .done
+
+; all rooms fit: clear where the scrollbar was
+.no_scrollbar:
+        movzx    ebx, [sidebar_scrollbar.x_pos]
+        shl      ebx, 16
+        add      ebx, SIDEBAR_SCROLLBAR_W
+        mov      ecx, [sidebar_list_top]
+        mov      eax, [sidebar_list_bottom]
+        sub      eax, ecx
+        shl      ecx, 16
+        add      ecx, eax
+        mcall    SF_DRAW_RECT, ebx, ecx, [color_bg_sidebar]
 
 .done:
         call     draw_sidebar_notice
@@ -2257,7 +2283,7 @@ draw_message_list:
         cmp      eax, [separator_send_y]
         ja       .advance
 
-; Y of the top of the last body line
+; Y of the top of the last line: the body's, or the marker's own
         mov      edi, [msg_loop_y]
         add      edi, [msg_loop_h]
         sub      edi, MESSAGE_GAP
@@ -2293,7 +2319,6 @@ draw_message_list:
         mov      eax, [chat_text_x]
         shl      eax, 16
         add      eax, edi
-        add      eax, BODY_LINE_H
 
 .draw_marker:
         push     ebx
