@@ -36,6 +36,7 @@ DLLAPI char* strtok(char* s1, const char* s2);
 DLLAPI char* strtok_r(char* s1, const char* s2, char** saveptr);
 DLLAPI char* strerror(int errnum);
 DLLAPI size_t strlen(const char* s);
+DLLAPI size_t strnlen(const char* s, size_t count);
 DLLAPI char* strrev(char* str);
 DLLAPI char* strdup(const char* str);
 
