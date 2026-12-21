@@ -271,6 +271,71 @@ utf8_prefix:
 
 
 ;;============================================================================;;
+; utf8_repair ;///////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Replaces each byte that is not part of a whole UTF-8 character with '?',   ;;
+;? so the app and the kernel count the same characters.                       ;;
+;;----------------------------------------------------------------------------;;
+;> IN : esi = text                                                            ;;
+;>      ecx = length in bytes                                                 ;;
+;< OUT: eax = how many bytes were replaced                                    ;;
+;;============================================================================;;
+utf8_repair:
+        push     ebx ecx edx esi edi
+        xor      eax, eax
+        lea      edx, [esi + ecx]                       ; end of the text
+
+.next:
+        cmp      esi, edx
+        jae      .done
+        mov      bl, [esi]
+        cmp      bl, 0x80
+        jb       .skip
+
+; a lead byte: how many continuation bytes must follow
+        mov      ecx, 1
+        cmp      bl, 0xC2
+        jb       .bad
+        cmp      bl, 0xE0
+        jb       .check
+        inc      ecx
+        cmp      bl, 0xF0
+        jb       .check
+        inc      ecx
+        cmp      bl, 0xF4
+        ja       .bad
+
+.check:
+        lea      edi, [esi + ecx]
+        cmp      edi, edx
+        jae      .bad                                   ; cut off by the end
+        mov      edi, esi
+
+  @@:
+        inc      edi
+        mov      bl, [edi]
+        and      bl, 0xC0
+        cmp      bl, 0x80
+        jne      .bad
+        dec      ecx
+        jnz      @b
+        lea      esi, [edi + 1]
+        jmp      .next
+
+.bad:
+        mov      byte [esi], '?'
+        inc      eax
+
+.skip:
+        inc      esi
+        jmp      .next
+
+.done:
+        pop      edi esi edx ecx ebx
+        ret
+
+
+;;============================================================================;;
 ; append_json_cp866 ;/////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Converts typed cp866 text to UTF-8 (in input_utf8) and appends it          ;;

@@ -118,7 +118,8 @@ alloc_response_buffer:
 ;;============================================================================;;
 ; parse_response ;////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Parses the JSON in a context's response buffer into its arena.             ;;
+;? Parses the JSON in a context's response buffer into its arena. Bytes that  ;;
+;? are not valid UTF-8 become '?' first.                                      ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebp = network_context*                                                ;;
 ;>      ebx = length of the response                                          ;;
@@ -135,6 +136,11 @@ parse_response:
 
   @@:
         mov      byte [esi + ebx], 0
+        mov      ecx, ebx
+        call     utf8_repair
+        test     eax, eax
+        jz       .parse
+        DEBUGF   1, " . replaced %d bytes of invalid UTF-8\n", eax
 
 .parse:
         mov      eax, ebp
