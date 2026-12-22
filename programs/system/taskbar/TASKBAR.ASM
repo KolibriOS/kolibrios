@@ -126,7 +126,7 @@ handle_key:
         je      prod
 
         mov     [key_r],al
-        sub     [key_r],3
+        sub     [key_r],2
         cmp     [key_r],9
         jc      alter
 
