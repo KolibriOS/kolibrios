@@ -16,7 +16,8 @@
 ; Called as the widgets of box_lib: push the GROUP_BOX, call
 ; group_box_draw; it keeps all the registers and takes the parameter off
 ; the stack. It keeps nothing of its own between calls, so threads may
-; draw at the same time.
+; draw at the same time. group_box_ring, the line of a pixel round a
+; box, is there for the program's own boxes too.
 ;
 ; The program sets GROUP_USES, the GROUP_USE_* its groups use (all of
 ; them, GROUP_USES_ALL, for a library), anywhere, as a constant:
@@ -207,11 +208,11 @@ group_box_draw:
         ; the frame: work_graph, work_light a pixel inside it; x + 1 and
         ; width - 2 in one add, y and height the same
         mov     edx, [esi + system_colors.work_graph]
-        call    .ring
+        call    group_box_ring
         add     ebx, (1 shl 16) - 2
         add     ecx, (1 shl 16) - 2
         mov     edx, [esi + system_colors.work_light]
-        call    .ring
+        call    group_box_ring
 
         ; the title; none: the lines stay whole
         mov     edx, [edi + GROUP_BOX.title]
@@ -327,36 +328,6 @@ end if
         popad
         ret     4
 
-; ebx = x shl 16 + width, ecx = y shl 16 + height, edx = the colour: a
-; line of a pixel round the box; keeps ebx, ecx
-.ring:
-        pushad
-        mov     esi, ebx
-        mov     edi, ecx
-
-        ; the top and the bottom line
-        and     ecx, 0xFFFF0000
-        inc     ecx
-        mcall   SF_DRAW_RECT
-        movzx   eax, di
-        dec     eax
-        shl     eax, 16
-        add     ecx, eax
-        mcall   SF_DRAW_RECT
-
-        ; the left and the right line
-        mov     ecx, edi
-        and     ebx, 0xFFFF0000
-        inc     ebx
-        mcall   SF_DRAW_RECT
-        movzx   eax, si
-        dec     eax
-        shl     eax, 16
-        add     ebx, eax
-        mcall   SF_DRAW_RECT
-        popad
-        ret
-
 ; edx -> a letter of the title: edx -> the next one: a byte on, a word in
 ; UTF-16, past the bytes 10xxxxxx in UTF-8; then as .at_end
 .next_letter:
@@ -412,3 +383,35 @@ if GROUP_HAS_UTF16
         cmp     word [edx], 0
         ret
 end if
+
+; ====================================================================
+
+; ebx = x shl 16 + width, ecx = y shl 16 + height, edx = the colour: a
+; line of a pixel round the box; keeps all the registers
+group_box_ring:
+        pushad
+        mov     esi, ebx
+        mov     edi, ecx
+
+        ; the top and the bottom line
+        and     ecx, 0xFFFF0000
+        inc     ecx
+        mcall   SF_DRAW_RECT
+        movzx   eax, di
+        dec     eax
+        shl     eax, 16
+        add     ecx, eax
+        mcall   SF_DRAW_RECT
+
+        ; the left and the right line
+        mov     ecx, edi
+        and     ebx, 0xFFFF0000
+        inc     ebx
+        mcall   SF_DRAW_RECT
+        movzx   eax, si
+        dec     eax
+        shl     eax, 16
+        add     ebx, eax
+        mcall   SF_DRAW_RECT
+        popad
+        ret

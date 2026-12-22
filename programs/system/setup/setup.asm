@@ -92,35 +92,19 @@ draw_window:
         or      edx, WINDOW_STYLE
         mcall   SF_CREATE_WINDOW, , , , 0
 
-        ; a row: the label, the value (drawn below), the '-' and '+'
-        ; buttons
+        ; the kernel takes the title of function 0 only the first time, a
+        ; new window language needs function 71
+        mcall   SF_SET_CAPTION, 1, edi
+
+        ; the labels of the rows; their value and buttons are drawn below
         xor     ebp, ebp
 
 .row:
-        imul    edi, ebp, ROW_STEP
-        add     edi, GAP                ; y of the row
-        mov     ecx, edi
-        shl     ecx, 16
-        add     ecx, ROW_H
-        mov     esi, [sc.work_button]
-        mov     ebx, (BUTTON1_X shl 16) + ROW_H
-        lea     edx, [FIRST_ROW_BUTTON + ebp*2]
-        call    button_box
-        mov     ebx, (BUTTON2_X shl 16) + ROW_H
-        lea     edx, [FIRST_ROW_BUTTON + 1 + ebp*2]
-        call    button_box
-
-        lea     ebx, [edi + TEXT_DY + (LABEL_X shl 16)]
+        imul    ebx, ebp, ROW_STEP
+        add     ebx, GAP + TEXT_DY + (LABEL_X shl 16)
         mov     ecx, ebp
         call    get_text
         mcall   SF_DRAW_TEXT, , [textColor]
-
-        lea     ebx, [edi + TEXT_DY + ((BUTTON1_X + 8) shl 16)]
-        lea     edx, [glyphs + ebp*4]
-        mcall   SF_DRAW_TEXT, , [buttonTextColor]
-        lea     ebx, [edi + TEXT_DY + ((BUTTON2_X + 8) shl 16)]
-        lea     edx, [glyphs + 2 + ebp*4]
-        mcall   SF_DRAW_TEXT
 
         inc     ebp
         cmp     ebp, ROWS
@@ -179,15 +163,15 @@ repaint:
         ; the boxes of the checkboxes, each one a button of its size: a set
         ; box a button with a tick, an empty one sunken as a field under a
         ; hidden button; the kernel inverts the frame of a button while it
-        ; is pressed. A change defines them again, the old ones deleted
-        ; first
-        xor     ebp, ebp
+        ; is pressed. A change defines them and the buttons of the rows
+        ; again, the old ones deleted first (ids between them are unused)
+        mov     ebp, FIRST_ROW_BUTTON
 
 .delete:
-        lea     edx, [FIRST_CHECK_BUTTON + BT_DEL + ebp]
+        lea     edx, [BT_DEL + ebp]
         mcall   SF_DEFINE_BUTTON
         inc     ebp
-        cmp     ebp, CHECKS
+        cmp     ebp, FIRST_CHECK_BUTTON + CHECKS
         jb      .delete
 
         xor     ebp, ebp
@@ -260,16 +244,28 @@ repaint:
         mov     word [heightText], ax
         mov     [valueText + 8], heightText
 
-        ; each value in a sunken field, under the first button by a pixel:
-        ; the frame of the button again over it, one line for both
+        ; the '-' and '+' of each row, then its value in a sunken field,
+        ; under the first button by a pixel: the frame of the button again
+        ; over it, one line for both
         xor     ebp, ebp
 
 .value:
         imul    edi, ebp, ROW_STEP
-        add     edi, GAP
+        add     edi, GAP                ; y of the row
         mov     ecx, edi
         shl     ecx, 16
         add     ecx, ROW_H
+        imul    esi, ebp, sizeof.ROW_LIMITS
+        add     esi, rows
+        mov     ebx, (BUTTON1_X shl 16) + ROW_H
+        lea     edx, [FIRST_ROW_BUTTON + ebp*2]
+        mov     eax, [esi + ROW_LIMITS.min]
+        call    row_button
+        mov     ebx, (BUTTON2_X shl 16) + ROW_H
+        lea     edx, [FIRST_ROW_BUTTON + 1 + ebp*2]
+        mov     eax, [esi + ROW_LIMITS.max]
+        call    row_button
+
         mov     ebx, (VALUE_X shl 16) + VALUE_W
         mov     edx, [sc.work_graph]
         call    sunken_box
@@ -278,11 +274,18 @@ repaint:
         add     ecx, ROW_H
         mov     ebx, (BUTTON1_X shl 16) + ROW_H
         mov     edx, [buttonBorder]
-        call    frame
+        call    group_box_ring
 
         lea     ebx, [edi + TEXT_DY + ((VALUE_X + GAP) shl 16)]
         mov     edx, [valueText + ebp*4]
         mcall   SF_DRAW_TEXT, , [textColor]
+
+        lea     ebx, [edi + TEXT_DY + ((BUTTON1_X + 8) shl 16)]
+        lea     edx, [glyphs + ebp*4]
+        mcall   SF_DRAW_TEXT, , [buttonTextColor]
+        lea     ebx, [edi + TEXT_DY + ((BUTTON2_X + 8) shl 16)]
+        lea     edx, [glyphs + 2 + ebp*4]
+        mcall   SF_DRAW_TEXT
 
         inc     ebp
         cmp     ebp, ROWS
@@ -310,14 +313,13 @@ still:
         jae     .check
 
         ; '-' or '+' of a row: step the value within the limits of the row
-        mov     edx, eax
-        and     edx, 1                  ; 1: '+'
+        mov     edx, eax                ; bit 0: '+'
         shr     eax, 1                  ; the row
         imul    esi, eax, sizeof.ROW_LIMITS
         add     esi, rows
         mov     edi, [esi + ROW_LIMITS.variable]
         mov     ecx, [edi]
-        test    edx, edx
+        test    dl, 1
         jnz     .plus
         cmp     ecx, [esi + ROW_LIMITS.min]
         jbe     still
@@ -360,13 +362,30 @@ key:
 
 ; ====================================================================
 
+; ebx = x shl 16 + width, ecx = y shl 16 + height, edx = the id, esi ->
+; the ROW_LIMITS of the row, eax = the limit the button steps to: a
+; button of the row; at the limit it does nothing, so the kernel draws no
+; press frame on it
+row_button:
+        push    esi
+        mov     esi, [esi + ROW_LIMITS.variable]
+        cmp     eax, [esi]
+        jne     .active
+        or      edx, BT_NOFRAME
+
+.active:
+        mov     esi, [sc.work_button]
+        call    button_box
+        pop     esi
+        ret
+
 ; ebx = x shl 16 + width, ecx = y shl 16 + height, edx = the id, esi =
 ; the colour: a kernel button with a square frame in the border colour of
 ; a button, as the kernel leaves its corners out
 button_box:
         call    define_button
         mov     edx, [buttonBorder]
-        jmp     frame
+        jmp     group_box_ring
 
 ; ebx = x shl 16 + width, ecx = y shl 16 + height, edx = the id and the
 ; flags, esi = the colour: a kernel button of this size; keeps ebx, ecx
@@ -383,7 +402,7 @@ define_button:
 ; button reversed, three boxes, each 1 pixel smaller, leave darker lines
 ; left and top and lighter right and bottom
 sunken_box:
-        call    frame
+        call    group_box_ring
         add     ebx, (1 shl 16) - 2
         add     ecx, (1 shl 16) - 2
         mov     edx, [sc.work_light]
@@ -400,32 +419,6 @@ sunken_box:
         dec     ebx
         dec     ecx
         mcall   SF_DRAW_RECT, , , [sc.work_light]
-        ret
-
-; ebx = x shl 16 + width, ecx = y shl 16 + height, edx = the colour: a
-; line of a pixel round the box; keeps ebx, ecx
-frame:
-        ; the top and the bottom line, the bottom one height - 1 lower
-        push    ecx
-        mov     cx, 1
-        mcall   SF_DRAW_RECT
-        mov     eax, [esp]
-        shl     eax, 16
-        sub     eax, 1 shl 16
-        add     ecx, eax
-        mcall   SF_DRAW_RECT
-        pop     ecx
-
-        ; the left and the right line, the right one width - 1 further
-        push    ebx
-        mov     bx, 1
-        mcall   SF_DRAW_RECT
-        mov     eax, [esp]
-        shl     eax, 16
-        sub     eax, 1 shl 16
-        add     ebx, eax
-        mcall   SF_DRAW_RECT
-        pop     ebx
         ret
 
 ; edx = the string number ecx of the window language
