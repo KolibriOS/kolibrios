@@ -698,6 +698,7 @@ action_send:
 ;? event ID (or goes, if sync already brought the message); failed, it is     ;;
 ;? marked "not sent". Nothing if sync already confirmed it.                   ;;
 ;? The caller holds state_lock.                                               ;;
+;? Clobbers edx.                                                              ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebp = 0 if sent, else failed                                          ;;
 ;< OUT: esi = the echo if it failed, else 0                                   ;;

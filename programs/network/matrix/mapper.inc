@@ -86,7 +86,7 @@ json_mem_free:
 ;> IN : eax = network_context*                                                ;;
 ;>      ecx = arena size in bytes                                             ;;
 ;< OUT: eax = 0 on success, -1 on failure                                     ;;
-;? Clobbers eax, edx. Preserves all other registers.                          ;;
+;? Clobbers ebx, ecx, edx. Preserves all other registers.                     ;;
 ;;============================================================================;;
 
 json_arena_init:
@@ -439,6 +439,7 @@ name_is_ambiguous:
 ;? Stores the display names that an array of events sets with m.room.member   ;;
 ;? in a room. Someone who joined without a name has none; someone who left    ;;
 ;? keeps the one they had. The caller must hold state_lock.                   ;;
+;? Clobbers eax.                                                              ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebp = Room*                                                           ;;
 ;>      eax = json_value* (array of events)                                   ;;
@@ -719,6 +720,7 @@ get_bundled_edit_body:
 ;;----------------------------------------------------------------------------;;
 ;? Scans an events array backward for the first event whose "type" field      ;;
 ;? matches, and returns that event's "content" value.                         ;;
+;? Clobbers ecx.                                                              ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = json_value* (events array; must be type json_array)             ;;
 ;>      ecx = pointer to ASCIIZ event type string                             ;;
@@ -2671,6 +2673,7 @@ timeline_is_limited:
 ; map_rooms_from_sync ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Maps data from a /sync response to application-specific structures.        ;;
+;? Clobbers ebx, ecx, edx, esi, edi, ebp.                                     ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = json_value* (root of the full /sync response)                   ;;
 ;< OUT: eax = 0 on success, -1 if the response has nothing to map             ;;

@@ -142,6 +142,7 @@ upload_queue:
 ;;----------------------------------------------------------------------------;;
 ;? Takes a slot for a new transfer and sets what every transfer starts with.  ;;
 ;? The caller holds transfer_lock.                                            ;;
+;? Clobbers eax.                                                              ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = TRANSFER_DOWNLOAD or TRANSFER_UPLOAD                            ;;
 ;< OUT: edi = Transfer*, or 0 if all are waiting or running                   ;;

@@ -365,6 +365,7 @@ md_match_url_prefix:
 ;;----------------------------------------------------------------------------;;
 ;? Copies a NUL-terminated ASCIIZ string to the HTML output buffer verbatim.  ;;
 ;? Used for tag markers, which are known-safe.                                ;;
+;? Clobbers eax.                                                              ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : esi = source ASCIIZ                                                   ;;
 ;>      edi = HTML output pointer                                             ;;
@@ -450,6 +451,7 @@ md_emit_html_byte:
 ;;----------------------------------------------------------------------------;;
 ;? Trims trailing sentence punctuation from a URL span, honouring bracket     ;;
 ;? balance.                                                                   ;;
+;? Clobbers ebx.                                                              ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : esi = body base                                                       ;;
 ;>      edx = URL start offset                                                ;;
@@ -601,6 +603,7 @@ md_emit_url_anchor:
 ; markdown_render_out ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Renders a markdown message body to HTML, for formatted_body.               ;;
+;? Clobbers eax, edx.                                                         ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : esi = body ptr                                                        ;;
 ;>      ecx = body length (trailing NUL excluded)                             ;;

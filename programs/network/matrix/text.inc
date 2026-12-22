@@ -24,6 +24,7 @@ ends
 ;? Prefers to break at a space so words stay intact. Falls back to a          ;;
 ;? mid-word break only when a single unbroken token is wider than the line.   ;;
 ;? Counts UTF-8 characters and never splits one. A line feed ends the line.   ;;
+;? Clobbers eax.                                                              ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : esi = text ptr                                                        ;;
 ;>      ecx = remaining byte count (trailing NUL excluded)                    ;;
@@ -146,6 +147,7 @@ wrap_next_line:
 ; measure_message ;///////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Computes the rendered pixel height of a message with wrapping.             ;;
+;? Clobbers ecx, edx.                                                         ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Message*                                                        ;;
 ;< OUT: eax = pixel height (including trailing MESSAGE_GAP)                   ;;
@@ -442,6 +444,7 @@ draw_styled_run:
 ; draw_wrapped_text ;/////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Draws word-wrapped text.                                                   ;;
+;? Clobbers eax, ecx, edx.                                                    ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : esi = text ptr                                                        ;;
 ;>      ecx = byte count (trailing NUL excluded)                              ;;
@@ -606,6 +609,7 @@ draw_wrapped_text:
 ; draw_dte ;//////////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Draws text with the current bold setting.                                  ;;
+;? Clobbers eax, ebx, ecx, edx, esi.                                          ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ecx = packed <x,y>                                                    ;;
 ;>      ebp = color                                                           ;;

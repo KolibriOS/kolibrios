@@ -57,6 +57,7 @@ itoa_decimal:
 ;;----------------------------------------------------------------------------;;
 ;? Escapes a raw byte string for use in a JSON string literal.                ;;
 ;? Note: This is not a full RFC 8259 escaper, but it's enough for basic use.  ;;
+;? Clobbers eax, ecx, esi.                                                    ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : esi = source pointer                                                  ;;
 ;>      ecx = source length                                                   ;;
@@ -163,6 +164,7 @@ json_escaped_length:
 ; copy_asciiz ;///////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Copies a NUL-terminated string to a destination buffer.                    ;;
+;? Clobbers esi.                                                              ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : esi = source ASCIIZ pointer                                           ;;
 ;>      edi = destination pointer                                             ;;
@@ -373,6 +375,7 @@ utf8_repair:
 ;;----------------------------------------------------------------------------;;
 ;? Converts typed cp866 text to UTF-8 (in input_utf8) and appends it          ;;
 ;? JSON-escaped.                                                              ;;
+;? Clobbers eax.                                                              ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : esi = cp866 text                                                      ;;
 ;>      ecx = length in bytes, at most SEND_INPUT_MAX                         ;;
@@ -544,6 +547,7 @@ utf8_to_cp866:
 ;;----------------------------------------------------------------------------;;
 ;? Compares a json_string value's characters against an ASCIIZ string.        ;;
 ;? A value of any other type never matches.                                   ;;
+;? Clobbers edx.                                                              ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : edx = json_value*                                                     ;;
 ;>      eax = ASCIIZ pointer                                                  ;;
@@ -618,6 +622,7 @@ text_first_line:
 ;?                                                                            ;;
 ;? Unreserved bytes per RFC 3986 (A-Z, a-z, 0-9, '-', '_', '.', '~') pass     ;;
 ;? through unchanged. Everything else becomes %XX with uppercase hex.         ;;
+;? Clobbers esi.                                                              ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : esi = source ASCIIZ                                                   ;;
 ;>      edi = destination buffer                                              ;;
@@ -1199,6 +1204,7 @@ media_char_ok:
 ;;----------------------------------------------------------------------------;;
 ;? Parses a Matrix ID (MXID) of the form "@localpart:domain" to extract the   ;;
 ;? domain part.                                                               ;;
+;? Clobbers ebx, edi.                                                         ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : esi = MXID pointer                                                    ;;
 ;>      ecx = MXID length                                                     ;;

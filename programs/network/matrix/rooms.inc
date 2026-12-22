@@ -421,6 +421,7 @@ find_message_by_body:
 ;;----------------------------------------------------------------------------;;
 ;? Finds a message in a room's message list by its event_id, using a          ;;
 ;? linear scan.                                                               ;;
+;? Clobbers eax, edx.                                                         ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Room*.                                                          ;;
 ;>      eax = pointer to ASCIIZ event_id                                      ;;
@@ -588,6 +589,7 @@ replace_message_body:
 ;;----------------------------------------------------------------------------;;
 ;? Replaces a message's text block with the deleted-message placeholder.      ;;
 ;? A redaction removes the whole content, the reply relation and file too.    ;;
+;? Clobbers ecx, edx, esi.                                                    ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Message*                                                        ;;
 ;< OUT: eax = 0 on success, -1 on allocation failure                          ;;

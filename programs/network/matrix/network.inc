@@ -205,6 +205,7 @@ build_api_url:
 ; build_auth_header ;/////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Builds the "Authorization: Bearer <token>\r\n" header line.                ;;
+;? Clobbers ecx.                                                              ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebp = network_context*                                                ;;
 ;< OUT: eax = pointer to context auth header, or 0 if no token                ;;
@@ -293,6 +294,7 @@ tz_from_http:
 ;;----------------------------------------------------------------------------;;
 ;? Handles a GET request to the configured homeserver.                        ;;
 ;? Gives up with API_ERR once sync_stop is set.                               ;;
+;? Clobbers ecx, edx.                                                         ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = pointer to ASCIIZ request path                                  ;;
 ;>      ebp = network_context*                                                ;;
@@ -442,6 +444,7 @@ api_get:
 ; api_post ;//////////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Handles a POST request to the configured homeserver.                       ;;
+;? Clobbers ecx, edx.                                                         ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = pointer to ASCIIZ request path                                  ;;
 ;>      esi = pointer to request body bytes (ignored if edx = 0)              ;;
@@ -589,6 +592,7 @@ api_post:
 ; api_put ;///////////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Handles a PUT request to the configured homeserver.                        ;;
+;? Clobbers ecx, edx.                                                         ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = pointer to ASCIIZ request path                                  ;;
 ;>      esi = pointer to request body bytes                                   ;;
@@ -1129,6 +1133,7 @@ process_pagination:
 ; discover_homeserver ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Resolves a Matrix server name to a homeserver base URL.                    ;;
+;? Clobbers eax.                                                              ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : esi = domain ASCIIZ                                                   ;;
 ;>      ecx = domain length                                                   ;;
@@ -1245,6 +1250,7 @@ discover_homeserver:
 ;;----------------------------------------------------------------------------;;
 ;? Initiates a login request to the configured homeserver using the provided  ;;
 ;? credentials.                                                               ;;
+;? Clobbers ebx, ecx, edx, esi, edi, ebp.                                     ;;
 ;;----------------------------------------------------------------------------;;
 ;< OUT: eax = 0 on success, -1 on failure                                     ;;
 ;;============================================================================;;
@@ -1480,6 +1486,7 @@ matrix_logout:
 ; matrix_upload_filter ;//////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Uploads a /sync filter and stores the filter ID the server returns.        ;;
+;? Clobbers ebx, ecx, edx, esi, ebp.                                          ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : esi = filter JSON                                                     ;;
 ;>      edx = filter JSON length                                              ;;
@@ -1637,6 +1644,7 @@ matrix_media_config:
 ;? Fetches room updates and events from the server.                           ;;
 ;? After SYNC_START_OVER_AFTER responses in a row that could not be read, it  ;;
 ;? starts over: all rooms again, without messages (they load as history).     ;;
+;? Clobbers ebx, ecx, edx, esi, edi, ebp.                                     ;;
 ;;----------------------------------------------------------------------------;;
 ;< OUT: eax = SYNC_ERR_NONE on success                                        ;;
 ;<            SYNC_ERR_NETWORK if the request failed                          ;;
@@ -1851,6 +1859,7 @@ release_buffers:
 ;? Sends an m.read receipt for receipt_event_id in receipt_room_id, which     ;;
 ;? marks the room's notifications up to that event as read. Runs on the sync  ;;
 ;? worker (sync_context).                                                     ;;
+;? Clobbers ebx, ecx, edx, esi, edi, ebp.                                     ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : none                                                                  ;;
 ;< OUT: eax = 0 on success, -1 on failure                                     ;;
@@ -1928,6 +1937,7 @@ choose_send_txn:
 ;;----------------------------------------------------------------------------;;
 ;? Sends a job's text message to its room: a new one, maybe a reply           ;;
 ;? (ACTION_SEND), or an edit (ACTION_EDIT).                                   ;;
+;? Clobbers ebx, ecx, edx, esi, edi, ebp.                                     ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = ActionJob*                                                      ;;
 ;< OUT: eax = 0 on success, -1 on failure                                     ;;
@@ -2213,6 +2223,7 @@ append_file_content:
 ; matrix_join_room ;//////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Asks the homeserver to join a room by its ID or alias.                     ;;
+;? Clobbers ebx, ecx, edx, esi, edi, ebp.                                     ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = pointer to ASCIIZ room ID or alias                              ;;
 ;< OUT: eax = 0 on success, -1 on failure                                     ;;
@@ -2388,6 +2399,7 @@ matrix_redact_event:
 ; matrix_leave_room ;/////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Asks the homeserver to leave a room.                                       ;;
+;? Clobbers ebx, ecx, edx, esi, edi, ebp.                                     ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = pointer to ASCIIZ room ID                                       ;;
 ;< OUT: eax = 0 on success, -1 on failure                                     ;;
@@ -2445,6 +2457,7 @@ matrix_leave_room:
 ;;----------------------------------------------------------------------------;;
 ;? Tells the homeserver to forget a room we've already left.                  ;;
 ;? Removes it from the /sync response permanently.                            ;;
+;? Clobbers ebx, ecx, edx, esi, edi, ebp.                                     ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = pointer to ASCIIZ room ID                                       ;;
 ;< OUT: eax = 0 on success, -1 on failure                                     ;;
