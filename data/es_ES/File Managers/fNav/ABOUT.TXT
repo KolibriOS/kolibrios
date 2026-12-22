@@ -1,0 +1,73 @@
+fNav 0.46 - navegador de archivos para KolibriOS
+
+Autor: 0CodErr
+Tema en el foro: https://board.kolibrios.org/viewtopic.php?f=44&t=2178
+
+Raton
+-----
+  Mantenga pulsado el boton central y mueva el raton:
+    arriba                     ir a la carpeta superior
+    izquierda                  volver a la carpeta anterior
+    derecha                    avanzar a la carpeta siguiente
+  Boton derecho                abrir el menu contextual
+
+Teclado
+-------
+  Flecha arriba / abajo        un elemento arriba / abajo
+  Re Pag / Av Pag              una pagina arriba / abajo
+  Inicio / Fin                 al principio / final de la lista
+  Intro                        abrir el elemento seleccionado;
+                               en la barra de direccion: ir a la ruta
+  Retroceso                    ir a la carpeta superior
+  Flecha izquierda             volver a la carpeta anterior
+  Flecha derecha               avanzar a la carpeta siguiente
+  <caracter>                   siguiente elemento con esa inicial
+  Mayus derecha + <caracter>   elemento anterior con esa inicial
+  Ctrl derecho + L             ir a la barra de direccion
+  F5                           actualizar la lista
+  Menu                         abrir el menu contextual
+
+  Con Ctrl derecho pulsado, las flechas, Re Pag, Av Pag, Inicio y Fin
+  desplazan la lista sin cambiar el elemento resaltado.
+
+Seleccionar varios elementos
+----------------------------
+  Ctrl izquierdo + A           seleccionar todo
+
+  Con Mayus derecha pulsada, las flechas, Re Pag, Av Pag, Inicio y Fin
+  amplian la seleccion. Tambien se puede seleccionar con el raton.
+
+Operaciones con archivos
+------------------------
+  Ctrl izquierdo + X           cortar
+  Ctrl izquierdo + C           copiar
+  Ctrl izquierdo + V           pegar
+  Ctrl izquierdo + R           cambiar nombre
+  Supr                         eliminar
+  Insert                       crear un archivo
+  Mayus derecha + Insert       crear una carpeta
+
+  El menu contextual tiene las mismas operaciones. Ademas abre el
+  archivo seleccionado en Tinypad, en el editor hexadecimal o en el
+  depurador, lo ejecuta con parametros y copia su ruta o nombre al
+  portapapeles.
+
+Ordenar
+-------
+  Ctrl + F2                    por tipo
+  Ctrl + F3                    por nombre
+  Ctrl + F4                    por extension
+  Ctrl + F5                    por tamano
+  Ctrl + F6                    por fecha
+  Ctrl + F7                    por atributos
+
+Archivos
+--------
+  Estos archivos deben estar en la carpeta del programa:
+  fnav.set       programas para cada extension de archivo
+  fnav.ext       icono para cada extension de archivo
+  fnav_icn.png   iconos
+  fnav_fnt.png   fuente
+  fnav_cur.png   cursores del raton
+
+  Bibliotecas de /sys/lib: box_lib, libimg, buf2d.

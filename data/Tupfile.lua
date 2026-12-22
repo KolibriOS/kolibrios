@@ -301,7 +301,12 @@ extra_files = {
  {"kolibrios/utils/kfm/kfm.ini", "common/File Managers/kfm.ini"},
  {"kolibrios/utils/kfm/kfm_keys_eng.txt", SRC_PROGS .. "/fs/kfm/docs/english/kfm_keys.txt"},
  {"kolibrios/utils/kfm/kfm_keys_rus.txt", SRC_PROGS .. "/fs/kfm/docs/russian/dos_kolibri/kfm_keys.txt"},
- {"kolibrios/utils/fNav/", "common/File Managers/fNav/*"},
+ {"kolibrios/utils/fNav/FNAV", "common/File Managers/fNav/FNAV"},
+ {"kolibrios/utils/fNav/FNAV.EXT", "common/File Managers/fNav/FNAV.EXT"},
+ {"kolibrios/utils/fNav/FNAV.SET", "common/File Managers/fNav/FNAV.SET"},
+ {"kolibrios/utils/fNav/FNAV_CUR.PNG", "common/File Managers/fNav/FNAV_CUR.PNG"},
+ {"kolibrios/utils/fNav/FNAV_FNT.PNG", "common/File Managers/fNav/FNAV_FNT.PNG"},
+ {"kolibrios/utils/fNav/FNAV_ICN.PNG", "common/File Managers/fNav/FNAV_ICN.PNG"},
  {"kolibrios/utils/NDN/", "common/File Managers/ndn/*"},
  {"kolibrios/utils/NDN/COLORS/", "common/File Managers/ndn/COLORS/*"},
  {"kolibrios/utils/NDN/PLUGINS/", "common/File Managers/ndn/PLUGINS/*"},
@@ -361,6 +366,11 @@ if build_type == "ru_RU" then tup.append_table(extra_files, {
  {"kolibrios/games/sstartrek/SStarTrek", "common/games/sstartrek/SStarTrek_en"},
  {"kolibrios/media/zsea/zsea_keys.txt", SRC_PROGS .. "/media/zsea/Docs/zSea_keys_eng.txt"},
  {"kolibrios/develop/tcc/doc/", SRC_PROGS .. "/develop/ktcc/bin/doc/en/*"},
+}) end
+if build_type == "ru_RU" or build_type == "es_ES" then tup.append_table(extra_files, {
+ {"kolibrios/utils/fNav/ABOUT.TXT", build_type .. "/File Managers/fNav/ABOUT.TXT"},
+}) else tup.append_table(extra_files, {
+ {"kolibrios/utils/fNav/ABOUT.TXT", "common/File Managers/fNav/ABOUT.TXT"},
 }) end
 --[[
 Files to be included in distribution kit outside of kolibri.img, but not kolibri.iso.
