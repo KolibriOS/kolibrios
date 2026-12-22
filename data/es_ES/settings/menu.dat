@@ -1,141 +1,131 @@
-#0    **** MAIN
-58 Bienvenida            |/sys/welcome.htm
-00 2D Demos           >  |@1
-00 3D Demos           >  |@2
-00 Gr ficos           >  |@3
-00 Multimedia         >  |@4
-00 Emulators          >  |@6
-00 Desarrollo         >  |@5
-00 Sistema            >  |@7
-00 Proceso de datos   >  |@11
-00 Red                >  |@12
-00 Otros              >  |@15
-16 Centro de juegos      |allgames
-60 System panel          |syspanel
-18 Ayuda                 |docpack
-49 Buscar                |search
-53 Ejecutar aplicaci¢n   |run
-04 Apagar                |end
-#1    **** DEMOS
-16 C¡rculo               |demos/circle
-16 Fractal               |demos/tinyfrac
-16 Color demo            |demos/colorref
-16 Ojos                  |demos/eyes
-16 Tube                  |demos/tube
-16 Plasma                |demos/plasma
-16 Spiral                |demos/spiral
-16 Moveback              |demos/movback
-16 TranTest              |demos/trantest
-16 WEB                   |demos/web
-16 FireWork              |demos/firework
-16 UnvWater              |demos/unvwater
-#2  **** 3D ****
-15 ScreenSaver           |3d/crownscr
-15 3D-labyrinth          |3d/free3d04
-15 3D-cube               |3d/3dcube2
-15 Ray tracing           |3d/ray
-15 View3DS               |3d/view3ds
-15 Gears                 |3d/gears
-15 3D-waved area         |3d/3dwav
-#3   **** GRµFICOS
-16 Image viewer KIV      |media/kiv
-16 Image viewer zSea  *  |/kolibrios/media/zsea/zsea
-16 Animage               |media/animage
-16 Efectos de im genes * |/kolibrios/media/ImgF/ImgF
-16 Palitra               |media/palitra
-#4   **** MULTIMEDIA
-16 Pixie Audioplayer     |media/pixie
-16 AC97SND Audioplayer   |media/ac97snd
-16 Fplay - video      *  |/kolibrios/media/fplay
-16 MidAMP                |media/midamp
-#5    **** DESARROLLO
-27 Example.asm           |/sys/example.asm
-16 Flat Assembler        |develop/fasm
-16 Archiver KPack        |kpack
-16 Diff Tool             |develop/diff
-16 Debug Board           |develop/board
-49 Debugger mtdbg        |develop/mtdbg
-49 Debugger koldbg    *  |/kolibrios/develop/koldbg
-16 Hex2Dec2Bin           |develop/h2d2b
-16 Tabla de caracteres   |develop/CHARSETS
-16 C¢digos SCAN          |develop/scancode
-#6    **** EMULATORS
-24 DOSBox             *  |/kolibrios/emul/DosBox/dosbox
-16 e80 (ZX Spectrum)  *  |/kolibrios/emul/e80/e80
-23 FCE Ultra (NES)    *  |/kolibrios/emul/fceu/fceu
-23 DGEN (Sega)        *  |/kolibrios/emul/dgen/dgen
-23 Gameboy Color      *  |/kolibrios/emul/gameboy
-23 ZSNES              *  |/kolibrios/emul/zsnes/zsnes
-16 ScummVM            *  |/kolibrios/emul/scummvm
-#7    **** SISTEMA
-00 Archivos           >  |@10
-00 Accesibilidad      >  |@17
-16 Virtual disks         |tmpdisk
-16 SHELL                 |shell
-16 Guardar im gen RD     |rdsave
-16 Debug board           |develop/board
-16 Clipboard viewer      |develop/clipview
-16 Terminal              |terminal
-#8    **** CFG
-16 Dispositivos          |setup
-16 Generador de fondo    |media/palitra
-16 Colores y Apariencia  |skincfg
-16 Atajos de teclado     |mykey
-#9    **** SENSORES
-16 Procesos              |cpu
-16 Dispositivos PCI      |pcidev
-16 CPUID                 |cpuid
-16 Ghost Monitor         |gmon
-16 K. Bus desconectado   |kbd
-16 Informaci¢n de HDD    |hdd_info
-#10  **** ARCHIVOS
-50 Eolite                |File Managers/Eolite
-05 KFM2                  |File Managers/kfm2
-24 KFAR                  |File Managers/kfar
-20 fNav               *  |/kolibrios/utils/fNav/fNav
-24 NDN                *  |/kolibrios/utils/ndn/ndn
-#11 **** PROCESO DE DATOS
-16 Calculadora           |calc
-16 Calculadora+          |calcplus
-16 Tinypad               |tinypad
-16 CodeEdit              |develop/cedit
-16 Procesador de tablas  |table
-16 Generador de gr ficas |graph
-16 Hex-Editor            |develop/heed
-#12    **** RED
-00 Servidores         >  |@13
-00 Clientes           >  |@14
-16 Network devices       |network/netcfg
-16 Network status        |network/netstat
-#13    **** SERVIDORES
-16 FTP daemon            |network/ftpd
-#14   **** CLIENTES
-16 Cliente IRC           |network/ircc
-16 Cliente FTP           |network/ftpc
-16 Cliente TFTP          |network/tftpc
-16 Ping                  |network/ping
-16 Cliente Telnet        |network/telnet
-16 Cliente Synergy       |network/synergyc
-16 Resoluci¢n de nombres |network/nslookup
-16 VNC Viewer            |network/vncc
-16 HTTPGet               |network/httpget
-16 Descargas             |network/dl
-16 Navegador WebView     |network/webview
-12 NetSurf               |network/netsurf
-#15    **** OTROS
-16 Reloj anal¢gico       |demos/aclock
-16 Reloj binario         |demos/bcdclk
-16 Contador              |demos/timer
-18 FB2 Reader            |fb2read
-16 Capturar de pantalla  |scrshoot
-16 Calendario            |calendar
-16 Lector de RTF         |rtfread
-#16    **** PRUEBAS
-16 Protecci¢n            |test
-16 Monitor               |disptest
-16 Velocidad de gr ficos |mgb
-16 FSPEED speed of FS    |fspeed
-#17    **** ACCESIBILIDAD
-16 Ampliaci¢n de pantalla|magnify
-16 Teclado en pantalla   |zkey
+#0 **** MAIN
+58 Bienvenida           |/sys/welcome.htm
+00 Demos 2D           > |@1
+00 Demos 3D           > |@2
+00 Graficos           > |@3
+00 Multimedia         > |@4
+00 Desarrollo         > |@5
+00 Sistema            > |@7
+00 Proceso de datos   > |@10
+00 Red                > |@11
+00 Otros              > |@14
+23 Centro de juegos     |allgames
+60 Panel del sistema    |syspanel
+18 Documentacion        |docpack
+49 Buscar               |search
+53 Ejecutar aplicacion  |run
+04 Apagar               |end
+#1 **** DEMOS
+16 Fractal              |demos/tinyfrac
+16 Ojos                 |demos/eyes
+16 Tubo                 |demos/tube
+16 Plasma               |demos/plasma
+16 Espiral              |demos/spiral
+16 Moveback             |demos/movback
+16 TranTest             |demos/trantest
+16 Telarana             |demos/web
+16 Fuegos artificiales  |demos/firework
+16 UnvWater             |demos/unvwater
+16 Buddhabrot           |demos/budhbrot
+#2 **** 3D
+15 Salvapantallas       |3d/crownscr
+15 Laberinto 3D         |3d/free3d04
+15 Cubo 3D              |3d/3dcube2
+15 Trazado de rayos     |3d/ray
+15 Visor 3DS            |3d/view3ds
+15 Engranajes           |3d/gears
+15 Ondas 3D             |3d/3dwav
+#3 **** GRAFICOS
+06 Visor KIV            |media/kiv
+06 Visor zSea         * |/kolibrios/media/zsea/zsea
+38 Editor Animage       |media/animage
+38 Editor de iconos     |media/iconedit
+40 Efectos de imagen  * |/kolibrios/media/ImgF/ImgF
+52 Palitra              |media/palitra
+39 Cuentagotas          |develop/pipet
+#4 **** MULTIMEDIA
+53 Reproductor Pixie    |media/pixie
+07 Reproductor MIDI     |media/midamp
+22 Piano de juguete     |media/piano
+11 Video Fplay        * |/kolibrios/media/fplay
+#5 **** DESARROLLO
+54 Flat Assembler       |develop/fasm
+27 Example.asm          |/sys/example.asm
+49 Depurador mtdbg      |develop/mtdbg
+49 Depurador koldbg   * |/kolibrios/develop/koldbg
+13 Panel de depuracion  |develop/board
+09 Empaquetador KPack   |kpack
+20 Comparador Diff      |develop/diff
+52 Recursos compartidos |/sys/@reshare
+34 Conversor de bases   |develop/h2d2b
+59 Tabla de caracteres  |develop/CHARSETS
+59 Codigos SCAN         |develop/scancode
+#6 **** EMULADORES
+24 DOSBox             * |/kolibrios/emul/DosBox/dosbox
+16 e80 (ZX Spectrum)  * |/kolibrios/emul/e80/e80
+23 FCE Ultra (NES)    * |/kolibrios/emul/fceu/fceu
+23 DGEN (Sega)        * |/kolibrios/emul/dgen/dgen
+23 Gameboy Color      * |/kolibrios/emul/gameboy
+23 ZSNES              * |/kolibrios/emul/zsnes/zsnes
+16 ScummVM            * |/kolibrios/emul/scummvm
+#7 **** SISTEMA
+00 Gestor de archivos > |@8
+00 Accesibilidad      > |@9
+59 Atajos de teclado    |mykey
+56 Portapapeles         |develop/clipview
+62 Calendario           |calendar
+33 Actualizar sistema * |/kolibrios/utils/osupdate
+48 Gestor de procesos   |cpu
+24 Terminal             |terminal
+05 Guardar disco RAM    |rdsave
+24 Shell                |shell
+51 Discos virtuales     |tmpdisk
+#8 **** GESTOR DE ARCHIVOS
+50 Eolite               |File Managers/Eolite
+05 KFM2                 |File Managers/kfm2
+64 KFAR                 |File Managers/kfar
+20 fNav               * |/kolibrios/utils/fNav/fNav
+65 NDN                * |/kolibrios/utils/ndn/ndn
+05 KFM clasico        * |/kolibrios/utils/kfm/kfm
+#9 **** ACCESIBILIDAD
+49 Lupa de pantalla     |magnify
+59 Teclado en pantalla  |zkey
+#10 **** PROCESO DE DATOS
+16 Calculadora          |calc
+16 Calculadora+         |calcplus
+03 Editor Tinypad       |tinypad
+28 Editor CodeEdit      |develop/cedit
+21 Hoja de calculo      |table
+47 Trazador de graficas |graph
+16 Editor hexadecimal   |develop/heed
+09 Descompresor Unz     |unz
+#11 **** RED
+00 Clientes           > |@12
+00 Servidores         > |@13
+25 Dispositivos de red  |network/netcfg
+47 Estado de red        |network/netstat
+#12 **** CLIENTES
+13 Cliente IRC          |network/ircc
+20 Cliente FTP          |network/ftpc
+20 Cliente TFTP         |network/tftpc
+24 Ping                 |network/ping
+24 Cliente Telnet       |network/telnet
+24 Cliente Synergy      |network/synergyc
+24 Consulta DNS         |network/nslookup
+61 Cliente VNC          |network/vncc
+33 HTTPGet              |network/httpget
+33 Descargador          |network/dl
+12 Navegador WebView    |network/webview
+12 Navegador NetSurf    |network/netsurf
+#13 **** SERVIDORES
+24 Servidor FTP         |network/ftpd
+#14 **** OTROS
+00 Emuladores*        > |@6
+16 Reloj analogico      |aclock
+16 Reloj binario        |demos/bcdclk
+18 Lector FB2           |fb2read
+53 Cronometro           |timer
+45 Captura de pantalla  |scrshoot
+45 Captura sencilla     |easyshot
+03 Lector RTF           |rtfread
 ##

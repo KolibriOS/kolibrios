@@ -103,7 +103,7 @@
 00 Clients            > |@12
 00 Servers            > |@13
 25 Network devices      |network/netcfg
-16 Network status       |network/netstat
+47 Network status       |network/netstat
 #12 **** CLIENTS
 13 IRC                  |network/ircc
 20 FTP                  |network/ftpc
