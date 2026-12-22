@@ -241,6 +241,25 @@ build_auth_header:
 
 
 ;;============================================================================;;
+; reply_length ;//////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? The body length of a complete reply: its Content-Length, or all that       ;;
+;? arrived when it had none (chunked, or ended by the server closing).        ;;
+;;----------------------------------------------------------------------------;;
+;> IN : edx = http_msg*, complete                                             ;;
+;< OUT: ecx = length in bytes                                                 ;;
+;;============================================================================;;
+reply_length:
+        mov      ecx, [edx + http_msg.content_length]
+        test     [edx + http_msg.flags], FLAG_CONTENT_LENGTH
+        jnz      @f
+        mov      ecx, [edx + http_msg.content_received]
+
+  @@:
+        ret
+
+
+;;============================================================================;;
 ; tz_from_http ;//////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Sets the UTC offset from a response's Date header, if not set yet.         ;;
@@ -371,7 +390,7 @@ api_get:
 
 .status_ok:
         DEBUGF   1, " . api_get succeeded, http status = %d\n", eax
-        mov      ecx, [edx + http_msg.content_length]
+        call     reply_length
         cmp      ecx, [ebp + network_context.ctx_response_size]
         jae      .too_large
 
@@ -517,7 +536,7 @@ api_post:
         mov      [ebp + network_context.ctx_http_status], eax
         DEBUGF   1, " . api_post: http status = %d\n", eax
 
-        mov      ecx, [edx + http_msg.content_length]
+        call     reply_length
         mov      ebx, [ebp + network_context.ctx_response_size]
         cmp      ecx, ebx
         jb       @f
@@ -663,7 +682,7 @@ api_put:
         mov      [ebp + network_context.ctx_http_status], eax
         DEBUGF   1, " . api_put: http status = %d\n", eax
 
-        mov      ecx, [edx + http_msg.content_length]
+        call     reply_length
         mov      ebx, [ebp + network_context.ctx_response_size]
         cmp      ecx, ebx
         jb       @f
