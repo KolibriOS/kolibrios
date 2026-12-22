@@ -1334,13 +1334,13 @@ matrix_login:
         test     edx, edx
         jz       .no_token
 
-; copy the access tokeninto the buffer
+; an empty token or one that doesn't fit can't be used
         mov      esi, [edx + json_value.u_ptr]
         mov      ecx, [edx + json_value.u_length]
+        test     ecx, ecx
+        jz       .bad_reply
         cmp      ecx, 511
-        jbe      @f
-        mov      ecx, 511
-  @@:
+        ja       .bad_reply
         mov      edi, access_token_buf
         mov      [access_token_len], ecx
         rep      movsb
@@ -1356,10 +1356,10 @@ matrix_login:
 
         mov      esi, [edx + json_value.u_ptr]
         mov      ecx, [edx + json_value.u_length]
+        test     ecx, ecx
+        jz       .no_user_id
         cmp      ecx, 255
-        jbe      @f
-        mov      ecx, 255
-  @@:
+        ja       .no_user_id
         mov      edi, user_id_buf
         mov      [user_id_len], ecx
         rep      movsb
@@ -1373,7 +1373,15 @@ matrix_login:
         ret
 
 .no_user_id:
-        DEBUGF   1, " . login: no user_id in response\n"
+        DEBUGF   1, " . login: no usable user_id in response\n"
+        call     matrix_logout                          ; ends the session, clears the token
+
+.bad_reply:
+        mov      eax, str_login_bad_reply
+        mov      [login_status_ptr], eax
+        mov      eax, str_login_bad_reply.size
+        mov      [login_status_len], eax
+        jmp      .fail
 
 .no_token:
         mov      eax, key_error

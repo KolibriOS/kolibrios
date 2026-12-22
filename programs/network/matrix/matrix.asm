@@ -1414,6 +1414,7 @@ szZ str_logging_in,             'Logging in...'
 szZ str_login_missing,          'Please enter a username and password.'
 szZ str_login_failed,           'Login failed - check your username and password.'
 szZ str_login_net_error,        'Could not reach the homeserver. Please try again.'
+szZ str_login_bad_reply,        'Login failed - invalid response from the homeserver.'
 
 szZ str_loading_hist,           'Loading older messages...'
 szZ str_load_older,             'Click to load older messages'
