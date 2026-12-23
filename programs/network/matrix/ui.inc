@@ -77,7 +77,8 @@ WIN_STATE_ROLLED_UP                     equ 4           ; thread_info.wnd_state 
 
 
 ;; --- outer frame ---
-WIN_MARGIN                              equ 6
+WIN_FRAME_GAP                           equ 8       ; from the client edge to the frame line
+WIN_MARGIN                              equ (WIN_FRAME_GAP + 1)     ; the content, inside the line
 PANEL_GAP                               equ 0
 PANEL_BORDER_W                          equ 0
 TOP_Y                                   equ 0
@@ -92,7 +93,7 @@ BUTTON_H                                equ 24
 SCROLLBAR_WIDTH                         equ 16
 
 ;; --- edit box text inset ---
-EDIT_BOX_TEXT_PAD_X                     equ 3
+EDIT_BOX_TEXT_PAD_X                     equ 2           ; where box_lib draws the text
 EDIT_BOX_TEXT_PAD_Y                     equ 3
 
 
@@ -174,7 +175,6 @@ INPUTBOX_DY                             equ 7       ; input box below the separa
 ;; --- message typography ---
 FONT_CHAR_W                             equ 8
 FONT_SMALL_CHAR_W                       equ 6
-FONT_HEADING_CHAR_W                     equ FONT_CHAR_W
 SENDER_LINE_H                           equ 16
 SENDER_BODY_GAP                         equ 6
 BODY_LINE_H                             equ 18
@@ -212,21 +212,29 @@ TIMESTAMP_GAP_CHARS                     equ 1       ; space between sender name 
 SENDER_SUFFIX_CHARS                     equ 8       ; room after the name: "HH:MM" or "not sent"
 
 ;; --- login screen ---
-LOGIN_FIELD_WIDTH                       equ 260
-LOGIN_FIELD_GAP                         equ 30
+; one column in the middle of the window: the heading, two labelled
+; fields, the button and the status line; the spaces are measured to the
+; letters, not to their 8x16 cells
+LOGIN_SPACE                             equ 16      ; between the groups
+LOGIN_LABEL_SPACE                       equ 8       ; under a label
+LOGIN_TEXT_H                            equ 16      ; an 8x16 cell
+LOGIN_GLYPH_TOP                         equ 2       ; empty rows in it above the letters
+LOGIN_GLYPH_H                           equ 10      ; the letters, without descenders
+LOGIN_FIELD_W                           equ 264
+LOGIN_FIELD_H                           equ 24      ; box_lib's 8x16 edit box (22) and a frame
+LOGIN_BOX_X                             equ 1       ; the box inside the frame
+LOGIN_BOX_W                             equ (LOGIN_FIELD_W - 3)   ; box_lib adds a pixel of border
 LOGIN_BUTTON_W                          equ 80
-LOGIN_BUTTON_H                          equ BUTTON_H
-LOGIN_BUTTON_GAP                        equ 20
-LOGIN_FORM_TOP_MARGIN                   equ 0
-LOGIN_HEADING_GAP                       equ 52
-LOGIN_LABEL_GAP                         equ 16
-LOGIN_ERROR_GAP                         equ 14
+LOGIN_BUTTON_H                          equ BUTTON_H      ; with the kernel's border
 
-; login button label offsets
-LOGIN_BTN_LABEL_DX                      equ (LOGIN_BUTTON_W - 40) / 2
-LOGIN_BTN_LABEL_DY                      equ BUTTON_LABEL_INSET_Y - 2
-
-LOGIN_BUTTON_TOP_GAP                    equ 14
+; from the top of one thing to the top of the next
+LOGIN_HEADING_TO_LABEL                  equ (LOGIN_GLYPH_H + LOGIN_SPACE)
+LOGIN_LABEL_TO_FIELD                    equ (LOGIN_GLYPH_TOP + LOGIN_GLYPH_H + LOGIN_LABEL_SPACE)
+LOGIN_FIELD_TO_LABEL                    equ (LOGIN_FIELD_H + LOGIN_SPACE - LOGIN_GLYPH_TOP)
+LOGIN_FIELD_TO_BUTTON                   equ (LOGIN_FIELD_H + LOGIN_SPACE)
+LOGIN_BUTTON_TO_STATUS                  equ (LOGIN_BUTTON_H + LOGIN_SPACE - LOGIN_GLYPH_TOP)
+; from the letters of the heading to the letters of the status
+LOGIN_FORM_H                            equ (LOGIN_HEADING_TO_LABEL + LOGIN_LABEL_TO_FIELD * 2 + LOGIN_FIELD_TO_LABEL + LOGIN_FIELD_TO_BUTTON + LOGIN_BUTTON_TO_STATUS + LOGIN_GLYPH_H)
 
 
 ;; --- button IDs ---
@@ -261,7 +269,7 @@ ELLIPSIS_CHARS                          equ 3
 
 ;; --- text style vertical offsets ---
 BOLD_X_OFFSET                           equ 1
-FONT_HEADING_BOLD_DX                    equ BOLD_X_OFFSET
+BOLD_CHAR_W                             equ (FONT_CHAR_W + BOLD_X_OFFSET)     ; draw_text_bold_spaced
 STRIKE_Y_OFFSET                         equ 8
 UNDERLINE_Y_OFFSET                      equ 13
 MENTION_BG_H                            equ 16

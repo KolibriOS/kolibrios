@@ -484,8 +484,6 @@ draw_window_margins:
 theme_init:
         push     ebx ecx edx esi edi
         mcall    SF_STYLE_SETTINGS, SSF_GET_COLORS, sys_colors, sizeof.system_colors
-        mov      eax, [sys_colors.frame]
-        mov      [theme_border_color], eax
 
 ; system colours, without the top byte
         mov      eax, [sys_colors.work]
@@ -601,7 +599,45 @@ theme_init:
         cmp      edx, NUM_SENDER_COLORS
         jb       @b
 
-; edit boxes
+; login fields, sunken as in SETUP: work_light inside, the left and top
+; edge 1/8 darker, the right and bottom edge lighter
+        mov      eax, [sys_colors.work_light]
+        and      eax, 0x00FFFFFF
+        mov      [color_field], eax
+        mov      edx, eax
+        shr      edx, 3
+        and      edx, 0x1F1F1F
+        mov      ecx, eax
+        sub      ecx, edx
+        mov      [color_field_dark], ecx
+        or       eax, 0x1F1F1F
+        mov      [color_field_light], eax
+        mov      eax, esi
+        mov      ebx, [color_field]
+        mov      ecx, THEME_MIX_SECONDARY
+        call     mix_color
+        or       eax, FONT_ATTR
+        mov      [color_field_hint], eax                        ; placeholder text
+
+; login edit boxes: their border is the dark edge, draw_login_field_edges
+; draws the light one over it
+        mov      eax, [color_field]
+        mov      ebx, esi
+        mov      ecx, THEME_MIX_SELECTION
+        call     mix_color
+        mov      ebx, eax                                       ; selection
+        mov      eax, [color_field]
+        mov      ecx, [color_field_dark]                        ; focused border
+        mov      edx, ecx                                       ; blurred border
+        push     esi
+        or       esi, EDIT_FONT_ATTR                            ; text
+        mov      edi, user_input_box
+        call     .set_edit_box
+        mov      edi, pass_input_box
+        call     .set_edit_box
+        pop      esi
+
+; other edit boxes
         mov      eax, [color_bg]
         mov      ebx, esi
         mov      ecx, THEME_MIX_SELECTION
@@ -611,10 +647,6 @@ theme_init:
         mov      ecx, COLOR_RAW_ACCENT                          ; focused border
         mov      edx, [color_line]                              ; blurred border
         or       esi, EDIT_FONT_ATTR                            ; text
-        mov      edi, user_input_box
-        call     .set_edit_box
-        mov      edi, pass_input_box
-        call     .set_edit_box
         mov      edi, dialog_join_box
         call     .set_edit_box
 
@@ -866,6 +898,7 @@ draw_send_placeholder:
         mov      edi, send_input_box
         mov      edx, str_send_placeholder
         mov      esi, str_send_placeholder.size
+        mov      ecx, [color_txt_secondary]
         call     draw_input_placeholder
         popad
         ret
@@ -881,6 +914,7 @@ draw_user_placeholder:
         mov      edi, user_input_box
         mov      edx, str_user_placeholder
         mov      esi, str_user_placeholder.size
+        mov      ecx, [color_field_hint]
         call     draw_input_placeholder
         popad
         ret
@@ -894,18 +928,19 @@ draw_user_placeholder:
 ;> IN : edi = edit_box                                                        ;;
 ;>      edx = text                                                            ;;
 ;>      esi = its length                                                      ;;
+;>      ecx = its colour, with the font bits                                  ;;
 ;< OUT: none                                                                  ;;
-;? Clobbers eax, ebx, ecx.                                                    ;;
+;? Clobbers eax, ebx.                                                         ;;
 ;;============================================================================;;
 draw_input_placeholder:
         cmp      dword ed_size, 0
         jne      .done
-        mov      ecx, ed_left
-        add      ecx, EDIT_BOX_TEXT_PAD_X
-        shl      ecx, 16
-        add      ecx, ed_top
-        add      ecx, EDIT_BOX_TEXT_PAD_Y
-        mcall    SF_DRAW_TEXT, ecx, [color_txt_secondary], edx, esi
+        mov      ebx, ed_left
+        add      ebx, EDIT_BOX_TEXT_PAD_X
+        shl      ebx, 16
+        add      ebx, ed_top
+        add      ebx, EDIT_BOX_TEXT_PAD_Y
+        mcall    SF_DRAW_TEXT
 
 .done:
         ret
@@ -983,19 +1018,19 @@ draw_text_ellipsized:
 draw_outer_frame:
         push     eax ebx ecx edx
 
-        mov      edx, [theme_border_color]
+        mov      edx, [color_line]
 
 ; top
-        mov      ebx, (WIN_MARGIN - 1) shl 16
+        mov      ebx, WIN_FRAME_GAP shl 16
         mov      eax, [xsize]
         sub      eax, WIN_MARGIN
         add      ebx, eax
-        mov      ecx, (WIN_MARGIN - 1) shl 16
-        add      ecx, WIN_MARGIN - 1
+        mov      ecx, WIN_FRAME_GAP shl 16
+        add      ecx, WIN_FRAME_GAP
         mcall    SF_DRAW_LINE, ebx, ecx, edx
 
 ; bottom
-        mov      ebx, (WIN_MARGIN - 1) shl 16
+        mov      ebx, WIN_FRAME_GAP shl 16
         mov      eax, [xsize]
         sub      eax, WIN_MARGIN
         add      ebx, eax
@@ -1007,9 +1042,9 @@ draw_outer_frame:
         mcall    SF_DRAW_LINE, ebx, ecx, edx
 
 ; left
-        mov      ebx, (WIN_MARGIN - 1) shl 16
-        add      ebx, WIN_MARGIN - 1
-        mov      ecx, (WIN_MARGIN - 1) shl 16
+        mov      ebx, WIN_FRAME_GAP shl 16
+        add      ebx, WIN_FRAME_GAP
+        mov      ecx, WIN_FRAME_GAP shl 16
         mov      eax, [ysize]
         sub      eax, WIN_MARGIN
         add      ecx, eax
@@ -1021,7 +1056,7 @@ draw_outer_frame:
         shl      ebx, 16
         add      ebx, [xsize]
         sub      ebx, WIN_MARGIN
-        mov      ecx, (WIN_MARGIN - 1) shl 16
+        mov      ecx, WIN_FRAME_GAP shl 16
         mov      eax, [ysize]
         sub      eax, WIN_MARGIN
         add      ecx, eax
@@ -1039,7 +1074,7 @@ draw_outer_frame:
 draw_inner_separators:
         push     eax ebx ecx edx
 
-        mov      edx, [theme_border_color]
+        mov      edx, [color_line]
 
 ; sidebar | chat
         mov      ebx, WIN_MARGIN + SIDEBAR_WIDTH
@@ -2671,6 +2706,43 @@ draw_text_bold:
 
 
 ;;============================================================================;;
+; draw_text_bold_spaced ;/////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws bold text: each character twice, BOLD_X_OFFSET apart, like           ;;
+;? draw_text_bold, but the next one BOLD_CHAR_W further, so the letters       ;;
+;? don't touch. The text is (characters * BOLD_CHAR_W) wide.                  ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = <x, y>                                                          ;;
+;>      ecx = colour, with the font bits                                      ;;
+;>      edx = UTF-8 text                                                      ;;
+;>      esi = its length in bytes                                             ;;
+;;============================================================================;;
+draw_text_bold_spaced:
+        pushad
+        mov      edi, esi                                       ; bytes left
+
+.next_char:
+        test     edi, edi
+        jz       .done
+        mov      esi, edi
+        mov      eax, 1
+        call     utf8_prefix
+        mov      ebp, eax                                       ; its bytes
+        mov      esi, 1                                         ; the font takes characters
+        mcall    SF_DRAW_TEXT
+        add      ebx, BOLD_X_OFFSET shl 16
+        mcall    SF_DRAW_TEXT
+        add      ebx, (BOLD_CHAR_W - BOLD_X_OFFSET) shl 16
+        add      edx, ebp
+        sub      edi, ebp
+        jmp      .next_char
+
+.done:
+        popad
+        ret
+
+
+;;============================================================================;;
 ; message_sender_color ;//////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? The colour a message's sender is drawn in: the accent for our own, else    ;;
@@ -2944,6 +3016,139 @@ draw_reply_context:
 
 
 ;;============================================================================;;
+; draw_login_field ;//////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws a login edit box as a sunken field, as in SETUP: a frame in          ;;
+;? work_graph a pixel outside the box, the box (its border is the field's     ;;
+;? dark left and top edge), then the light right and bottom edge.             ;;
+;;----------------------------------------------------------------------------;;
+;> IN : edi = edit_box                                                        ;;
+;;============================================================================;;
+draw_login_field:
+        pushad
+        mov      ebx, ed_left
+        sub      ebx, LOGIN_BOX_X
+        mov      eax, ebx
+        add      eax, LOGIN_FIELD_W - 1
+        shl      ebx, 16
+        add      ebx, eax                                       ; <x0, x1>
+        mov      ecx, ed_top
+        dec      ecx
+        mov      eax, ecx
+        add      eax, LOGIN_FIELD_H - 1
+        shl      ecx, 16
+        add      ecx, eax                                       ; <y0, y1>
+        mov      edx, [color_line]
+        call     draw_frame
+
+        push     edi
+        call     [edit_box_draw]
+        call     draw_login_field_edges
+        popad
+        ret
+
+
+;;============================================================================;;
+; draw_login_field_edges ;////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws the light right and bottom edge of a login field over the border     ;;
+;? box_lib drew there: after each time box_lib draws the box.                 ;;
+;;----------------------------------------------------------------------------;;
+;> IN : edi = edit_box                                                        ;;
+;;============================================================================;;
+draw_login_field_edges:
+        pushad
+        mov      edx, [color_field_light]
+
+; right: the column of the box's right border, under its top row
+        mov      ebx, ed_left
+        add      ebx, ed_width
+        mov      eax, ebx
+        shl      ebx, 16
+        add      ebx, eax
+        mov      ecx, ed_top
+        inc      ecx
+        mov      eax, ecx
+        add      eax, LOGIN_FIELD_H - 4
+        shl      ecx, 16
+        add      ecx, eax
+        mcall    SF_DRAW_LINE
+
+; bottom: the row of the box's bottom border, right of its left column
+        mov      ecx, ed_top
+        add      ecx, LOGIN_FIELD_H - 3
+        mov      eax, ecx
+        shl      ecx, 16
+        add      ecx, eax
+        mov      ebx, ed_left
+        inc      ebx
+        mov      eax, ed_left
+        add      eax, ed_width
+        shl      ebx, 16
+        add      ebx, eax
+        mcall    SF_DRAW_LINE
+        popad
+        ret
+
+
+;;============================================================================;;
+; login_fields_redrawn ;//////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? After box_lib may have redrawn a login box (a key, the mouse): its light   ;;
+;? edges and the username placeholder again.                                  ;;
+;;============================================================================;;
+login_fields_redrawn:
+        pushad
+        mov      edi, user_input_box
+        call     draw_login_field_edges
+        mov      edi, pass_input_box
+        call     draw_login_field_edges
+        call     draw_user_placeholder
+        popad
+        ret
+
+
+;;============================================================================;;
+; draw_frame ;////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws a 1-px rectangle.                                                    ;;
+;;----------------------------------------------------------------------------;;
+;> IN : ebx = <x0, x1>, ecx = <y0, y1>, edx = colour                          ;;
+;;============================================================================;;
+draw_frame:
+        pushad
+        mov      esi, ebx
+        mov      edi, ecx
+
+; top and bottom
+        shr      ecx, 16
+        mov      eax, ecx
+        shl      ecx, 16
+        add      ecx, eax                                       ; <y0, y0>
+        mcall    SF_DRAW_LINE
+        movzx    ecx, di
+        mov      eax, ecx
+        shl      ecx, 16
+        add      ecx, eax                                       ; <y1, y1>
+        mcall    SF_DRAW_LINE
+
+; left and right
+        mov      ecx, edi
+        shr      ebx, 16
+        mov      eax, ebx
+        shl      ebx, 16
+        add      ebx, eax                                       ; <x0, x0>
+        mcall    SF_DRAW_LINE
+        movzx    ebx, si
+        mov      eax, ebx
+        shl      ebx, 16
+        add      ebx, eax                                       ; <x1, x1>
+        mcall    SF_DRAW_LINE
+        popad
+        ret
+
+
+;;============================================================================;;
 ;;----------------------------------------------------------------------------;;
 ; draw_login_window ;/////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
@@ -2970,101 +3175,81 @@ draw_login_window:
 
         mcall    SF_DRAW_RECT, ebx, ecx, [color_bg]
 
-; center the fields horizontally
+; the column: the fields centred, edi = Y of its top
         mov      eax, [xsize]
-        sub      eax, LOGIN_FIELD_WIDTH
+        sub      eax, LOGIN_FIELD_W
         sar      eax, 1
+        add      eax, LOGIN_BOX_X                               ; the box, inside the frame
         mov      [user_input_box.left], eax
         mov      [pass_input_box.left], eax
 
-; position the fields vertically
         mov      edi, [ysize]
-        sub      edi, LOGIN_HEADING_GAP + LOGIN_LABEL_GAP * 2 + LOGIN_FIELD_GAP * 2 + LOGIN_BUTTON_TOP_GAP
+        sub      edi, LOGIN_FORM_H
         sar      edi, 1
-        add      edi, LOGIN_FORM_TOP_MARGIN
+        sub      edi, LOGIN_GLYPH_TOP                           ; the letters centred
 
-; heading, centered by its approximate text width
-        mov      eax, str_login_heading.size
-        imul     eax, FONT_HEADING_CHAR_W
-        mov      ecx, [xsize]
-        sub      ecx, eax
-        sar      ecx, 1
-        shl      ecx, 16
-        add      ecx, edi
+; the heading, bold
+        mov      ebx, [xsize]
+        sub      ebx, str_login_heading.length * BOLD_CHAR_W
+        sar      ebx, 1
+        shl      ebx, 16
+        add      ebx, edi
+        mov      ecx, [color_txt]
+        mov      edx, str_login_heading
+        mov      esi, str_login_heading.size
+        call     draw_text_bold_spaced
+        add      edi, LOGIN_HEADING_TO_LABEL
 
-        mcall    SF_DRAW_TEXT, ecx, [color_txt], str_login_heading, str_login_heading.size
+; "Username" over its field; the letters start a pixel into their cell, so
+; the cell a pixel left of the frame
+        mov      ebx, [user_input_box.left]
+        sub      ebx, LOGIN_BOX_X + 1
+        shl      ebx, 16
+        add      ebx, edi
+        mcall    SF_DRAW_TEXT, , [color_txt_secondary], str_username_label, str_username_label.size
+        add      edi, LOGIN_LABEL_TO_FIELD
+        lea      eax, [edi + 1]                                 ; the box, inside the frame
+        mov      [user_input_box.top], eax
+        add      edi, LOGIN_FIELD_TO_LABEL
 
-; bold the heading
-        mov      eax, str_login_heading.size
-        imul     eax, FONT_HEADING_CHAR_W
-        mov      ecx, [xsize]
-        sub      ecx, eax
-        sar      ecx, 1
-        add      ecx, FONT_HEADING_BOLD_DX                      ; +1 in X
-        shl      ecx, 16
-        add      ecx, edi
-        mcall    SF_DRAW_TEXT, ecx, [color_txt], str_login_heading, str_login_heading.size
+; "Password" the same way
+        mov      ebx, [pass_input_box.left]
+        sub      ebx, LOGIN_BOX_X + 1
+        shl      ebx, 16
+        add      ebx, edi
+        mcall    SF_DRAW_TEXT, , [color_txt_secondary], str_password_label, str_password_label.size
+        add      edi, LOGIN_LABEL_TO_FIELD
+        lea      eax, [edi + 1]
+        mov      [pass_input_box.top], eax
+        add      edi, LOGIN_FIELD_TO_BUTTON
 
-        add      edi, LOGIN_HEADING_GAP
-
-; "Username" label
-        mov      ecx, [user_input_box.left]
-        shl      ecx, 16
-        add      ecx, edi
-
-        mcall    SF_DRAW_TEXT, ecx, [color_txt_secondary], str_username_label, str_username_label.size
-
-        add      edi, LOGIN_LABEL_GAP
-        mov      [user_input_box.top], edi
-
-        add      edi, LOGIN_FIELD_GAP
-
-; "Password" label
-        mov      ecx, [pass_input_box.left]
-        shl      ecx, 16
-        add      ecx, edi
-
-        mcall    SF_DRAW_TEXT, ecx, [color_txt_secondary], str_password_label, str_password_label.size
-
-        add      edi, LOGIN_LABEL_GAP
-        mov      [pass_input_box.top], edi
-
-        add      edi, LOGIN_FIELD_GAP
-        add      edi, LOGIN_BUTTON_TOP_GAP
-        mov      [login_button_top], edi
-
-; draw login form
-        push     dword user_input_box
-        call     [edit_box_draw]
-
+        push     edi
+        mov      edi, user_input_box
+        call     draw_login_field
+        mov      edi, pass_input_box
+        call     draw_login_field
         call     draw_user_placeholder
-        push     dword pass_input_box
-        call     [edit_box_draw]
+        pop      edi
 
-; draw login button, centered under the fields
-        mov      ecx, [xsize]
-        sub      ecx, LOGIN_BUTTON_W
-        sar      ecx, 1
+; the button, centred; the kernel adds a pixel of border
+        mov      ebx, [xsize]
+        sub      ebx, LOGIN_BUTTON_W
+        sar      ebx, 1
+        shl      ebx, 16
+        add      ebx, LOGIN_BUTTON_W - 1
+        mov      ecx, edi
         shl      ecx, 16
-        add      ecx, LOGIN_BUTTON_W             ; ecx = <X, W>
+        add      ecx, LOGIN_BUTTON_H - 1
+        mcall    SF_DEFINE_BUTTON, , , BTN_LOGIN_ID, [color_btn]
 
-        mov      edx, [login_button_top]
-        shl      edx, 16
-        add      edx, LOGIN_BUTTON_H             ; edx = <Y, H>
-
-        mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_LOGIN_ID, [color_btn]
-
-; center the label text on the button
-        mov      ecx, [xsize]
-        sub      ecx, LOGIN_BUTTON_W
-        sar      ecx, 1
-        add      ecx, LOGIN_BTN_LABEL_DX
-        shl      ecx, 16
-        mov      eax, [login_button_top]
-        add      eax, LOGIN_BTN_LABEL_DY
-        add      ecx, eax
-
-        mcall    SF_DRAW_TEXT, ecx, [color_btn_text], str_login, str_login.size
+; its label in the middle
+        shr      ebx, 16
+        add      ebx, (LOGIN_BUTTON_W - str_login.length * FONT_CHAR_W) / 2
+        shl      ebx, 16
+        add      ebx, edi
+        add      ebx, (LOGIN_BUTTON_H - LOGIN_TEXT_H) / 2
+        mcall    SF_DRAW_TEXT, , [color_btn_text], str_login, str_login.size
+        add      edi, LOGIN_BUTTON_TO_STATUS
 
 ; draw the status/error message, "Logging in..." while the worker logs in
         mov      edx, str_logging_in
@@ -3098,9 +3283,7 @@ draw_login_window:
         sub      ecx, eax
         sar      ecx, 1
         shl      ecx, 16
-        mov      eax, [login_button_top]
-        add      eax, LOGIN_BUTTON_H + LOGIN_ERROR_GAP
-        add      ecx, eax
+        add      ecx, edi
 
 ; pick color and draw the message
         cmp      dword [login_in_progress], 0

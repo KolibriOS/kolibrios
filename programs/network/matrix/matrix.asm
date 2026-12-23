@@ -459,9 +459,9 @@ key_pressed:
 
         push     dword user_input_box
         call     [edit_box_key]
-        call     draw_user_placeholder
         push     dword pass_input_box
         call     [edit_box_key]
+        call     login_fields_redrawn
 
         jmp      mainloop
 
@@ -521,9 +521,9 @@ mouse:
 
         push     dword user_input_box
         call     [edit_box_mouse]
-        call     draw_user_placeholder
         push     dword pass_input_box
         call     [edit_box_mouse]
+        call     login_fields_redrawn
         jmp      mainloop
 
 .main_mouse:
@@ -905,8 +905,8 @@ include_debug_strings
 ; --- UI components & states ---
 align 4
 send_input_box                  edit_box 0, 0, 0, 0, 0, 0, 0, 0, SEND_INPUT_MAX, input_text, mouse_dd, 0, 0, 0
-user_input_box                  edit_box LOGIN_FIELD_WIDTH, 0, 0, 0, 0, 0, 0, 0, 255, user_input_text, user_mouse_dd, ed_focus, 0, 0
-pass_input_box                  edit_box LOGIN_FIELD_WIDTH, 0, 0, 0, 0, 0, 0, 0, 255, pass_input_text, pass_mouse_dd, ed_pass, 0, 0
+user_input_box                  edit_box LOGIN_BOX_W, 0, 0, 0, 0, 0, 0, 0, 255, user_input_text, user_mouse_dd, ed_focus, 0, 0
+pass_input_box                  edit_box LOGIN_BOX_W, 0, 0, 0, 0, 0, 0, 0, 255, pass_input_text, pass_mouse_dd, ed_pass, 0, 0
 dialog_join_box                 edit_box 0, 0, 0, 0, 0, 0, 0, 0, DIALOG_JOIN_BOX_MAXLEN, dialog_join_input, dialog_join_mouse_dd, 0, 0, 0
 chat_scrollbar                  scrollbar SCROLLBAR_WIDTH, 0, 0, TOP_Y, SCROLLBAR_WIDTH, 0, 0, 0, 0, 0, 0, 1
 sidebar_scrollbar               scrollbar SIDEBAR_SCROLLBAR_W, 0, 0, TOP_Y, SIDEBAR_SCROLLBAR_W, 0, 0, 0, 0, 0, 0, SIDEBAR_SCROLLBAR_AR_OFFSET
@@ -923,7 +923,6 @@ mouse_right_held                dd 0
 mouse_left_held                 dd 0
 user_mouse_dd                   dd 0
 pass_mouse_dd                   dd 0
-login_button_top                dd 0
 sidebar_list_top                dd 0
 sidebar_list_bottom             dd 0
 chat_scroll_offset              dd 0
@@ -1024,7 +1023,6 @@ bold_edx                        dd 0
 bold_esi                        dd 0
 
 dte_bold                        dd 0
-theme_border_color              dd ?
 
 ; theme colours, set by theme_init
 color_bg                        dd ?                            ; window, chat, inputs, active room
@@ -1040,6 +1038,10 @@ color_btn_text                  dd ?
 color_btn_room                  dd ?
 color_bg_card                   dd ?                            ; file cards
 color_bg_file_btn               dd ?                            ; download button under the mouse
+color_field                     dd ?                            ; login fields: inside
+color_field_dark                dd ?                            ; their left and top edge
+color_field_light               dd ?                            ; their right and bottom edge
+color_field_hint                dd ?                            ; their placeholder text
 color_txt                       dd ?                            ; with the font bits
 color_txt_secondary             dd ?
 color_txt_edited                dd ?
