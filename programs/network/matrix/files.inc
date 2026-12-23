@@ -16,21 +16,20 @@
 ;? button. Drawn only whole, so typed text can never look like one.           ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Message* (with media)                                           ;;
-;>      edi = top Y                                                           ;;
+;>      edi = top Y of its slot, FILE_CARD_SLOT_H high                        ;;
 ;< OUT: none                                                                  ;;
 ;;============================================================================;;
 draw_file_card:
         pushad
 
-; drawn whole or not at all
+; in its slot where a line's letters would start; drawn whole or not at all
+        add      edi, GLYPH_TOP
         lea      eax, [edi + FILE_CARD_H]
         mov      edx, [chat_visible_h]
         add      edx, CHAT_CONTENT_TOP
         cmp      eax, edx
         ja       .done
         mov      [card_top], edi
-        mov      eax, [chat_text_x]
-        mov      [card_left], eax
         mov      [card_message], ebx
         mov      eax, [ebx + Message.media_ptr]
         mov      [card_media], eax
@@ -46,23 +45,18 @@ draw_file_card:
   @@:
         mov      [card_button], eax
 
-; FILE_CARD_W, or the chat's width if narrower
-        mov      eax, [xsize]
-        sub      eax, SCROLLBAR_WIDTH + CHAT_RIGHT_MARGIN
-        sub      eax, [card_left]
-        cmp      eax, FILE_CARD_W
-        jle      @f
-        mov      eax, FILE_CARD_W
-
-  @@:
+; as wide as the message field below
+        mov      eax, [file_btn_x]
+        sub      eax, MAIN_PAD
+        sub      eax, CHAT_COLUMN_X
         mov      [card_width], eax
         call     file_card_record
 
 ; the text fits between the icon and the button
-        sub      eax, FILE_CARD_TEXT_X + FILE_CARD_PAD_X
+        sub      eax, FILE_CARD_TEXT_X + FILE_BTN_MARGIN
         cmp      dword [card_button], 0
         je       @f
-        sub      eax, FILE_BTN_SIZE + FILE_BTN_MARGIN
+        sub      eax, FILE_BTN_SIZE + MAIN_PAD
 
   @@:
         cmp      eax, FONT_CHAR_W
@@ -74,8 +68,7 @@ draw_file_card:
 
 ; border, then the fill inside it
         mov      ebx, [card_width]
-        mov      eax, [card_left]
-        shl      eax, 16
+        mov      eax, CHAT_COLUMN_X shl 16
         add      ebx, eax                                       ; <x, w>
         mov      ecx, [card_top]
         shl      ecx, 16
@@ -91,9 +84,7 @@ draw_file_card:
         mov      ebx, edx
         mov      eax, [card_media]
         mov      eax, [eax + MediaInfo.icon]
-        mov      edx, [card_left]
-        add      edx, FILE_CARD_PAD_X
-        shl      edx, 16
+        mov      edx, (CHAT_COLUMN_X + FILE_CARD_ICON_X) shl 16
         add      edx, [card_top]
         add      edx, (FILE_CARD_H - FILE_ICON_SIZE) / 2
         call     draw_file_icon
@@ -104,11 +95,9 @@ draw_file_card:
         mov      edx, eax
         call     strlen_asciiz
         mov      esi, eax
-        mov      ecx, [card_left]
-        add      ecx, FILE_CARD_TEXT_X
-        shl      ecx, 16
+        mov      ecx, (CHAT_COLUMN_X + FILE_CARD_TEXT_X) shl 16
         add      ecx, [card_top]
-        add      ecx, FILE_CARD_PAD_Y
+        add      ecx, TWO_LINES_Y
         mov      eax, [card_text_chars]
         mov      ebx, [color_txt]
         call     draw_name_ellipsized
@@ -124,11 +113,9 @@ draw_file_card:
 
   @@:
         mov      ebx, ecx
-        mov      ecx, [card_left]
-        add      ecx, FILE_CARD_TEXT_X
-        shl      ecx, 16
+        mov      ecx, (CHAT_COLUMN_X + FILE_CARD_TEXT_X) shl 16
         add      ecx, [card_top]
-        add      ecx, FILE_CARD_PAD_Y + BODY_LINE_H
+        add      ecx, TWO_LINES_Y + LINE_DY
         mov      eax, [card_text_chars]
         call     draw_text_ellipsized
 
@@ -166,7 +153,7 @@ file_card_record:
         mov      eax, [card_top]
         add      eax, FILE_BTN_MARGIN
         mov      [ecx + FileHit.top], eax
-        mov      eax, [card_left]
+        mov      eax, CHAT_COLUMN_X
         add      eax, [card_width]
         sub      eax, FILE_BTN_MARGIN + FILE_BTN_SIZE
         mov      [ecx + FileHit.left], eax
@@ -188,7 +175,7 @@ file_card_record:
 ;;============================================================================;;
 draw_file_button:
         pushad
-        mov      edi, [card_left]
+        mov      edi, CHAT_COLUMN_X
         add      edi, [card_width]
         sub      edi, FILE_BTN_MARGIN + FILE_BTN_SIZE           ; edi = left
         mov      ebp, [card_top]
@@ -199,7 +186,6 @@ draw_file_button:
         movsx    edx, ax                                        ; y
         sar      eax, 16                                        ; x
         mov      ebx, [color_bg_card]
-        mov      esi, [color_txt_secondary]
         cmp      dword [menu_pid], 0
         jne      .draw
         cmp      dword [dialog_kind], DLG_NONE
@@ -213,7 +199,6 @@ draw_file_button:
         mov      eax, [card_body]
         mov      [file_btn_hover], eax
         mov      ebx, [color_bg_file_btn]
-        mov      esi, COLOR_RAW_ACCENT
 
 .draw:
         push     ebx
@@ -227,22 +212,21 @@ draw_file_button:
         mcall    SF_DRAW_RECT
         pop      ebx
 
-        mov      eax, esi
-        and      eax, 0x00FFFFFF
         lea      edx, [edi + FILE_BTN_ICON_PAD]
         shl      edx, 16
         lea      edx, [edx + ebp + FILE_BTN_ICON_PAD]
-        mov      esi, icon_download
-        push     eax ebx
+        push     ebx
         mov      ebx, [card_message]
         call     transfer_busy                                  ; then it cancels
+        pop      ebx
+        mov      ecx, ICON_DOWNLOAD
         test     eax, eax
-        pop      ebx eax
         jz       @f
-        mov      esi, icon_cancel
+        mov      ecx, ICON_CANCEL
 
   @@:
-        call     draw_mono_icon
+        mov      eax, ecx
+        call     draw_file_icon
         popad
         ret
 
@@ -278,7 +262,7 @@ repaint_file_cards:
         push     ecx esi
         mov      eax, [esi + FileHit.body_ptr]
         mov      edi, [esi + FileHit.top]
-        sub      edi, FILE_BTN_MARGIN
+        sub      edi, FILE_BTN_MARGIN + GLYPH_TOP              ; its slot
         mov      ebx, [active_room_ptr]
         call     find_message_by_body
         test     ebx, ebx
@@ -989,21 +973,19 @@ draw_file_send_button:
         pushad
         mov      ecx, [file_btn_x]
         shl      ecx, 16
-        add      ecx, CHAT_FILE_BTN_W
+        add      ecx, BUTTON_H - 1                              ; square
         mov      edx, [send_btn_y]
         shl      edx, 16
-        add      edx, CHAT_SEND_BTN_H
+        add      edx, BUTTON_H - 1
         mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_FILE_ID, [color_btn]
 
         mov      edx, [file_btn_x]
-        add      edx, (CHAT_FILE_BTN_W - FILE_ICON_SIZE) / 2
+        add      edx, (BUTTON_H - FILE_ICON_SIZE) / 2
         shl      edx, 16
         add      edx, [send_btn_y]
-        add      edx, (CHAT_SEND_BTN_H - FILE_ICON_SIZE) / 2
-        mov      eax, [color_btn_text]
-        and      eax, 0x00FFFFFF
-        mov      esi, icon_upload
-        call     draw_mono_icon_bits
+        add      edx, (BUTTON_H - FILE_ICON_SIZE) / 2
+        mov      eax, ICON_UPLOAD
+        call     draw_icon_over
         popad
         ret
 

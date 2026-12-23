@@ -2253,6 +2253,16 @@ mention_add:
   @@:
         mov     [edi + MentionSpan.own], eax
 
+; the colour of the user's name in their own messages
+        mov     esi, [mention_mxid]
+        mov     ecx, [mention_mxid_len]
+        xor     eax, eax
+        jecxz   @f
+        call    mxid_color_index
+
+  @@:
+        mov     [edi + MentionSpan.color], eax
+
 .done:
         popad
         ret

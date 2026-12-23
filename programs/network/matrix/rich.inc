@@ -41,6 +41,8 @@ md_emit_run:
         mov     [edi + style_run.length], ecx
         mov     eax, [md_current_style]
         mov     [edi + style_run.style], eax
+        mov     eax, [md_run_color]
+        mov     [edi + style_run.color], eax
 
         inc     dword [style_run_count]
         cmp     dword [style_run_count], MAX_STYLE_RUNS
@@ -184,14 +186,17 @@ parse_markdown:
         mov     ebx, ecx
 
 @@:
-        push    dword [md_current_style]
-        mov     eax, STYLE_MENTION
+; in the colour of the user's name: the accent for the user's own
+        mov     eax, COLOR_TXT_ACCENT
         cmp     dword [edi + MentionSpan.own], 0
-        je      @f
-        or      eax, STYLE_MENTION_OWN
+        jne     @f
+        mov     eax, [edi + MentionSpan.color]
+        mov     eax, [sender_colors + eax * 4]
 
 @@:
-        or      [md_current_style], eax
+        mov     [md_run_color], eax
+        push    dword [md_current_style]
+        or      [md_current_style], STYLE_MENTION
         call    md_emit_run
         pop     dword [md_current_style]
         mov     [md_run_start], ebx

@@ -48,18 +48,27 @@ dialog_close:
 ;;============================================================================;;
 ; dialog_compute_layout ;/////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Centers the dialog card on the window and derives the two button rects.    ;;
+;? Sizes the dialog card to its text, centres it and places the join box.     ;;
 ;;============================================================================;;
 dialog_compute_layout:
         mov      dword [dialog_w], DIALOG_W
 
-; height depends on kind
-        mov      eax, DIALOG_H_LEAVE
-        cmp      dword [dialog_kind], DLG_JOIN
-        jne      @f
+; as high as its lines of text
         mov      eax, DIALOG_H_JOIN
+        mov      ecx, [dialog_kind]
+        cmp      ecx, DLG_JOIN
+        je       .have_h
+        movzx    eax, byte [dialog_lines + ecx]
+        cmp      ecx, DLG_SEND_ERROR
+        jne      @f
+        add      eax, [send_error_named]
 
   @@:
+        dec      eax
+        imul     eax, LINE_DY
+        add      eax, DIALOG_H_ONE_LINE
+
+.have_h:
         mov      [dialog_h], eax
 
 ; left = (xsize - w) / 2
@@ -74,52 +83,19 @@ dialog_compute_layout:
         sar      eax, 1
         mov      [dialog_top], eax
 
-; button row Y position
-        mov      edx, eax
-        add      edx, [dialog_h]
-        sub      edx, DIALOG_BTN_BOTTOM_MARGIN
-        sub      edx, DIALOG_BTN_H
-        mov      [dialog_cancel_y], edx
-        mov      [dialog_primary_y], edx
-
-; button row X positions
-        mov      eax, DIALOG_BTN_W
-        shl      eax, 1
-        add      eax, DIALOG_BTN_GAP
-        mov      ecx, [dialog_w]
-        sub      ecx, eax
-        sar      ecx, 1
-        add      ecx, [dialog_left]
-        mov      [dialog_cancel_x], ecx
-
-        add      ecx, DIALOG_BTN_W
-        add      ecx, DIALOG_BTN_GAP
-        mov      [dialog_primary_x], ecx
-
-; OK only: in the middle
-        cmp      dword [dialog_kind], DLG_SEND_ERROR
-        jne      @f
-        mov      ecx, [dialog_w]
-        sub      ecx, DIALOG_BTN_W
-        sar      ecx, 1
-        add      ecx, [dialog_left]
-        mov      [dialog_primary_x], ecx
-
-  @@:
-
-; join-dialog input box geometry
+; join-dialog input box geometry: inside its field
         cmp      dword [dialog_kind], DLG_JOIN
         jne      .no_join_box
 
         mov      eax, [dialog_left]
-        add      eax, DIALOG_PAD
+        add      eax, DIALOG_PAD + FIELD_BOX_X
         mov      [dialog_join_box.left], eax
 
         mov      eax, [dialog_top]
-        add      eax, DIALOG_JOIN_BOX_TOP
+        add      eax, DIALOG_JOIN_FIELD_TOP + FIELD_BOX_Y
         mov      [dialog_join_box.top], eax
 
-        mov      dword [dialog_join_box.width], DIALOG_W - DIALOG_PAD * 2
+        mov      dword [dialog_join_box.width], DIALOG_W - DIALOG_PAD * 2 - FIELD_FRAME_W
 
 .no_join_box:
         ret
@@ -210,8 +186,9 @@ dialog_draw_frame:
   @@:
         mov      eax, DIALOG_TITLE_TOP
         call     dialog_text_pos
-        mov      ebp, [color_txt]
-        call     draw_text_bold
+        mov      ebx, ecx
+        mov      ecx, [color_txt]
+        call     draw_text_bold_spaced
 
         pop      ebp esi edx ecx ebx eax
         ret
@@ -220,14 +197,15 @@ dialog_draw_frame:
 ;;============================================================================;;
 ; dialog_text_pos ;///////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Where a line of dialog text starts: DIALOG_PAD in from the left edge.      ;;
+;? Where a line of dialog text starts: its letters DIALOG_PAD in from the     ;;
+;? left edge.                                                                 ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : eax = top, from the dialog's top                                      ;;
 ;< OUT: ecx = packed <x, y>                                                   ;;
 ;;============================================================================;;
 dialog_text_pos:
         mov      ecx, [dialog_left]
-        add      ecx, DIALOG_PAD
+        add      ecx, DIALOG_PAD - GLYPH_LEFT
         shl      ecx, 16
         add      ecx, [dialog_top]
         add      ecx, eax
@@ -276,8 +254,7 @@ dialog_draw_leave_body:
 
 ; the "?" follows the characters drawn
         mov      edi, eax
-        imul     edi, FONT_CHAR_W
-        add      edi, BOLD_X_OFFSET
+        imul     edi, BOLD_CHAR_W
         shl      edi, 16
         add      ecx, edi
         mcall    SF_DRAW_TEXT, ecx, [color_txt_secondary], str_question_mark, str_question_mark.size
@@ -371,7 +348,7 @@ dialog_draw_delete_body:
 ;? Draws the join-dialog body: a prompt label and the edit box.               ;;
 ;;============================================================================;;
 dialog_draw_join_body:
-        push     eax ebx ecx edx esi ebp
+        push     eax ebx ecx edx esi edi ebp
 
 ; prompt label
         mov      edx, str_dg_join_prompt
@@ -381,10 +358,10 @@ dialog_draw_join_body:
         mov      ebp, [color_txt_secondary]
         mcall    SF_DRAW_TEXT, ecx, ebp, edx, esi
 
-; input box
+; input box, a sunken field as on the login screen
         or       dword [dialog_join_box.flags], ed_focus
-        push     dword dialog_join_box
-        call     [edit_box_draw]
+        mov      edi, dialog_join_box
+        call     draw_field
 
 ; "Joining..." while busy, else the error, if any
         mov      edx, str_dg_joining
@@ -404,7 +381,7 @@ dialog_draw_join_body:
         mcall    SF_DRAW_TEXT, ecx, ebp, edx, esi
 
 .done:
-        pop      ebp esi edx ecx ebx eax
+        pop      ebp edi esi edx ecx ebx eax
         ret
 
 
@@ -412,109 +389,80 @@ dialog_draw_join_body:
 ; dialog_draw_buttons ;///////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Draws the Cancel and primary buttons with centered labels: the primary     ;;
-;? one alone for the send error.                                              ;;
+;? one alone for the send error. Cancel and OK in the window's colour, the    ;;
+;? others in the button colour, red for what can't be undone.                 ;;
 ;;============================================================================;;
 dialog_draw_buttons:
-        push     eax ebx ecx edx esi edi ebp
+        pushad
+        mov      ecx, [dialog_top]
+        add      ecx, [dialog_h]
+        sub      ecx, DIALOG_PAD + BUTTON_H                     ; the buttons' top
         cmp      dword [dialog_kind], DLG_SEND_ERROR
         je       .primary                                       ; OK only
 
-; cancel button
-        mov      ecx, [dialog_cancel_x]
-        shl      ecx, 16
-        add      ecx, DIALOG_BTN_W
-        mov      edx, [dialog_cancel_y]
-        shl      edx, 16
-        add      edx, DIALOG_BTN_H
-        mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_DIALOG_CANCEL_ID, [color_btn]
+        mov      eax, [color_txt]
+        mov      ebx, [dialog_left]
+        add      ebx, DIALOG_CANCEL_X
+        mov      edx, BTN_DIALOG_CANCEL_ID
+        mov      esi, [color_bg]
+        mov      edi, str_dg_cancel
+        mov      ebp, str_dg_cancel.size
+        call     draw_text_button
 
-        mov      eax, str_dg_cancel.size
-        imul     eax, FONT_CHAR_W
-        mov      ecx, DIALOG_BTN_W
-        sub      ecx, eax
-        sar      ecx, 1
-        add      ecx, [dialog_cancel_x]
-        shl      ecx, 16
-        mov      eax, [dialog_cancel_y]
-        add      eax, (DIALOG_BTN_H - 16) / 2
-        add      ecx, eax
-        mcall    SF_DRAW_TEXT, ecx, [color_btn_text], str_dg_cancel, str_dg_cancel.size
-
-; primary button (leave, delete, replace, send, OK, close or join)
+; primary button (leave, delete, replace, send, OK, close or join):
+; eax = label colour, esi = button colour, edi = label, ebp = its length
 .primary:
-        mov      ebx, COLOR_BTN_LEAVE
-        mov      edx, str_dg_leave_confirm
-        mov      esi, str_dg_leave_confirm.size
-        mov      ebp, COLOR_BTN_LEAVE_TEXT
+        mov      eax, COLOR_BTN_LEAVE_TEXT
+        mov      esi, COLOR_BTN_LEAVE
+        mov      edi, str_dg_leave_confirm
+        mov      ebp, str_dg_leave_confirm.size
         cmp      dword [dialog_kind], DLG_DELETE
         jne      @f
-        mov      edx, str_dg_delete_confirm
-        mov      esi, str_dg_delete_confirm.size
+        mov      edi, str_dg_delete_confirm
+        mov      ebp, str_dg_delete_confirm.size
 
   @@:
         cmp      dword [dialog_kind], DLG_REPLACE
         jne      @f
-        mov      edx, str_dg_replace_confirm
-        mov      esi, str_dg_replace_confirm.size
+        mov      edi, str_dg_replace_confirm
+        mov      ebp, str_dg_replace_confirm.size
 
   @@:
         cmp      dword [dialog_kind], DLG_SEND_FILE
         jne      @f
-        mov      ebx, COLOR_BTN_JOIN_CONFIRM
-        mov      edx, str_dg_send_file_confirm
-        mov      esi, str_dg_send_file_confirm.size
-        mov      ebp, COLOR_BTN_JOIN_CONFIRM_TEXT
+        mov      eax, [color_btn_text]
+        mov      esi, [color_btn]
+        mov      edi, str_dg_send_file_confirm
+        mov      ebp, str_dg_send_file_confirm.size
 
   @@:
         cmp      dword [dialog_kind], DLG_SEND_ERROR
         jne      @f
-        mov      ebx, COLOR_BTN_JOIN_CONFIRM
-        mov      edx, str_dg_ok
-        mov      esi, str_dg_ok.size
-        mov      ebp, COLOR_BTN_JOIN_CONFIRM_TEXT
+        mov      eax, [color_txt]
+        mov      esi, [color_bg]                                ; OK only closes it, as Cancel
+        mov      edi, str_dg_ok
+        mov      ebp, str_dg_ok.size
 
   @@:
         cmp      dword [dialog_kind], DLG_QUIT
         jne      @f
-        mov      edx, str_dg_quit_confirm                       ; red, like Leave
-        mov      esi, str_dg_quit_confirm.size
+        mov      edi, str_dg_quit_confirm                       ; red, like Leave
+        mov      ebp, str_dg_quit_confirm.size
 
   @@:
         cmp      dword [dialog_kind], DLG_JOIN
         jne      .primary_picked
-        mov      ebx, COLOR_BTN_JOIN_CONFIRM
-        mov      edx, str_dg_join_confirm
-        mov      esi, str_dg_join_confirm.size
-        mov      ebp, COLOR_BTN_JOIN_CONFIRM_TEXT
+        mov      eax, [color_btn_text]
+        mov      esi, [color_btn]
+        mov      edi, str_dg_join_confirm
+        mov      ebp, str_dg_join_confirm.size
 
 .primary_picked:
-        push     edx esi ebp
-
-        mov      ecx, [dialog_primary_x]
-        shl      ecx, 16
-        add      ecx, DIALOG_BTN_W
-        mov      edx, [dialog_primary_y]
-        shl      edx, 16
-        add      edx, DIALOG_BTN_H
-        mov      esi, ebx
-        mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_DIALOG_PRIMARY_ID, esi
-
-        pop      ebp esi edx
-
-; center the label on the button
-        mov      eax, esi
-        imul     eax, FONT_CHAR_W
-        mov      ecx, DIALOG_BTN_W
-        sub      ecx, eax
-        sar      ecx, 1
-        add      ecx, [dialog_primary_x]
-        shl      ecx, 16
-        mov      eax, [dialog_primary_y]
-        add      eax, (DIALOG_BTN_H - 16) / 2
-        add      ecx, eax
-        mcall    SF_DRAW_TEXT, ecx, ebp, edx, esi
-
-        pop      ebp edi esi edx ecx ebx eax
+        mov      ebx, [dialog_left]
+        add      ebx, DIALOG_PRIMARY_X
+        mov      edx, BTN_DIALOG_PRIMARY_ID
+        call     draw_text_button
+        popad
         ret
 
 
@@ -599,6 +547,7 @@ dialog_handle_key:
 
         push     dword dialog_join_box
         call     [edit_box_key]
+        call     dialog_field_redrawn
 
 .check_special:
         cmp      ah, KEY_ESC
@@ -688,8 +637,22 @@ dialog_handle_mouse:
 
         push     dword dialog_join_box
         call     [edit_box_mouse]
+        call     dialog_field_redrawn
 
 .done:
+        ret
+
+
+;;============================================================================;;
+; dialog_field_redrawn ;//////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? After box_lib may have redrawn the join box: its light edges again.        ;;
+;;============================================================================;;
+dialog_field_redrawn:
+        pushad
+        mov      edi, dialog_join_box
+        call     draw_field_edges
+        popad
         ret
 
 

@@ -16,12 +16,12 @@
 ;;============================================================================;;
 layout_compute:
 
-; send row, from the bottom of the window
+; send row, from the bottom of the window: its line, then the controls
         mov     edx, [ysize]
         sub     edx, SEND_ROW_H
-        lea     eax, [edx + SEND_BTN_DY]
+        lea     eax, [edx + 1 + ROW_BUTTON_Y]
         mov     [send_btn_y], eax
-        lea     eax, [edx + INPUTBOX_DY]
+        add     eax, FIELD_BOX_Y
         mov     [send_input_box.top], eax
 
 ; the chat ends above the edit bar while editing
@@ -32,18 +32,20 @@ layout_compute:
   @@:
         mov     [separator_send_y], edx
 
-; chat text X
-        mov     eax, WIN_MARGIN
-        add     eax, SIDEBAR_WIDTH
-        add     eax, CHAT_LEFT_MARGIN
-        add     eax, PANEL_GAP
-        mov     [chat_text_x], eax
+; the Leave and Send buttons at the right
+        mov     eax, [xsize]
+        sub     eax, WIN_MARGIN + MAIN_PAD + TEXT_BUTTON_W
+        mov     [right_btn_x], eax
+
+; the pane ends at the scrollbar's left line, the text MAIN_PAD before it
+        mov     ecx, [xsize]
+        sub     ecx, WIN_MARGIN + SCROLLBAR_WIDTH - 1
+        mov     [chat_right], ecx
+        sub     ecx, MAIN_PAD
+        mov     [chat_text_right], ecx
 
 ; wrap width in chars
-        mov     ecx, [xsize]                                    ; window width
-        sub     ecx, eax
-        sub     ecx, SCROLLBAR_WIDTH + CHAT_RIGHT_MARGIN        ; available width
-        sub     ecx, WIN_MARGIN                                 ; right frame
+        sub     ecx, CHAT_TEXT_X                                ; available width
         test    ecx, ecx
         jns     .wrap_ok
         xor     ecx, ecx                                        ; no space for chat text
@@ -60,14 +62,9 @@ layout_compute:
 .wrap_min_ok:
         mov     [chat_wrap_chars], eax
 
-; header text width in chars
-        mov     ecx, [xsize]
-        sub     ecx, [chat_text_x]
-        sub     ecx, SCROLLBAR_WIDTH
-        sub     ecx, CHAT_RIGHT_MARGIN
-        sub     ecx, CHAT_HEADER_BTN_W
-        sub     ecx, CHAT_HEADER_BTN_GAP
-        sub     ecx, WIN_MARGIN
+; header text width in chars, up to the Leave button
+        mov     ecx, [right_btn_x]
+        sub     ecx, MAIN_PAD + CHAT_TEXT_X
         test    ecx, ecx
         jns     .hdr_ok
         xor     ecx, ecx
@@ -86,9 +83,7 @@ layout_compute:
 
 ; visible chat height in pixels
         mov     eax, [separator_send_y]
-        sub     eax, WIN_MARGIN
-        sub     eax, CHAT_TOP_MARGIN
-        sub     eax, CHAT_HEADER_H
+        sub     eax, CHAT_CONTENT_TOP + CHAT_BOTTOM_SPACE
         test    eax, eax
         jns     .vis_ok
         xor     eax, eax
@@ -96,56 +91,27 @@ layout_compute:
 .vis_ok:
         mov     [chat_visible_h], eax
 
-; send button X position
-        mov      eax, [xsize]
-        sub      eax, WIN_MARGIN
-        sub      eax, SCROLLBAR_WIDTH
-        sub      eax, SCROLLBAR_GAP
-        sub      eax, CHAT_SEND_BTN_GAP
-        sub      eax, CHAT_SEND_BTN_W
-        mov      [send_btn_x], eax
+; chat scrollbar, its lines on the frame, the header line and the send line
+        mov      eax, [chat_right]
+        mov      [chat_scrollbar.x_pos], ax
+        mov      [chat_scrollbar.y_pos], LIST_TOP - 1
+        mov      eax, [separator_send_y]
+        sub      eax, LIST_TOP - 1
+        inc      eax                                            ; both lines included
+        mov      [chat_scrollbar.y_size], ax
 
-; send button label offset
-        mov      eax, [send_btn_x]
-        add      eax, BUTTON_LABEL_INSET_X
-        mov      [send_btn_lbl_x], eax
-
-        mov      eax, [send_btn_y]
-        add      eax, BUTTON_LABEL_INSET_Y
-        mov      [send_btn_lbl_y], eax
-
-; message box x range, for hovering and right clicks
-        mov      eax, [chat_text_x]
-        sub      eax, MSG_BOX_PAD_X
-        mov      [msg_box_left], eax
-        mov      eax, [xsize]
-        sub      eax, WIN_MARGIN + SCROLLBAR_WIDTH + SCROLLBAR_GAP + MSG_BOX_GAP_RIGHT
-        mov      [msg_box_right], eax
-
-; input box position and width
-        mov      eax, [chat_text_x]
-        mov      [chat_input_left], eax
-
-        mov      eax, [send_btn_x]
-        sub      eax, CHAT_FILE_BTN_GAP + CHAT_FILE_BTN_W
+; the file button left of the Send button, the input field left of that
+        mov      eax, [right_btn_x]
+        sub      eax, MAIN_PAD + BUTTON_H
         mov      [file_btn_x], eax
-        sub      eax, [chat_text_x]
-        sub      eax, CHAT_INPUT_SEND_GAP
-        mov      [chat_input_width], eax
-
-        mov      eax, [chat_input_left]
-        mov      [send_input_box.left], eax
-        mov      eax, [chat_input_width]
+        sub      eax, MAIN_PAD + FIELD_FRAME_W + CHAT_COLUMN_X
         mov      [send_input_box.width], eax
+        mov      [send_input_box.left], CHAT_COLUMN_X + FIELD_BOX_X
 
-; sidebar scrollbar geometry
-        mov     eax, WIN_MARGIN
-        add     eax, SIDEBAR_WIDTH
-        sub     eax, SIDEBAR_SCROLLBAR_GAP
-        sub     eax, SIDEBAR_SCROLLBAR_W
+; sidebar scrollbar, its lines on the sidebar's edge, the header line and the frame
+        mov     ax, WIN_MARGIN + SIDEBAR_WIDTH - (SIDEBAR_SCROLLBAR_W - 1)
         mov     [sidebar_scrollbar.x_pos], ax
-
-        mov     ax, WIN_MARGIN + SIDEBAR_TOP_MARGIN
+        mov     ax, LIST_TOP - 1
         mov     [sidebar_scrollbar.y_pos], ax
 
 ; space for the room limit notice below the list, if it is shown
@@ -155,31 +121,29 @@ layout_compute:
         mov     edx, SIDEBAR_NOTICE_H
 
   @@:
-; visible sidebar height
+; the list, down to the frame line or the notice
         mov     eax, [ysize]
         sub     eax, WIN_MARGIN
-        sub     eax, SIDEBAR_TOP_MARGIN
-        sub     eax, SIDEBAR_BOTTOM_MARGIN
-        sub     eax, WIN_MARGIN
         sub     eax, edx
-        mov     [sidebar_scrollbar.y_size], ax
+        mov     [sidebar_list_bottom], eax
+        sub     eax, LIST_TOP
         mov     [sidebar_scrollbar.cur_area], eax
-
-; sidebar visible region in window coordinates
-        mov      eax, WIN_MARGIN
-        add      eax, SIDEBAR_TOP_MARGIN
-        mov      [sidebar_list_top], eax
-
-        mov      eax, [ysize]
-        sub      eax, WIN_MARGIN
-        sub      eax, SIDEBAR_BOTTOM_MARGIN
-        sub      eax, edx
-        mov      [sidebar_list_bottom], eax
+        add     eax, 2                                          ; and the lines above and below it
+        mov     [sidebar_scrollbar.y_size], ax
 
 ; total content height
         mov     eax, [room_count]
-        imul    eax, SIDEBAR_BUTTON_H
+        imul    eax, ROOM_ROW_H
         mov     [sidebar_scrollbar.max_area], eax
+
+; the rows take the sidebar's width, up to the scrollbar's left line when it is shown
+        mov     ecx, SIDEBAR_WIDTH
+        cmp     eax, [sidebar_scrollbar.cur_area]
+        jbe     @f
+        sub     ecx, SIDEBAR_SCROLLBAR_W - 1
+
+  @@:
+        mov     [room_row_w], ecx
 
 ; keep the scroll position in range, e.g. after the window grew
         sub     eax, [sidebar_scrollbar.cur_area]
@@ -540,12 +504,9 @@ theme_init:
         mov      [color_bg_hover], eax
 
         mov      eax, [color_bg]
-        mov      ecx, THEME_MIX_ROOM
+        mov      ecx, THEME_MIX_CARD
         call     mix_color
-        mov      [color_btn_room], eax
         mov      [color_bg_card], eax
-        mov      [chat_scrollbar.bg_color], eax
-        mov      [sidebar_scrollbar.bg_color], eax
 
 ; tints
         mov      eax, [color_bg]
@@ -576,12 +537,22 @@ theme_init:
   @@:
         mov      [color_txt_warning], eax
 
-; scrollbars
+; scrollbars: track work_dark, thumb and arrows between work and work_light
+        mov      eax, [sys_colors.work_dark]
+        and      eax, 0x00FFFFFF
+        mov      [chat_scrollbar.bg_color], eax
+        mov      [sidebar_scrollbar.bg_color], eax
+        mov      eax, [sys_colors.work_light]
+        and      eax, 0x00FFFFFF
+        mov      ebx, eax
         mov      eax, [color_bg]
+        mov      ecx, THEME_MIX_SCROLL_THUMB
+        call     mix_color
         mov      [chat_scrollbar.front_color], eax
         mov      [sidebar_scrollbar.front_color], eax
-        mov      [chat_scrollbar.line_color], edi
-        mov      [sidebar_scrollbar.line_color], edi
+        mov      eax, [color_line]
+        mov      [chat_scrollbar.line_color], eax
+        mov      [sidebar_scrollbar.line_color], eax
 
 ; sender names: lightened on a dark theme
         xor      edx, edx
@@ -599,7 +570,7 @@ theme_init:
         cmp      edx, NUM_SENDER_COLORS
         jb       @b
 
-; login fields, sunken as in SETUP: work_light inside, the left and top
+; edit fields, sunken as in SETUP: work_light inside, the left and top
 ; edge 1/8 darker, the right and bottom edge lighter
         mov      eax, [sys_colors.work_light]
         and      eax, 0x00FFFFFF
@@ -619,7 +590,7 @@ theme_init:
         or       eax, FONT_ATTR
         mov      [color_field_hint], eax                        ; placeholder text
 
-; login edit boxes: their border is the dark edge, draw_login_field_edges
+; the login, send and join boxes: their border is the dark edge, draw_field_edges
 ; draws the light one over it
         mov      eax, [color_field]
         mov      ebx, esi
@@ -629,31 +600,14 @@ theme_init:
         mov      eax, [color_field]
         mov      ecx, [color_field_dark]                        ; focused border
         mov      edx, ecx                                       ; blurred border
-        push     esi
         or       esi, EDIT_FONT_ATTR                            ; text
         mov      edi, user_input_box
         call     .set_edit_box
         mov      edi, pass_input_box
         call     .set_edit_box
-        pop      esi
-
-; other edit boxes
-        mov      eax, [color_bg]
-        mov      ebx, esi
-        mov      ecx, THEME_MIX_SELECTION
-        call     mix_color
-        mov      ebx, eax                                       ; selection
-        mov      eax, [color_bg]
-        mov      ecx, COLOR_RAW_ACCENT                          ; focused border
-        mov      edx, [color_line]                              ; blurred border
-        or       esi, EDIT_FONT_ATTR                            ; text
-        mov      edi, dialog_join_box
-        call     .set_edit_box
-
-; the send box has no border
-        mov      ecx, eax
-        mov      edx, eax
         mov      edi, send_input_box
+        call     .set_edit_box
+        mov      edi, dialog_join_box
         call     .set_edit_box
 
         pop      edi esi edx ecx ebx
@@ -708,22 +662,18 @@ mix_color:
 
 
 ;;============================================================================;;
-; hash_sender_color ;/////////////////////////////////////////////////////////;;
+; mxid_color_index ;//////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Deterministically maps the sender MXID to one of NUM_SENDER_COLORS colors. ;;
-;? Uses FNV-1a: same MXID always yields the same index, similar MXIDs yield   ;;
+;? Deterministically maps an MXID to one of NUM_SENDER_COLORS colors. Uses    ;;
+;? FNV-1a: same MXID always yields the same index, similar MXIDs yield        ;;
 ;? different indices.                                                         ;;
 ;;----------------------------------------------------------------------------;;
-;> IN : [ds_sender_ptr], [ds_sender_len]                                      ;;
-;< OUT: ebp = color, with FONT_ATTR                                           ;;
-;? Clobbers eax, edx, esi, ecx.                                               ;;
+;> IN : esi = MXID                                                            ;;
+;>      ecx = its length, not 0                                               ;;
+;< OUT: eax = index in sender_colors                                          ;;
+;? Clobbers ecx, edx, esi.                                                    ;;
 ;;============================================================================;;
-hash_sender_color:
-        mov      esi, [ds_sender_ptr]
-        mov      ecx, [ds_sender_len]
-        test     ecx, ecx
-        jz       .empty
-
+mxid_color_index:
         mov      eax, 2166136261                ; FNV-1a offset basis
 .hash_loop:
         movzx    edx, byte [esi]
@@ -734,6 +684,24 @@ hash_sender_color:
         jnz      .hash_loop
 
         and      eax, NUM_SENDER_COLORS - 1
+        ret
+
+
+;;============================================================================;;
+; hash_sender_color ;/////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? The sender's color, by mxid_color_index.                                   ;;
+;;----------------------------------------------------------------------------;;
+;> IN : [ds_sender_ptr], [ds_sender_len]                                      ;;
+;< OUT: ebp = color, with FONT_ATTR                                           ;;
+;? Clobbers eax, edx, esi, ecx.                                               ;;
+;;============================================================================;;
+hash_sender_color:
+        mov      esi, [ds_sender_ptr]
+        mov      ecx, [ds_sender_len]
+        test     ecx, ecx
+        jz       .empty
+        call     mxid_color_index
         mov      ebp, [sender_colors + eax * 4]
         ret
 
@@ -857,10 +825,10 @@ format_timestamp:
 draw_timestamp:
         push    ebx edi
 
-; X after the sender name
+; X after the sender name, bold
         mov      eax, [ds_drawn_len]
-        imul     eax, FONT_CHAR_W
-        add      eax, [chat_text_x]
+        imul     eax, BOLD_CHAR_W
+        add      eax, CHAT_TEXT_X
         add      eax, TIMESTAMP_GAP_CHARS * FONT_CHAR_W
         shl      eax, 16
         add      eax, edi
@@ -888,17 +856,18 @@ draw_timestamp:
 
 
 ;;============================================================================;;
-; draw_send_placeholder ;/////////////////////////////////////////////////////;;
+; send_field_redrawn ;////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Placeholder in the empty send box. Called after every box_lib call that    ;;
-;? may draw the box: it clears the background, placeholder included.          ;;
+;? After every box_lib call that may draw the send box: its light edges and   ;;
+;? the placeholder in the empty box again.                                    ;;
 ;;============================================================================;;
-draw_send_placeholder:
+send_field_redrawn:
         pushad
         mov      edi, send_input_box
+        call     draw_field_edges
         mov      edx, str_send_placeholder
         mov      esi, str_send_placeholder.size
-        mov      ecx, [color_txt_secondary]
+        mov      ecx, [color_field_hint]
         call     draw_input_placeholder
         popad
         ret
@@ -907,7 +876,7 @@ draw_send_placeholder:
 ;;============================================================================;;
 ; draw_user_placeholder ;/////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? The username box's placeholder, as draw_send_placeholder.                  ;;
+;? The username box's placeholder, as send_field_redrawn.                     ;;
 ;;============================================================================;;
 draw_user_placeholder:
         pushad
@@ -947,21 +916,45 @@ draw_input_placeholder:
 
 
 ;;============================================================================;;
+; dte_char_w ;////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? The width of a character draw_dte draws.                                   ;;
+;;----------------------------------------------------------------------------;;
+;< OUT: ebx = FONT_CHAR_W, or BOLD_CHAR_W with [dte_bold]                     ;;
+;;============================================================================;;
+dte_char_w:
+        mov     ebx, FONT_CHAR_W
+        cmp     dword [dte_bold], 0
+        je      @f
+        mov     ebx, BOLD_CHAR_W
+
+  @@:
+        ret
+
+
+;;============================================================================;;
 ; draw_text_ellipsized ;//////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Draws text at a position, ellipsizing with "..." if it exceeds max_chars.  ;;
+;? Bold ([dte_bold]) characters are BOLD_CHAR_W wide, so fewer of them fit.   ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : edx = text ptr                                                        ;;
 ;>      esi = text length in bytes (excluding NUL)                            ;;
 ;>      ecx = packed <x, y>                                                   ;;
-;>      eax = max characters allowed                                          ;;
+;>      eax = max characters allowed, FONT_CHAR_W wide                        ;;
 ;>      ebx = text color                                                      ;;
 ;< OUT: eax = characters drawn                                                ;;
 ;;============================================================================;;
 draw_text_ellipsized:
         push    ebx ecx edx esi edi ebp
         mov     ebp, ebx                        ; color for draw_dte
+        push    edx
+        imul    eax, FONT_CHAR_W                ; the width allowed
+        xor     edx, edx
+        call    dte_char_w
+        div     ebx
         mov     edi, eax                        ; max characters
+        pop     edx
 
         xor     eax, eax
         test    esi, esi
@@ -989,8 +982,9 @@ draw_text_ellipsized:
         pop     ecx
 
 .dots:
+        call    dte_char_w
         mov     eax, [esp]
-        imul    eax, FONT_CHAR_W
+        imul    eax, ebx
         shl     eax, 16
         add     ecx, eax
         mov     edx, str_ellipsis
@@ -1077,28 +1071,23 @@ draw_inner_separators:
         mov      edx, [color_line]
 
 ; sidebar | chat
-        mov      ebx, WIN_MARGIN + SIDEBAR_WIDTH
-        shl      ebx, 16
-        add      ebx, WIN_MARGIN + SIDEBAR_WIDTH
+        mov      ebx, SIDEBAR_LINE_X shl 16 + SIDEBAR_LINE_X
         mov      ecx, WIN_MARGIN shl 16
         mov      eax, [ysize]
         sub      eax, WIN_MARGIN
         add      ecx, eax
         mcall    SF_DRAW_LINE, ebx, ecx, edx
 
-; header | content
-        mov      ebx, WIN_MARGIN + SIDEBAR_WIDTH
-        shl      ebx, 16
+; the header row | the lists, across both panes
+        mov      ebx, WIN_MARGIN shl 16
         mov      eax, [xsize]
         sub      eax, WIN_MARGIN
         add      ebx, eax
-        mov      ecx, (WIN_MARGIN + CHAT_HEADER_H - 1) shl 16
-        add      ecx, WIN_MARGIN + CHAT_HEADER_H - 1
+        mov      ecx, (LIST_TOP - 1) shl 16 + LIST_TOP - 1
         mcall    SF_DRAW_LINE, ebx, ecx, edx
 
 ; content | send row
-        mov      ebx, WIN_MARGIN + SIDEBAR_WIDTH
-        shl      ebx, 16
+        mov      ebx, SIDEBAR_LINE_X shl 16
         mov      eax, [xsize]
         sub      eax, WIN_MARGIN
         add      ebx, eax
@@ -1175,7 +1164,7 @@ draw_room_status_strip:
 
 .load_older:
         mov     dword [load_older_shown], 1
-        mov     dword [status_icon], icon_reload
+        mov     dword [status_icon], ICON_RELOAD
         mov     eax, [color_bg_warning]
         mov     [status_bg], eax
         mov     eax, [color_txt_warning]
@@ -1184,8 +1173,8 @@ draw_room_status_strip:
 ; why it stopped too, if the strip is wide enough
         mov     edi, str_load_older_long
         mov     dword [status_len], str_load_older_long.size
-        mov     eax, [xsize]
-        sub     eax, SIDEBAR_WIDTH + PANEL_GAP + WIN_MARGIN * 2 + SCROLLBAR_WIDTH + SCROLLBAR_GAP
+        mov     eax, [chat_right]
+        sub     eax, CHAT_X
         cmp     eax, str_load_older_long.size * FONT_CHAR_W + FILE_ICON_SIZE + STRIP_ICON_GAP + STRIP_TEXT_PAD * 2
         jae     .draw
         mov     edi, str_load_older
@@ -1225,30 +1214,20 @@ draw_room_status_strip:
         mov     dword [status_fg], COLOR_TXT_ERROR
 
 .draw:
-; strip background
-        mov     ebx, WIN_MARGIN + SIDEBAR_WIDTH + PANEL_GAP
-        shl     ebx, 16
-        mov     eax, [xsize]
-        sub     eax, SIDEBAR_WIDTH
-        sub     eax, PANEL_GAP
-        sub     eax, WIN_MARGIN * 2
-        sub     eax, SCROLLBAR_WIDTH + SCROLLBAR_GAP
-        add     ebx, eax                                ; ebx = <x, w>
+; strip background, across the pane
+        mov     ebx, CHAT_X shl 16
+        add     ebx, [chat_right]
+        sub     ebx, CHAT_X                             ; ebx = <x, w>
 
-        mov     ecx, WIN_MARGIN + CHAT_HEADER_H
-        shl     ecx, 16
-        add     ecx, LOADING_STRIP_H
+        mov     ecx, LIST_TOP shl 16 + LOADING_STRIP_H
         mov     edx, [status_bg]
         mcall   SF_DRAW_RECT, ebx, ecx, edx
 
         mov     esi, [status_len]
 
 ; center the text on the strip
-        mov     eax, [xsize]
-        sub     eax, SCROLLBAR_WIDTH
-        sub     eax, SCROLLBAR_GAP
-        add     eax, SIDEBAR_WIDTH
-        add     eax, PANEL_GAP
+        mov     eax, [chat_right]
+        add     eax, CHAT_X
         sar     eax, 1                                  ; strip center X
 
         mov     ecx, esi
@@ -1265,18 +1244,16 @@ draw_room_status_strip:
         push    eax esi
         mov     edx, eax
         shl     edx, 16
-        add     edx, WIN_MARGIN + CHAT_HEADER_H + (LOADING_STRIP_H - FILE_ICON_SIZE) / 2
-        mov     esi, [status_icon]
+        add     edx, LIST_TOP + (LOADING_STRIP_H - FILE_ICON_SIZE) / 2
+        mov     eax, [status_icon]
         mov     ebx, [status_bg]
-        mov     eax, [status_fg]
-        and     eax, 0x00FFFFFF                         ; without the font bits
-        call    draw_mono_icon
+        call    draw_file_icon
         pop     esi eax
         add     eax, FILE_ICON_SIZE + STRIP_ICON_GAP
 
 .text:
         shl     eax, 16
-        add     eax, WIN_MARGIN + CHAT_HEADER_H + (LOADING_STRIP_H - 16) / 2
+        add     eax, LIST_TOP + STRIP_TEXT_Y
         mov     ecx, eax
 
         mov     edx, edi
@@ -1304,13 +1281,13 @@ load_older_at_mouse:
         movsx    edx, ax                                        ; y
         sar      eax, 16                                        ; x
 
-        sub      edx, WIN_MARGIN + CHAT_HEADER_H
+        sub      edx, LIST_TOP
         cmp      edx, LOADING_STRIP_H
         jae      .done
 
-        sub      eax, WIN_MARGIN + SIDEBAR_WIDTH + PANEL_GAP
-        mov      ebx, [xsize]
-        sub      ebx, SIDEBAR_WIDTH + PANEL_GAP + WIN_MARGIN * 2 + SCROLLBAR_WIDTH + SCROLLBAR_GAP
+        sub      eax, CHAT_X
+        mov      ebx, [chat_right]
+        sub      ebx, CHAT_X
         cmp      eax, ebx
         jae      .done
         inc      ecx
@@ -1376,7 +1353,7 @@ draw_compose_mark:
         call     message_sender_color
         and      eax, 0x00FFFFFF
         mov      edx, eax
-        mov      ebx, [msg_box_left]
+        mov      ebx, CHAT_X
         shl      ebx, 16
         add      ebx, COMPOSE_MARK_W
         mov      ecx, [msg_box_top]
@@ -1397,27 +1374,31 @@ draw_compose_mark:
 ; draw_compose_bar ;//////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
 ;? Draws the bar between the chat and the input row: "Editing message" or     ;;
-;? "Replying to name: first line", then the Esc hint.                         ;;
+;? "Replying to name: first line", and the Esc hint at the right.             ;;
 ;;============================================================================;;
 draw_compose_bar:
         pushad
-        mov      ebx, (WIN_MARGIN + SIDEBAR_WIDTH + 1) shl 16
+        mov      ebx, CHAT_X shl 16
         mov      eax, [xsize]
-        sub      eax, WIN_MARGIN * 2 + SIDEBAR_WIDTH + 1
+        sub      eax, WIN_MARGIN + CHAT_X
         add      ebx, eax
         mov      ecx, [separator_send_y]
         inc      ecx
         shl      ecx, 16
-        add      ecx, COMPOSE_BAR_H - 1
+        add      ecx, COMPOSE_BAR_H
         mcall    SF_DRAW_RECT, ebx, ecx, [color_bg_status]
 
-; ecx = where the next part goes, ebp = characters left for it
-        mov      ecx, [chat_text_x]
-        shl      ecx, 16
+; ecx = where the next part goes, ebp = characters left for it, up to the hint
+        mov      ecx, CHAT_TEXT_X shl 16
         add      ecx, [separator_send_y]
-        add      ecx, 1 + (COMPOSE_BAR_H - 16) / 2
-        mov      ebp, [chat_wrap_chars]
-        sub      ebp, str_compose_hint.size
+        add      ecx, 1 + STRIP_TEXT_Y
+        mov      eax, [xsize]
+        sub      eax, WIN_MARGIN + MAIN_PAD + str_compose_hint.size * FONT_CHAR_W + MAIN_PAD
+        sub      eax, CHAT_TEXT_X
+        xor      edx, edx
+        mov      ebp, FONT_CHAR_W
+        div      ebp
+        mov      ebp, eax
 
         mov      edx, str_compose_editing
         mov      esi, str_compose_editing.size
@@ -1507,7 +1488,12 @@ draw_compose_bar:
         call     .part
 
 .hint:
-        mcall    SF_DRAW_TEXT, ecx, [color_txt_secondary], str_compose_hint, str_compose_hint.size
+        mov      ebx, [xsize]
+        sub      ebx, WIN_MARGIN + MAIN_PAD + str_compose_hint.size * FONT_CHAR_W
+        shl      ebx, 16
+        add      ebx, [separator_send_y]
+        add      ebx, 1 + STRIP_TEXT_Y
+        mcall    SF_DRAW_TEXT, , [color_txt_secondary], str_compose_hint, str_compose_hint.size
         popad
         ret
 
@@ -1531,7 +1517,7 @@ draw_compose_bar:
 ;;----------------------------------------------------------------------------;;
 ;;============================================================================;;
 draw_chat_header:
-        push    ebx esi edx ecx edi eax
+        push    ebx esi edx ecx edi ebp eax
 
 ; drop the previous Leave button
         mcall   SF_DEFINE_BUTTON, , , BTN_LEAVE_ID or BT_DEL
@@ -1550,9 +1536,13 @@ draw_chat_header:
         jz      .no_name
 
         mov     eax, [chat_header_wrap_chars]
-        mov     ecx, [chat_text_x]
-        shl     ecx, 16
-        add     ecx, WIN_MARGIN + CHAT_HEADER_PAD_TOP
+        mov     ecx, CHAT_TEXT_X shl 16
+        add     ecx, WIN_MARGIN + TWO_LINES_Y                   ; over the topic
+        cmp     dword [ebx + Room.topic_len], 1                 ; just the NUL
+        ja      @f
+        add     ecx, ROW_TEXT_Y - TWO_LINES_Y                   ; alone: in the middle
+
+  @@:
         mov     ebx, [color_txt]
         mov     dword [dte_bold], 1
         call    draw_text_ellipsized
@@ -1571,9 +1561,8 @@ draw_chat_header:
         jz      .leave_btn
 
         mov     eax, [chat_header_wrap_chars]
-        mov     ecx, [chat_text_x]
-        shl     ecx, 16
-        add     ecx, WIN_MARGIN + CHAT_HEADER_PAD_TOP + SENDER_LINE_H + CHAT_HEADER_SUB_GAP
+        mov     ecx, CHAT_TEXT_X shl 16
+        add     ecx, WIN_MARGIN + TWO_LINES_Y + LINE_DY
         mov     ebx, [color_txt_secondary]
         call    draw_text_ellipsized
 
@@ -1583,54 +1572,34 @@ draw_chat_header:
         test    ebx, ebx
         jz      .done
 
-        mov     ecx, [xsize]
-        sub     ecx, WIN_MARGIN
-        sub     ecx, SCROLLBAR_WIDTH
-        sub     ecx, CHAT_RIGHT_MARGIN
-        sub     ecx, CHAT_HEADER_BTN_W
-        shl     ecx, 16
-        add     ecx, CHAT_HEADER_BTN_W        ; ecx = <x, w>
-
-; vertical position and height
-        mov     edx, WIN_MARGIN + CHAT_HEADER_BTN_TOP
-        shl     edx, 16
-        add     edx, CHAT_HEADER_BTN_H        ; edx = <y, h>
-
-        mcall   SF_DEFINE_BUTTON, ecx, edx, BTN_LEAVE_ID, COLOR_BTN_LEAVE
-
-; label centered on the button
-        mov     ecx, [xsize]
-        sub     ecx, WIN_MARGIN
-        sub     ecx, SCROLLBAR_WIDTH
-        sub     ecx, CHAT_RIGHT_MARGIN
-        sub     ecx, CHAT_HEADER_BTN_W
-        add     ecx, (CHAT_HEADER_BTN_W - (str_leave.size * FONT_CHAR_W)) / 2
-        shl     ecx, 16
-        mov     eax, WIN_MARGIN + CHAT_HEADER_BTN_TOP
-        add     eax, CHAT_HEADER_BTN_LBL_Y
-        add     ecx, eax
-
-        mcall   SF_DRAW_TEXT, ecx, COLOR_BTN_LEAVE_TEXT, str_leave, str_leave.size
+        mov     eax, COLOR_BTN_LEAVE_TEXT
+        mov     ebx, [right_btn_x]
+        mov     ecx, WIN_MARGIN + ROW_BUTTON_Y
+        mov     edx, BTN_LEAVE_ID
+        mov     esi, COLOR_BTN_LEAVE
+        mov     edi, str_leave
+        mov     ebp, str_leave.size
+        call    draw_text_button
 
 .done:
-        pop     eax edi ecx edx esi ebx
+        pop     eax ebp edi ecx edx esi ebx
         ret
 
 
 ;;============================================================================;;
 ; draw_unread_badge ;/////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Draws a room's unread count ("99+" above 99) right-aligned on its sidebar  ;;
-;? button, red when the user was mentioned.                                   ;;
+;? Draws a room's unread count ("99+" above 99) bold, right-aligned in its    ;;
+;? sidebar row, in a neutral colour; red when the user was mentioned.         ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = Room*                                                           ;;
-;>      edi = Y of the room button                                            ;;
-;< OUT: eax = pixels the badge takes from the room name                       ;;
+;>      edi = Y of the room's row                                             ;;
+;< OUT: eax = pixels the count takes from the room name                       ;;
 ;;============================================================================;;
 draw_unread_badge:
         push     ebx ecx edx esi edi
 
-; badge text
+; the count's text
         mov      eax, [ebx + Room.unread_count]
         push     edi
         mov      edi, badge_text
@@ -1648,35 +1617,24 @@ draw_unread_badge:
         mov      esi, edi                           ; characters
         pop      edi
 
-        mov      edx, COLOR_BADGE_BG
+        mov      ecx, [color_txt_secondary]
         cmp      dword [ebx + Room.highlight_count], 0
         je       @f
-        mov      edx, COLOR_BADGE_MENTION_BG
+        mov      ecx, COLOR_TXT_ERROR
 
   @@:
-; box, right-aligned on the name line
+; right-aligned in the row
         mov      eax, esi
-        imul     eax, FONT_CHAR_W
-        add      eax, BADGE_PAD_X * 2               ; badge width
+        imul     eax, BOLD_CHAR_W
         push     eax
-        mov      ebx, WIN_MARGIN + SIDEBAR_CONTENT_MARGIN + SIDEBAR_BUTTON_W - SIDEBAR_BUTTON_PAD_X
-        sub      ebx, eax                           ; badge left
-        push     ebx
-        shl      ebx, 16
-        add      ebx, eax
-        mov      ecx, edi
-        add      ecx, SIDEBAR_BUTTON_PAD_Y - BADGE_PAD_Y
-        shl      ecx, 16
-        add      ecx, BADGE_H
-        mcall    SF_DRAW_RECT, ebx, ecx, edx
-
-; count
-        pop      ebx
-        add      ebx, BADGE_PAD_X
+        mov      ebx, [room_row_w]
+        add      ebx, WIN_MARGIN - MAIN_PAD
+        sub      ebx, eax
         shl      ebx, 16
         add      ebx, edi
-        add      ebx, SIDEBAR_BUTTON_PAD_Y
-        mcall    SF_DRAW_TEXT, ebx, COLOR_BADGE_TEXT, badge_text, esi
+        add      ebx, ROW_TEXT_Y
+        mov      edx, badge_text
+        call     draw_text_bold_spaced
 
         pop      eax
         add      eax, BADGE_GAP
@@ -1708,53 +1666,58 @@ draw_sidebar_rooms:
         jz       .done
 
 ; Y of the first room, shifted up by the current scroll offset
-        mov      edi, [sidebar_list_top]
+        mov      edi, LIST_TOP
         sub      edi, [sidebar_scrollbar.position]
+        xor      esi, esi                           ; its index
 
 .draw_rooms:
         pusha
 
 ; skip if top edge is above the visible pane
-        cmp      edi, [sidebar_list_top]
+        cmp      edi, LIST_TOP
         jl       .skip
 
 ; skip if bottom edge is below the visible pane
         mov      eax, edi
-        add      eax, SIDEBAR_BUTTON_H
+        add      eax, ROOM_ROW_H
         cmp      eax, [sidebar_list_bottom]
         jg       .skip
 
-        mov      esi, [color_btn_room]
-        cmp      ebx, [active_room_ptr]
-        jne      .color_set
-        mov      esi, [color_bg]
-
-.color_set:
-; draw room button
-        push     ebx
+; the row: an invisible button over its background; rows alternate the
+; sidebar's and the window's colour, the open room has the button colours
+        mov      ebp, ebx                           ; the room
+        mov      ebx, WIN_MARGIN shl 16
+        add      ebx, [room_row_w]
+        dec      ebx                                ; the kernel adds a pixel
         mov      ecx, edi
         shl      ecx, 16
-        add      ecx, SIDEBAR_BUTTON_H
-        mov      edx, [ebx + Room.button]
-        add      edx, ROOM_BUTTON_ID_BASE
-        mcall    SF_DEFINE_BUTTON, <WIN_MARGIN + SIDEBAR_CONTENT_MARGIN, SIDEBAR_BUTTON_W>, ecx, edx, esi
-        pop      ebx
+        add      ecx, ROOM_ROW_H - 1
+        mov      edx, [ebp + Room.button]
+        add      edx, ROOM_BUTTON_ID_BASE or BT_HIDE or BT_NOFRAME
+        mcall    SF_DEFINE_BUTTON
 
-; accent bar on the left edge of the active room
-        cmp      ebx, [active_room_ptr]
-        jne      .no_accent
+        mov      eax, [color_txt]
+        mov      [room_row_text], eax
+        mov      edx, [color_bg_sidebar]
+        test     esi, 1                             ; an odd row?
+        jz       @f
+        mov      edx, [color_bg]
 
-        push     ebx
-        mov      ebx, WIN_MARGIN + SIDEBAR_CONTENT_MARGIN
-        shl      ebx, 16
-        add      ebx, SIDEBAR_ACCENT_W
+  @@:
+        cmp      ebp, [active_room_ptr]
+        jne      .row_bg
+        mov      edx, [color_btn]
+        mov      eax, [color_btn_text]
+        mov      [room_row_text], eax
+
+.row_bg:
+        mov      ebx, WIN_MARGIN shl 16
+        add      ebx, [room_row_w]
         mov      ecx, edi
         shl      ecx, 16
-        add      ecx, SIDEBAR_BUTTON_H
-        mcall    SF_DRAW_RECT, ebx, ecx, COLOR_RAW_ACCENT
-        pop      ebx
-
-.no_accent:
+        add      ecx, ROOM_ROW_H
+        mcall    SF_DRAW_RECT
+        mov      ebx, ebp
 
 ; unread badge, never on the open room
         mov      dword [badge_reserve], 0
@@ -1766,7 +1729,7 @@ draw_sidebar_rooms:
         mov      [badge_reserve], eax
 
 .no_badge:
-; draw room name, bold and shortened when it has a badge
+; room name, bold in the open room, shortened when it has a badge
         push     ebx
         lea      edx, [ebx + Room.name]
         mov      esi, [ebx + Room.name_len]
@@ -1774,7 +1737,8 @@ draw_sidebar_rooms:
         jz       .no_room_name
         dec      esi
 
-        mov      eax, SIDEBAR_BUTTON_W - SIDEBAR_BUTTON_TEXT_PAD
+        mov      eax, [room_row_w]
+        sub      eax, MAIN_PAD * 2
         sub      eax, [badge_reserve]
         push     edx
         xor      edx, edx
@@ -1782,13 +1746,12 @@ draw_sidebar_rooms:
         div      ecx                                ; characters that fit
         pop      edx
 
-        mov      ecx, WIN_MARGIN + SIDEBAR_CONTENT_MARGIN + SIDEBAR_BUTTON_PAD_X
-        shl      ecx, 16
+        mov      ecx, (WIN_MARGIN + MAIN_PAD - GLYPH_LEFT) shl 16
         add      ecx, edi
-        add      ecx, SIDEBAR_BUTTON_PAD_Y
-        mov      ebx, [color_txt]
-        cmp      dword [badge_reserve], 0
-        setne    byte [dte_bold]
+        add      ecx, ROW_TEXT_Y
+        mov      ebx, [room_row_text]
+        cmp      ebp, [active_room_ptr]
+        sete     byte [dte_bold]
         call     draw_text_ellipsized
         mov      dword [dte_bold], 0
 
@@ -1799,9 +1762,27 @@ draw_sidebar_rooms:
         popa
 
         add      ebx, sizeof.Room
-        add      edi, SIDEBAR_BUTTON_H
+        add      edi, ROOM_ROW_H
+        inc      esi
         dec      ecx
         jnz      .draw_rooms
+
+; under the last row, the colour the next row would have
+        mov      eax, [sidebar_list_bottom]
+        sub      eax, edi
+        jle      .done
+        mov      edx, [color_bg_sidebar]
+        test     esi, 1
+        jz       @f
+        mov      edx, [color_bg]
+
+  @@:
+        mov      ebx, WIN_MARGIN shl 16
+        add      ebx, [room_row_w]
+        mov      ecx, edi
+        shl      ecx, 16
+        add      ecx, eax
+        mcall    SF_DRAW_RECT
 
 .done:
         pop      ebp edi esi edx ecx ebx
@@ -1823,32 +1804,23 @@ draw_sidebar_notice:
 
         push     eax ebx ecx edx esi edi
 
-; clear the reserved area, the list may have been drawn there before
-        mov      ebx, WIN_MARGIN
-        shl      ebx, 16
-        add      ebx, SIDEBAR_WIDTH
+; a line under the list, then a row; its two lines as in the chat header
+        mov      ebx, WIN_MARGIN shl 16 + SIDEBAR_WIDTH
         mov      ecx, [sidebar_list_bottom]
         shl      ecx, 16
-        add      ecx, SIDEBAR_NOTICE_H
-        mcall    SF_DRAW_RECT, ebx, ecx, [color_bg_sidebar]
-
-; notice box
-        mov      ebx, WIN_MARGIN + SIDEBAR_CONTENT_MARGIN
-        shl      ebx, 16
-        add      ebx, SIDEBAR_WIDTH - SIDEBAR_CONTENT_MARGIN * 2
+        add      ecx, 1
+        mcall    SF_DRAW_RECT, ebx, ecx, [color_line]
         mov      ecx, [sidebar_list_bottom]
-        add      ecx, SIDEBAR_NOTICE_GAP
+        inc      ecx
         shl      ecx, 16
-        add      ecx, SIDEBAR_NOTICE_H - SIDEBAR_NOTICE_GAP
+        add      ecx, ROOM_ROW_H
         mcall    SF_DRAW_RECT, ebx, ecx, [color_bg_warning]
 
-; two lines of text
-        mov      edi, WIN_MARGIN + SIDEBAR_CONTENT_MARGIN + SIDEBAR_NOTICE_PAD
-        shl      edi, 16
+        mov      edi, (WIN_MARGIN + MAIN_PAD - GLYPH_LEFT) shl 16
         add      edi, [sidebar_list_bottom]
-        add      edi, SIDEBAR_NOTICE_GAP + SIDEBAR_NOTICE_PAD
+        add      edi, 1 + TWO_LINES_Y
         mcall    SF_DRAW_TEXT, edi, [color_txt_warning], str_room_limit_1, str_room_limit_1.size
-        add      edi, SENDER_LINE_H
+        add      edi, LINE_DY
         mcall    SF_DRAW_TEXT, edi, [color_txt_warning], str_room_limit_2, str_room_limit_2.size
 
         pop      edi esi edx ecx ebx eax
@@ -1866,39 +1838,15 @@ redraw_sidebar:
         call     acquire_state_lock
         call     layout_compute
 
-; clear top strip
-        mov      ebx, WIN_MARGIN
-        shl      ebx, 16
-        add      ebx, SIDEBAR_WIDTH
-        mov      ecx, [sidebar_list_top]
+; clear the list: rows that are partly out of view are not drawn
+        mov      ebx, WIN_MARGIN shl 16 + SIDEBAR_WIDTH
+        mov      ecx, LIST_TOP
+        mov      eax, [sidebar_list_bottom]
+        sub      eax, ecx
         shl      ecx, 16
-        add      ecx, SIDEBAR_BUTTON_H
-        mcall    SF_DRAW_RECT, ebx, ecx, [color_bg_sidebar]
-
-; clear bottom strip
-        mov      ebx, WIN_MARGIN
-        shl      ebx, 16
-        add      ebx, SIDEBAR_WIDTH
-        mov      ecx, [sidebar_list_bottom]
-        sub      ecx, SIDEBAR_BUTTON_H
-        shl      ecx, 16
-        add      ecx, SIDEBAR_BUTTON_H
-        mcall    SF_DRAW_RECT, ebx, ecx, [color_bg_sidebar]
-
-; clear below the last room
-        mov      eax, [room_count]
-        imul     eax, SIDEBAR_BUTTON_H
-        add      eax, [sidebar_list_top]
-        sub      eax, [sidebar_scrollbar.position]
-        mov      ecx, [sidebar_list_bottom]
-        sub      ecx, eax
-        jle      @f
-        shl      eax, 16
         add      ecx, eax
-        mcall    SF_DRAW_RECT, ebx, ecx, [color_bg_sidebar]
+        mcall    SF_DRAW_RECT, , , [color_bg_sidebar]
 
-  @@:
-; draw buttons on top
         call     draw_sidebar_rooms
 
         mov      eax, [sidebar_scrollbar.max_area]
@@ -1908,21 +1856,8 @@ redraw_sidebar:
         mov      dword [sidebar_scrollbar.all_redraw], 1
         push     dword sidebar_scrollbar
         call     [scrollbar_draw]
-        jmp      .done
 
-; all rooms fit: clear where the scrollbar was
 .no_scrollbar:
-        movzx    ebx, [sidebar_scrollbar.x_pos]
-        shl      ebx, 16
-        add      ebx, SIDEBAR_SCROLLBAR_W
-        mov      ecx, [sidebar_list_top]
-        mov      eax, [sidebar_list_bottom]
-        sub      eax, ecx
-        shl      ecx, 16
-        add      ecx, eax
-        mcall    SF_DRAW_RECT, ebx, ecx, [color_bg_sidebar]
-
-.done:
         call     draw_sidebar_notice
         call     release_state_lock
         ret
@@ -2044,52 +1979,27 @@ redraw_chat:
 ; ensure chat_scroll_offset is a valid index (may be 0x7FFFFFFF sentinel)
         call     clamp_chat_scroll
 
-; clear the entire chat content area
+; clear the chat pane down to the send line, from the header when it is asked for
+        mov      ecx, LIST_TOP
         cmp      dword [rc_clear_header], 0
-        jz       .skip_header_clear
-
-        mov      ebx, WIN_MARGIN + SIDEBAR_WIDTH + PANEL_GAP
-        shl      ebx, 16
-        mov      eax, [xsize]
-        sub      eax, SIDEBAR_WIDTH
-        sub      eax, PANEL_GAP
-        sub      eax, WIN_MARGIN * 2
-        add      ebx, eax
-
+        je       @f
         mov      ecx, WIN_MARGIN
-        shl      ecx, 16
-        add      ecx, CHAT_HEADER_H
-        mcall    SF_DRAW_RECT, ebx, ecx, [color_bg]
-
         mov      dword [rc_clear_header], 0
 
-.skip_header_clear:
-; clear the chat content area
-        mov      ebx, WIN_MARGIN + SIDEBAR_WIDTH + PANEL_GAP
-        shl      ebx, 16
-        mov      eax, [xsize]
-        sub      eax, SIDEBAR_WIDTH
-        sub      eax, PANEL_GAP
-        sub      eax, WIN_MARGIN * 2
-        add      ebx, eax
-
-        mov      ecx, WIN_MARGIN + CHAT_HEADER_H
-        shl      ecx, 16
+  @@:
         mov      eax, [separator_send_y]
-        sub      eax, WIN_MARGIN
-        sub      eax, CHAT_HEADER_H
+        sub      eax, ecx
+        shl      ecx, 16
         add      ecx, eax
+        mov      ebx, CHAT_X shl 16
+        mov      eax, [xsize]
+        sub      eax, WIN_MARGIN + CHAT_X
+        add      ebx, eax
         mcall    SF_DRAW_RECT, ebx, ecx, [color_bg]
 
 ; draw the header & status strip
         call     draw_chat_header
         call     draw_room_status_strip
-
-; scrollbar geometry & fields
-        mov      ax, WIN_MARGIN + CHAT_HEADER_H + 12
-        mov      [chat_scrollbar.y_pos], ax
-        mov      eax, [chat_visible_h]
-        mov      [chat_scrollbar.y_size], ax
 
         call     update_chat_scrollbar
 
@@ -2099,11 +2009,7 @@ redraw_chat:
 ; separator
         call     draw_separators
 
-; draw the scrollbar
-        mov      eax, [chat_scrollbar.max_area]
-        cmp      eax, [chat_scrollbar.cur_area]
-        jbe      .done
-
+; the scrollbar, always: its thumb fills it while everything fits
         mov      dword [chat_scrollbar.all_redraw], 1
         push     dword chat_scrollbar
         call     [scrollbar_draw]
@@ -2219,11 +2125,11 @@ draw_message_list:
 
 ; its box: the message and half the gap on each side, clipped above the send row
         mov      eax, edi
-        sub      eax, MESSAGE_GAP / 2
+        sub      eax, MSG_BOX_ABOVE
         mov      [msg_box_top], eax
         mov      eax, edi
         add      eax, [msg_loop_h]
-        sub      eax, MESSAGE_GAP / 2
+        sub      eax, MSG_BOX_ABOVE
         cmp      eax, [separator_send_y]
         jbe      .box_clipped
         mov      eax, [separator_send_y]
@@ -2287,8 +2193,8 @@ draw_message_list:
 
 .fill:
         push     ebx edi
-        mov      eax, [msg_box_left]
-        mov      ebx, [msg_box_right]
+        mov      eax, CHAT_X
+        mov      ebx, [chat_right]
         sub      ebx, eax
         shl      eax, 16
         add      ebx, eax                                       ; <x, w>
@@ -2320,7 +2226,7 @@ draw_message_list:
         cmp      dword [ebx + Message.media_ptr], 0
         je       @f
         call     draw_file_card
-        add      edi, FILE_CARD_H + FILE_CARD_GAP
+        add      edi, FILE_CARD_SLOT_H
 
   @@:
 
@@ -2340,7 +2246,7 @@ draw_message_list:
         call     parse_markdown
         pop      edi ecx ebx
 
-        mov      eax, [chat_text_x]
+        mov      eax, CHAT_TEXT_X
         mov      edx, [chat_visible_h]
         add      edx, CHAT_CONTENT_TOP
         test     dword [ebx + Message.flags], MESSAGE_FLAG_PENDING or MESSAGE_FLAG_SAVING
@@ -2374,7 +2280,7 @@ draw_message_list:
 ; X end of last body line
         mov      eax, [dwt_last_line_len]
         imul     eax, FONT_CHAR_W
-        add      eax, [chat_text_x]
+        add      eax, CHAT_TEXT_X
 
 ; marker font width
         call     message_marker
@@ -2382,9 +2288,7 @@ draw_message_list:
         imul     ecx, FONT_SMALL_CHAR_W
 
 ; right edge of the text column
-        mov      edx, [xsize]
-        sub      edx, SCROLLBAR_WIDTH
-        sub      edx, CHAT_RIGHT_MARGIN
+        mov      edx, [chat_text_right]
 
 ; does it fit on the last body line?
         mov      esi, eax
@@ -2398,8 +2302,7 @@ draw_message_list:
         jmp      .draw_marker
 
 .edited_overflow:
-        mov      eax, [chat_text_x]
-        shl      eax, 16
+        mov      eax, CHAT_TEXT_X shl 16
         add      eax, edi
 
 .draw_marker:
@@ -2445,9 +2348,9 @@ chat_mouse_y:
         mcall    SF_MOUSE_GET, SSF_WINDOW_POSITION
         movsx    ecx, ax                                        ; y
         sar      eax, 16                                        ; x
-        cmp      eax, [msg_box_left]
+        cmp      eax, CHAT_X
         jl       .outside
-        cmp      eax, [msg_box_right]
+        cmp      eax, [chat_right]
         jge      .outside
         mov      eax, ecx
         pop      ecx ebx
@@ -2676,41 +2579,11 @@ drawn_state:
 
 
 ;;============================================================================;;
-; draw_text_bold ;////////////////////////////////////////////////////////////;;
-;;----------------------------------------------------------------------------;;
-;? Draws a string twice, the second time offset by BOLD_X_OFFSET px to the    ;;
-;? right, creating a bold effect.                                             ;;
-;;----------------------------------------------------------------------------;;
-;> IN : edx = text ptr                                                        ;;
-;>      esi = text length in bytes                                            ;;
-;>      ecx = packed <x, y>                                                   ;;
-;>      ebp = text color                                                      ;;
-;< OUT: none                                                                  ;;
-;? Clobbers eax, ebx, ecx, edx, esi.                                          ;;
-;;============================================================================;;
-draw_text_bold:
-        call    utf8_length
-        mov     esi, eax                                ; the font takes characters
-        mov     [bold_ecx], ecx
-        mov     [bold_edx], edx
-        mov     [bold_esi], esi
-        mcall   SF_DRAW_TEXT, ecx, ebp, edx, esi
-
-        mov     ecx, [bold_ecx]
-        add     ecx, BOLD_X_OFFSET shl 16
-        mov     edx, [bold_edx]
-        mov     esi, [bold_esi]
-        mcall   SF_DRAW_TEXT, ecx, ebp, edx, esi
-
-        ret
-
-
-;;============================================================================;;
 ; draw_text_bold_spaced ;/////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Draws bold text: each character twice, BOLD_X_OFFSET apart, like           ;;
-;? draw_text_bold, but the next one BOLD_CHAR_W further, so the letters       ;;
-;? don't touch. The text is (characters * BOLD_CHAR_W) wide.                  ;;
+;? Draws bold text: each character twice, BOLD_X_OFFSET apart, the next one   ;;
+;? BOLD_CHAR_W further, so the letters don't touch. The text is               ;;
+;? (characters * BOLD_CHAR_W) wide.                                           ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ebx = <x, y>                                                          ;;
 ;>      ecx = colour, with the font bits                                      ;;
@@ -2887,8 +2760,7 @@ draw_sender:
         xor     eax, eax
 
   @@:
-        mov     ecx, [chat_text_x]
-        shl     ecx, 16
+        mov     ecx, CHAT_TEXT_X shl 16
         add     ecx, edi
         mov     ebx, ebp
         mov     dword [dte_bold], 1
@@ -2949,8 +2821,7 @@ draw_reply_context:
         mov      esi, edi
         sub      esi, reply_line
         mov      edx, reply_line
-        mov      ecx, [chat_text_x]
-        shl      ecx, 16
+        mov      ecx, CHAT_TEXT_X shl 16
         add      ecx, ebp
         mov      eax, [chat_wrap_chars]
         mov      ebx, [color_txt_secondary]
@@ -3003,8 +2874,7 @@ draw_reply_context:
         mov      esi, edi
         sub      esi, reply_line
         mov      edx, reply_line
-        mov      ecx, [chat_text_x]
-        shl      ecx, 16
+        mov      ecx, CHAT_TEXT_X shl 16
         add      ecx, ebp
         mov      eax, [chat_wrap_chars]
         mov      ebx, [color_txt_secondary]
@@ -3016,26 +2886,60 @@ draw_reply_context:
 
 
 ;;============================================================================;;
-; draw_login_field ;//////////////////////////////////////////////////////////;;
+; draw_text_button ;//////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Draws a login edit box as a sunken field, as in SETUP: a frame in          ;;
+;? Draws a TEXT_BUTTON_W by BUTTON_H button with its label in the middle.     ;;
+;;----------------------------------------------------------------------------;;
+;> IN : eax = label colour, ebx = left, ecx = top, edx = button id,           ;;
+;>      esi = button colour, edi = label, ebp = its length                    ;;
+;;============================================================================;;
+draw_text_button:
+        pushad
+        mov      [text_button_left], ebx
+        mov      [text_button_top], ecx
+        mov      [text_button_text_color], eax
+        shl      ebx, 16
+        add      ebx, TEXT_BUTTON_W - 1                         ; the kernel adds a pixel
+        shl      ecx, 16
+        add      ecx, BUTTON_H - 1
+        mcall    SF_DEFINE_BUTTON
+
+        mov      eax, ebp
+        imul     eax, FONT_CHAR_W
+        mov      ebx, TEXT_BUTTON_W
+        sub      ebx, eax
+        shr      ebx, 1
+        add      ebx, [text_button_left]
+        shl      ebx, 16
+        add      ebx, [text_button_top]
+        add      ebx, BUTTON_LABEL_Y
+        mcall    SF_DRAW_TEXT, , [text_button_text_color], edi, ebp
+        popad
+        ret
+
+
+;;============================================================================;;
+; draw_field ;////////////////////////////////////////////////////////////////;;
+;;----------------------------------------------------------------------------;;
+;? Draws an edit box as a sunken field, as in SETUP: a frame in               ;;
 ;? work_graph a pixel outside the box, the box (its border is the field's     ;;
 ;? dark left and top edge), then the light right and bottom edge.             ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : edi = edit_box                                                        ;;
 ;;============================================================================;;
-draw_login_field:
+draw_field:
         pushad
         mov      ebx, ed_left
-        sub      ebx, LOGIN_BOX_X
+        sub      ebx, FIELD_BOX_X
         mov      eax, ebx
-        add      eax, LOGIN_FIELD_W - 1
+        add      eax, ed_width
+        add      eax, FIELD_FRAME_W - 1
         shl      ebx, 16
         add      ebx, eax                                       ; <x0, x1>
         mov      ecx, ed_top
-        dec      ecx
+        sub      ecx, FIELD_BOX_Y
         mov      eax, ecx
-        add      eax, LOGIN_FIELD_H - 1
+        add      eax, FIELD_H - 1
         shl      ecx, 16
         add      ecx, eax                                       ; <y0, y1>
         mov      edx, [color_line]
@@ -3043,20 +2947,20 @@ draw_login_field:
 
         push     edi
         call     [edit_box_draw]
-        call     draw_login_field_edges
+        call     draw_field_edges
         popad
         ret
 
 
 ;;============================================================================;;
-; draw_login_field_edges ;////////////////////////////////////////////////////;;
+; draw_field_edges ;//////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Draws the light right and bottom edge of a login field over the border     ;;
+;? Draws the light right and bottom edge of a field over the border           ;;
 ;? box_lib drew there: after each time box_lib draws the box.                 ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : edi = edit_box                                                        ;;
 ;;============================================================================;;
-draw_login_field_edges:
+draw_field_edges:
         pushad
         mov      edx, [color_field_light]
 
@@ -3069,14 +2973,14 @@ draw_login_field_edges:
         mov      ecx, ed_top
         inc      ecx
         mov      eax, ecx
-        add      eax, LOGIN_FIELD_H - 4
+        add      eax, FIELD_H - 4
         shl      ecx, 16
         add      ecx, eax
         mcall    SF_DRAW_LINE
 
 ; bottom: the row of the box's bottom border, right of its left column
         mov      ecx, ed_top
-        add      ecx, LOGIN_FIELD_H - 3
+        add      ecx, FIELD_H - 3
         mov      eax, ecx
         shl      ecx, 16
         add      ecx, eax
@@ -3100,9 +3004,9 @@ draw_login_field_edges:
 login_fields_redrawn:
         pushad
         mov      edi, user_input_box
-        call     draw_login_field_edges
+        call     draw_field_edges
         mov      edi, pass_input_box
-        call     draw_login_field_edges
+        call     draw_field_edges
         call     draw_user_placeholder
         popad
         ret
@@ -3179,14 +3083,14 @@ draw_login_window:
         mov      eax, [xsize]
         sub      eax, LOGIN_FIELD_W
         sar      eax, 1
-        add      eax, LOGIN_BOX_X                               ; the box, inside the frame
+        add      eax, FIELD_BOX_X                               ; the box, inside the frame
         mov      [user_input_box.left], eax
         mov      [pass_input_box.left], eax
 
         mov      edi, [ysize]
         sub      edi, LOGIN_FORM_H
         sar      edi, 1
-        sub      edi, LOGIN_GLYPH_TOP                           ; the letters centred
+        sub      edi, GLYPH_TOP                           ; the letters centred
 
 ; the heading, bold
         mov      ebx, [xsize]
@@ -3203,52 +3107,47 @@ draw_login_window:
 ; "Username" over its field; the letters start a pixel into their cell, so
 ; the cell a pixel left of the frame
         mov      ebx, [user_input_box.left]
-        sub      ebx, LOGIN_BOX_X + 1
+        sub      ebx, FIELD_BOX_X + 1
         shl      ebx, 16
         add      ebx, edi
         mcall    SF_DRAW_TEXT, , [color_txt_secondary], str_username_label, str_username_label.size
         add      edi, LOGIN_LABEL_TO_FIELD
-        lea      eax, [edi + 1]                                 ; the box, inside the frame
+        lea      eax, [edi + FIELD_BOX_Y]                       ; the box, inside the frame
         mov      [user_input_box.top], eax
         add      edi, LOGIN_FIELD_TO_LABEL
 
 ; "Password" the same way
         mov      ebx, [pass_input_box.left]
-        sub      ebx, LOGIN_BOX_X + 1
+        sub      ebx, FIELD_BOX_X + 1
         shl      ebx, 16
         add      ebx, edi
         mcall    SF_DRAW_TEXT, , [color_txt_secondary], str_password_label, str_password_label.size
         add      edi, LOGIN_LABEL_TO_FIELD
-        lea      eax, [edi + 1]
+        lea      eax, [edi + FIELD_BOX_Y]
         mov      [pass_input_box.top], eax
         add      edi, LOGIN_FIELD_TO_BUTTON
 
         push     edi
         mov      edi, user_input_box
-        call     draw_login_field
+        call     draw_field
         mov      edi, pass_input_box
-        call     draw_login_field
+        call     draw_field
         call     draw_user_placeholder
         pop      edi
 
-; the button, centred; the kernel adds a pixel of border
+; the button, centred
+        push     edi
+        mov      eax, [color_btn_text]
         mov      ebx, [xsize]
-        sub      ebx, LOGIN_BUTTON_W
+        sub      ebx, TEXT_BUTTON_W
         sar      ebx, 1
-        shl      ebx, 16
-        add      ebx, LOGIN_BUTTON_W - 1
         mov      ecx, edi
-        shl      ecx, 16
-        add      ecx, LOGIN_BUTTON_H - 1
-        mcall    SF_DEFINE_BUTTON, , , BTN_LOGIN_ID, [color_btn]
-
-; its label in the middle
-        shr      ebx, 16
-        add      ebx, (LOGIN_BUTTON_W - str_login.length * FONT_CHAR_W) / 2
-        shl      ebx, 16
-        add      ebx, edi
-        add      ebx, (LOGIN_BUTTON_H - LOGIN_TEXT_H) / 2
-        mcall    SF_DRAW_TEXT, , [color_btn_text], str_login, str_login.size
+        mov      edx, BTN_LOGIN_ID
+        mov      esi, [color_btn]
+        mov      edi, str_login
+        mov      ebp, str_login.size
+        call     draw_text_button
+        pop      edi
         add      edi, LOGIN_BUTTON_TO_STATUS
 
 ; draw the status/error message, "Logging in..." while the worker logs in
@@ -3318,14 +3217,13 @@ draw_login_window:
 ;? Clobbers eax, ebx, ecx, edx, esi.                                          ;;
 ;;============================================================================;;
 draw_post_denied:
-        mov      eax, [send_btn_x]
-        add      eax, CHAT_SEND_BTN_W
-        add      eax, [send_input_box.left]
+        mov      eax, [right_btn_x]
+        add      eax, TEXT_BUTTON_W + CHAT_COLUMN_X
         sub      eax, str_post_denied.size * FONT_CHAR_W
         sar      eax, 1                                 ; centred X
         shl      eax, 16
-        add      eax, [send_input_box.top]
-        add      eax, EDIT_BOX_TEXT_PAD_Y
+        add      eax, [send_btn_y]
+        add      eax, BUTTON_LABEL_Y                    ; level with the buttons' labels
         mov      ecx, eax
         mcall    SF_DRAW_TEXT, ecx, [color_txt_secondary], str_post_denied, str_post_denied.size
         ret
@@ -3345,12 +3243,9 @@ draw_main_window:
         jnz      .end_draw
 
 ; paint chat background
-        mov      ebx, WIN_MARGIN + SIDEBAR_WIDTH + PANEL_GAP
-        shl      ebx, 16
+        mov      ebx, CHAT_X shl 16
         mov      eax, [xsize]
-        sub      eax, SIDEBAR_WIDTH
-        sub      eax, PANEL_GAP
-        sub      eax, WIN_MARGIN * 2
+        sub      eax, WIN_MARGIN + CHAT_X
         add      ebx, eax                    ; ebx = <chat_x, chat_w>
 
         mov      ecx, WIN_MARGIN
@@ -3379,18 +3274,6 @@ draw_main_window:
 ;-----------------------------
 
   @@:
-; calculate scrollbar horizontal position and vertical size
-        mov      eax, [xsize]
-        sub      eax, WIN_MARGIN
-        sub      eax, SCROLLBAR_WIDTH + SCROLLBAR_GAP
-        mov      [chat_scrollbar.x_pos], ax
-
-        mov      eax, [chat_visible_h]
-        mov      [chat_scrollbar.y_size], ax
-
-        mov      ax, WIN_MARGIN + CHAT_HEADER_H + 12
-        mov      [chat_scrollbar.y_pos], ax
-
 ; total content height in pixels
         mov      dword [chat_total_h], 0
         mov      ebx, [active_room_ptr]
@@ -3457,11 +3340,7 @@ draw_main_window:
 ; populate scrollbar fields
         call     update_chat_scrollbar
 
-; scrollbar needed?
-        mov      eax, [chat_scrollbar.max_area]
-        cmp      eax, [chat_scrollbar.cur_area]
-        jbe      .sidebar
-
+; the scrollbar, always: its thumb fills it while everything fits
         mov      dword [chat_scrollbar.all_redraw], 1
         push     dword chat_scrollbar
         call     [scrollbar_draw]
@@ -3472,17 +3351,15 @@ draw_main_window:
 ;-----------------------------
 
 .sidebar:
-; draw sidebar background
-        mov      ebx, WIN_MARGIN
-        shl      ebx, 16
-        add      ebx, SIDEBAR_WIDTH          ; ebx = <sidebar_x, sidebar_w>
+; sidebar background: the header row as the chat's, the list shaded
+        mov      ebx, WIN_MARGIN shl 16 + SIDEBAR_WIDTH
+        mov      ecx, WIN_MARGIN shl 16 + MAIN_HEADER_H
+        mcall    SF_DRAW_RECT, ebx, ecx, [color_bg]
 
-        mov      ecx, WIN_MARGIN
-        shl      ecx, 16
+        mov      ecx, LIST_TOP shl 16
         mov      eax, [ysize]
-        sub      eax, WIN_MARGIN * 2
-        add      ecx, eax                    ; ecx = <sidebar_y, sidebar_h>
-
+        sub      eax, WIN_MARGIN + LIST_TOP
+        add      ecx, eax
         mcall    SF_DRAW_RECT, ebx, ecx, [color_bg_sidebar]
 
 ; sidebar scrollbar
@@ -3495,38 +3372,18 @@ draw_main_window:
         call     [scrollbar_draw]
 
   @@:
-; sidebar header:
-; sidebar header label
+; sidebar header: "Rooms" and the "+" button, centred in the header row
+        mov      ebx, (WIN_MARGIN + MAIN_PAD - GLYPH_LEFT) shl 16 + WIN_MARGIN + ROW_TEXT_Y
+        mov      ecx, [color_txt]
         mov      edx, str_rooms_label
         mov      esi, str_rooms_label.size
-        mov      ecx, WIN_MARGIN + SIDEBAR_CONTENT_MARGIN
-        shl      ecx, 16
-        mov      eax, WIN_MARGIN + (SIDEBAR_HEADER_H - 16) / 2
-        add      ecx, eax
-        mov      ebp, [color_txt]
-        call     draw_text_bold
+        call     draw_text_bold_spaced
 
-; "+" button
-        mov      ecx, WIN_MARGIN + SIDEBAR_CONTENT_MARGIN + SIDEBAR_BUTTON_W
-        sub      ecx, SIDEBAR_JOIN_BTN_W
-        shl      ecx, 16
-        add      ecx, SIDEBAR_JOIN_BTN_W                        ; ecx = <x, w>
-
-        mov      edx, WIN_MARGIN + SIDEBAR_JOIN_BTN_TOP
-        shl      edx, 16
-        add      edx, SIDEBAR_JOIN_BTN_H                        ; edx = <y, h>
-
-        mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_JOIN_ID, [color_btn]
-
-; "+" glyph centered on the button
-        mov      ecx, WIN_MARGIN + SIDEBAR_CONTENT_MARGIN + SIDEBAR_BUTTON_W
-        sub      ecx, SIDEBAR_JOIN_BTN_W
-        add      ecx, (SIDEBAR_JOIN_BTN_W - FONT_CHAR_W) / 2
-        shl      ecx, 16
-        mov      eax, WIN_MARGIN + SIDEBAR_JOIN_BTN_TOP
-        add      eax, (SIDEBAR_JOIN_BTN_H - SIDEBAR_JOIN_LBL_GLYPH_H) / 2
-        add      ecx, eax
-        mcall    SF_DRAW_TEXT, ecx, [color_btn_text], str_plus, 1
+        mov      ebx, (SIDEBAR_LINE_X - MAIN_PAD - BUTTON_H) shl 16 + BUTTON_H - 1     ; square; the kernel adds a pixel
+        mov      ecx, (WIN_MARGIN + ROW_BUTTON_Y) shl 16 + BUTTON_H - 1
+        mcall    SF_DEFINE_BUTTON, , , BTN_JOIN_ID, [color_btn]
+        mov      ebx, (SIDEBAR_LINE_X - MAIN_PAD - BUTTON_H + (BUTTON_H - FONT_CHAR_W) / 2) shl 16 + WIN_MARGIN + ROW_BUTTON_Y + BUTTON_LABEL_Y
+        mcall    SF_DRAW_TEXT, , [color_btn_text], str_plus, 1
 
 ; draw room list
         call     draw_sidebar_rooms
@@ -3552,38 +3409,30 @@ draw_main_window:
         jmp      .input_done
 
 .input_row:
-; draw send button
-        mov      ecx, [send_btn_x]
-        shl      ecx, 16
-        add      ecx, CHAT_SEND_BTN_W
-        mov      edx, [send_btn_y]
-        shl      edx, 16
-        add      edx, CHAT_SEND_BTN_H
-        mcall    SF_DEFINE_BUTTON, ecx, edx, BTN_SEND_ID, [color_btn]
-
-        mov      edx, str_send
-        mov      esi, str_send.size
+; the send button: "Save" while editing
+        mov      edi, str_send
+        mov      ebp, str_send.size
         cmp      dword [compose_mode], COMPOSE_NONE
         je       @f
         call     draw_compose_bar
         cmp      dword [compose_mode], COMPOSE_EDIT
         jne      @f
-        mov      edx, str_save
-        mov      esi, str_save.size
+        mov      edi, str_save
+        mov      ebp, str_save.size
 
   @@:
-        mov      ecx, [send_btn_lbl_x]
-        shl      ecx, 16
-        add      ecx, [send_btn_lbl_y]
-        mcall    SF_DRAW_TEXT, ecx, [color_btn_text], edx, esi
+        mov      eax, [color_btn_text]
+        mov      ebx, [right_btn_x]
+        mov      ecx, [send_btn_y]
+        mov      edx, BTN_SEND_ID
+        mov      esi, [color_btn]
+        call     draw_text_button
 
         call     draw_file_send_button
 
-; draw edit box
-        push     dword send_input_box
-        call     [edit_box_draw]
-
-        call     draw_send_placeholder
+        mov      edi, send_input_box
+        call     draw_field
+        call     send_field_redrawn
 
 .input_done:
 ; separators, on top of content

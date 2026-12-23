@@ -50,91 +50,6 @@ icon_fallback:
                   '..XXXXXXXXXXXXXX..', \
                   '..................'
 
-; the download button's arrow
-icon_download:
-        icon_rows '..................', \
-                  '........XX........', \
-                  '........XX........', \
-                  '........XX........', \
-                  '........XX........', \
-                  '........XX........', \
-                  '....XX..XX..XX....', \
-                  '.....XX.XX.XX.....', \
-                  '......XXXXXX......', \
-                  '.......XXXX.......', \
-                  '........XX........', \
-                  '..................', \
-                  '..XX..........XX..', \
-                  '..XX..........XX..', \
-                  '..XXXXXXXXXXXXXX..', \
-                  '..XXXXXXXXXXXXXX..', \
-                  '..................', \
-                  '..................'
-
-
-; the send-a-file button: the download arrow, upwards
-icon_upload:
-        icon_rows '..................', \
-                  '........XX........', \
-                  '.......XXXX.......', \
-                  '......XXXXXX......', \
-                  '.....XX.XX.XX.....', \
-                  '....XX..XX..XX....', \
-                  '........XX........', \
-                  '........XX........', \
-                  '........XX........', \
-                  '........XX........', \
-                  '........XX........', \
-                  '..................', \
-                  '..XX..........XX..', \
-                  '..XX..........XX..', \
-                  '..XXXXXXXXXXXXXX..', \
-                  '..XXXXXXXXXXXXXX..', \
-                  '..................', \
-                  '..................'
-
-; the history strip: load more
-icon_reload:
-        icon_rows '..................', \
-                  '..................', \
-                  '..........X.......', \
-                  '..........XX......', \
-                  '......XXXXXXX.....', \
-                  '....XXXXXXXXXX....', \
-                  '...XXX....XX......', \
-                  '...XX.....X.......', \
-                  '..XX..............', \
-                  '..XX..........XX..', \
-                  '..XX..........XX..', \
-                  '..XX..........XX..', \
-                  '...XX........XX...', \
-                  '...XXX......XXX...', \
-                  '....XXXXXXXXXX....', \
-                  '......XXXXXX......', \
-                  '..................', \
-                  '..................'
-
-; the button while a download waits or runs: cancels it
-icon_cancel:
-        icon_rows '..................', \
-                  '..................', \
-                  '..................', \
-                  '....XX......XX....', \
-                  '.....XX....XX.....', \
-                  '......XX..XX......', \
-                  '.......XXXX.......', \
-                  '........XX........', \
-                  '.......XXXX.......', \
-                  '......XX..XX......', \
-                  '.....XX....XX.....', \
-                  '....XX......XX....', \
-                  '..................', \
-                  '..................', \
-                  '..................', \
-                  '..................', \
-                  '..................', \
-                  '..................'
-
 
 ;;============================================================================;;
 ; icons_load ;////////////////////////////////////////////////////////////////;;
@@ -491,43 +406,45 @@ draw_mono_icon:
 
 
 ;;============================================================================;;
-; draw_mono_icon_bits ;///////////////////////////////////////////////////////;;
+; draw_icon_over ;////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Draws only the set pixels of a one-bit icon, over whatever is there: on a  ;;
-;? system button, whose look depends on the skin.                             ;;
+;? Draws a system icon without its white and shadow pixels, over whatever is  ;;
+;? there: on a system button, whose look depends on the skin. Nothing if the  ;;
+;? system icons were not loaded.                                              ;;
 ;;----------------------------------------------------------------------------;;
-;> IN : esi = its rows (icon_rows)                                            ;;
+;> IN : eax = icon index                                                      ;;
 ;>      edx = packed <x, y>                                                   ;;
-;>      eax = colour (0x00RRGGBB)                                             ;;
 ;< OUT: none                                                                  ;;
 ;;============================================================================;;
-draw_mono_icon_bits:
+draw_icon_over:
         pushad
+        cmp      dword [icon_sheet], 0
+        je       .done
+        cmp      eax, [icon_count]
+        jae      .done
+        mov      esi, eax
+        imul     esi, FILE_ICON_SIZE * FILE_ICON_SIZE * 3
+        add      esi, [icon_sheet]
         mov      ebx, edx
         shr      ebx, 16                                        ; x
         movzx    ecx, dx                                        ; y
-        mov      edx, eax
         mov      edi, FILE_ICON_SIZE
 
 .row:
-        movzx    eax, byte [esi]
-        shl      eax, 8
-        mov      al, [esi + 1]
-        shl      eax, 8
-        mov      al, [esi + 2]
-        shl      eax, 8                                         ; the first pixel in bit 31
-        add      esi, 3
         push     ebx
         mov      ebp, FILE_ICON_SIZE
 
 .pixel:
-        shl      eax, 1
-        jnc      .next
-        push     eax
+        mov      edx, [esi]
+        and      edx, 0x00FFFFFF
+        cmp      edx, ICON_KEY_BG
+        je       .next
+        cmp      edx, ICON_KEY_SHADOW
+        je       .next
         mcall    SF_PUT_PIXEL                                   ; ebx x, ecx y, edx colour
-        pop      eax
 
 .next:
+        add      esi, 3
         inc      ebx
         dec      ebp
         jnz      .pixel
@@ -535,5 +452,7 @@ draw_mono_icon_bits:
         inc      ecx
         dec      edi
         jnz      .row
+
+.done:
         popad
         ret

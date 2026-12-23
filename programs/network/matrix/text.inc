@@ -13,6 +13,7 @@ struct style_run
         offset          dd ?
         length          dd ?
         style           dd ?
+        color           dd ?                    ; a mention's text colour
 ends
 
 
@@ -171,10 +172,9 @@ measure_message:
 ; a file's card, then its caption
         cmp     dword [ebx + Message.media_ptr], 0
         je      .text
-        add     edi, FILE_CARD_H
+        add     edi, FILE_CARD_SLOT_H
         cmp     dword [ebx + Message.body_len], 1
         jbe     .card_only
-        add     edi, FILE_CARD_GAP
         jmp     .text
 
 ; no caption: a marker goes on its own line
@@ -227,14 +227,12 @@ measure_message:
 ; does the marker fit on the last line?
         mov     eax, [mm_last_line_len]
         imul    eax, FONT_CHAR_W
-        add     eax, [chat_text_x]
+        add     eax, CHAT_TEXT_X
 
         mov     ecx, esi
         imul    ecx, FONT_SMALL_CHAR_W
 
-        mov     edx, [xsize]
-        sub     edx, SCROLLBAR_WIDTH
-        sub     edx, CHAT_RIGHT_MARGIN
+        mov     edx, [chat_text_right]
 
         add     eax, ecx
         cmp     eax, edx
@@ -336,22 +334,24 @@ draw_styled_run:
         mov     ecx, COLOR_TXT_ACCENT
 
 @@:
-; a mention
+; a mention: the user's name colour on a plate tinted with it, a pixel
+; wider on each side
         test    [drl.style], STYLE_MENTION
         jz      .dimmed
-        mov     ecx, COLOR_TXT_ACCENT
-        mov     edx, [color_bg_card]
-        test    [drl.style], STYLE_MENTION_OWN
-        jz      @f
-        mov     ecx, COLOR_BADGE_TEXT
-        mov     edx, COLOR_BADGE_MENTION_BG
-
-@@:
+        mov     eax, [color_bg]
+        mov     ebx, [dwt_run_color]
+        and     ebx, 0x00FFFFFF
+        mov     ecx, THEME_MIX_MENTION
+        call    mix_color
+        mov     edx, eax
+        mov     ecx, [dwt_run_color]
         mov     [drl.color], ecx
         mov     ebx, [drl.x]
+        sub     ebx, MENTION_PAD_X
         shl     ebx, 16
         mov     eax, [drl.chars]
         imul    eax, FONT_CHAR_W
+        add     eax, MENTION_PAD_X * 2
         add     ebx, eax
         mov     ecx, [drl.y]
         shl     ecx, 16
@@ -527,6 +527,8 @@ draw_wrapped_text:
         mov     ecx, [eax + style_run.offset]
         mov     edx, [eax + style_run.length]
         add     edx, ecx                                ; run_end
+        mov     ebx, [eax + style_run.color]
+        mov     [dwt_run_color], ebx
         mov     eax, [eax + style_run.style]
         mov     [dwt_run_start], ecx
         mov     [dwt_run_end], edx
@@ -608,7 +610,8 @@ draw_wrapped_text:
 ;;============================================================================;;
 ; draw_dte ;//////////////////////////////////////////////////////////////////;;
 ;;----------------------------------------------------------------------------;;
-;? Draws text with the current bold setting.                                  ;;
+;? Draws text with the current bold setting: [dte_bold] draws it as           ;;
+;? draw_text_bold_spaced, BOLD_CHAR_W per character.                          ;;
 ;? Clobbers eax, ebx, ecx, edx, esi.                                          ;;
 ;;----------------------------------------------------------------------------;;
 ;> IN : ecx = packed <x,y>                                                    ;;
@@ -620,7 +623,9 @@ draw_wrapped_text:
 draw_dte:
         cmp      dword [dte_bold], 0
         je       .plain
-        call     draw_text_bold
+        mov      ebx, ecx
+        mov      ecx, ebp
+        call     draw_text_bold_spaced
         ret
 .plain:
         call     utf8_length

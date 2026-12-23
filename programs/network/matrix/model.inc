@@ -28,6 +28,7 @@ struct MentionSpan                              ; a MentionList: count dd, then 
         offset          dd ?                    ; in the stored body, past its label
         length          dd ?                    ; bytes
         own             dd ?                    ; 1: it mentions the user
+        color           dd ?                    ; the user's index in sender_colors
 ends
 
 struct MediaInfo                                ; then "server/id" NUL ("" if it can't be saved), name NUL

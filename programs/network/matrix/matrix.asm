@@ -504,7 +504,7 @@ key_pressed:
 
         push     dword send_input_box
         call     [edit_box_key]
-        call     draw_send_placeholder
+        call     send_field_redrawn
         cmp      ah, KEY_ENTER
         je       send_clicked
 
@@ -532,7 +532,7 @@ mouse:
         jz       .no_input_box
         push     dword send_input_box
         call     [edit_box_mouse]
-        call     draw_send_placeholder
+        call     send_field_redrawn
 
 .no_input_box:
 ; right click on a message opens its menu
@@ -908,8 +908,9 @@ send_input_box                  edit_box 0, 0, 0, 0, 0, 0, 0, 0, SEND_INPUT_MAX,
 user_input_box                  edit_box LOGIN_BOX_W, 0, 0, 0, 0, 0, 0, 0, 255, user_input_text, user_mouse_dd, ed_focus, 0, 0
 pass_input_box                  edit_box LOGIN_BOX_W, 0, 0, 0, 0, 0, 0, 0, 255, pass_input_text, pass_mouse_dd, ed_pass, 0, 0
 dialog_join_box                 edit_box 0, 0, 0, 0, 0, 0, 0, 0, DIALOG_JOIN_BOX_MAXLEN, dialog_join_input, dialog_join_mouse_dd, 0, 0, 0
-chat_scrollbar                  scrollbar SCROLLBAR_WIDTH, 0, 0, TOP_Y, SCROLLBAR_WIDTH, 0, 0, 0, 0, 0, 0, 1
-sidebar_scrollbar               scrollbar SIDEBAR_SCROLLBAR_W, 0, 0, TOP_Y, SIDEBAR_SCROLLBAR_W, 0, 0, 0, 0, 0, 0, SIDEBAR_SCROLLBAR_AR_OFFSET
+; the sizes are 1 less: box_lib draws a pixel more
+chat_scrollbar                  scrollbar SCROLLBAR_WIDTH - 1, 0, 0, TOP_Y, SCROLLBAR_WIDTH - 1, 0, 0, 0, 0, 0, 0, 1
+sidebar_scrollbar               scrollbar SIDEBAR_SCROLLBAR_W - 1, 0, 0, TOP_Y, SIDEBAR_SCROLLBAR_W - 1, 0, 0, 0, 0, 0, 0, SIDEBAR_SCROLLBAR_AR_OFFSET
 
 sys_colors                      system_colors
 sender_palette                  dd 0x001565C0, 0x00C62828, 0x002E7D32, 0x006A1B9A
@@ -923,18 +924,15 @@ mouse_right_held                dd 0
 mouse_left_held                 dd 0
 user_mouse_dd                   dd 0
 pass_mouse_dd                   dd 0
-sidebar_list_top                dd 0
 sidebar_list_bottom             dd 0
 chat_scroll_offset              dd 0
-chat_text_x                     dd 0
-send_btn_x                      dd 0
+chat_right                      dd 0                            ; the chat pane's end: its scrollbar's left line
+chat_text_right                 dd 0                            ; the text's cells end MAIN_PAD before it
+right_btn_x                     dd 0                            ; the Leave and Send buttons, MAIN_PAD from the frame
 send_btn_y                      dd 0
 separator_send_y                dd 0
-send_btn_lbl_x                  dd 0
-send_btn_lbl_y                  dd 0
 file_btn_x                      dd 0
-chat_input_left                 dd 0
-chat_input_width                dd 0
+room_row_w                      dd 0                            ; the sidebar's rows, less its scrollbar if shown
 chat_wrap_chars                 dd 0
 chat_header_wrap_chars          dd 0
 chat_visible_h                  dd 0
@@ -954,6 +952,7 @@ dwt_x_chars                     dd 0
 dwt_run_start                   dd 0
 dwt_run_end                     dd 0
 dwt_run_style                   dd 0
+dwt_run_color                   dd 0                            ; a mention run's text colour
 dwt_record_links                dd 0        ; 1: remember drawn links in link_hits
 dwt_clip_bottom                 dd 0
 
@@ -991,14 +990,19 @@ disc_domain_len                 dd ?
 
 ; --- Dialog states ---
 dialog_kind                     dd 0
+dialog_lines:                                                   ; text lines under the title, by DLG_*
+                                db 0                            ; DLG_NONE
+                                db 3                            ; DLG_LEAVE
+                                db 0                            ; DLG_JOIN: its own height
+                                db 2                            ; DLG_DELETE
+                                db 2                            ; DLG_REPLACE
+                                db 2                            ; DLG_SEND_FILE
+                                db 1                            ; DLG_SEND_ERROR, one more with the file's name
+                                db 1                            ; DLG_QUIT
 dialog_left                     dd 0
 dialog_top                      dd 0
 dialog_w                        dd 0
 dialog_h                        dd 0
-dialog_cancel_x                 dd 0
-dialog_cancel_y                 dd 0
-dialog_primary_x                dd 0
-dialog_primary_y                dd 0
 
 join_error_ptr                  dd 0
 join_error_len                  dd 0
@@ -1008,6 +1012,7 @@ dialog_join_mouse_dd            dd 0
 style_run_count                 dd 0
 style_runs                      rb sizeof.style_run * MAX_STYLE_RUNS
 md_current_style                dd 0
+md_run_color                    dd 0                            ; the next mention run's text colour
 md_run_start                    dd 0
 md_mentions                     dd 0                    ; the message's MentionList, or 0
 md_mention_next                 dd 0                    ; the next MentionSpan
@@ -1018,11 +1023,11 @@ md_url_start                    dd 0
 md_body_base                    dd 0
 md_url_end                      dd 0
 
-bold_ecx                        dd 0
-bold_edx                        dd 0
-bold_esi                        dd 0
 
 dte_bold                        dd 0
+text_button_left                dd 0                            ; draw_text_button: the button
+text_button_top                 dd 0
+text_button_text_color          dd 0                            ; and its label
 
 ; theme colours, set by theme_init
 color_bg                        dd ?                            ; window, chat, inputs, active room
@@ -1035,7 +1040,6 @@ color_bg_hover                  dd ?
 color_line                      dd ?
 color_btn                       dd ?
 color_btn_text                  dd ?
-color_btn_room                  dd ?
 color_bg_card                   dd ?                            ; file cards
 color_bg_file_btn               dd ?                            ; download button under the mouse
 color_field                     dd ?                            ; login fields: inside
@@ -1099,8 +1103,6 @@ align 4
 notify_dirty                    dd 0                            ; 1: some room has notify_pending set
 notify_run                      dd SSF_START_APP, 0, notify_param, 0, 0
                                 db '/sys/@notify', 0
-msg_box_left                    dd 0                            ; hover and hit box, x range
-msg_box_right                   dd 0
 msg_box_top                     dd 0                            ; box of the message being drawn
 msg_box_bottom                  dd 0
 msg_draw_partial                dd 0                            ; 1: repaint only the old and new hovered message
@@ -1146,7 +1148,7 @@ status_len                      dd 0
 status_bg                       dd 0
 status_fg                       dd 0
 load_older_shown                dd 0
-status_icon                     dd 0
+status_icon                     dd 0                ; an icons18 index, 0 for none
 
 mm_last_line_len                dd 0
 
@@ -1160,7 +1162,7 @@ szZ str_send,                   'Send'
 szZ str_save,                   'Save'
 szZ str_compose_editing,        'Editing message'
 szZ str_compose_replying,       'Replying to '
-szZ str_compose_hint,           ' - Esc to cancel'
+szZ str_compose_hint,           'Esc to cancel'
 szZ str_reply_not_loaded,       'In reply to an earlier message'
 szZ str_exit_logout,            'Logging out... Close again to quit now.'
 szZ str_exit_closing,           'Closing... Close again to quit now.'
@@ -1291,6 +1293,7 @@ sync_dirty                      dd 0
 sync_dirty_sidebar              dd 0
 input_dirty                     dd 0                    ; 1: full redraw
 badge_reserve                   dd 0                    ; sidebar: pixels taken by the unread badge
+room_row_text                   dd 0                    ; sidebar: the room name's colour
 sync_stop                       dd 0
 sync_worker_alive               dd 0
 sync_worker_tid                 dd 0
@@ -1692,7 +1695,6 @@ icon_palette                    rd 2                                    ; one-bi
 icon_buf                        rb FILE_ICON_SIZE * FILE_ICON_SIZE * 3  ; one system icon, recoloured
 card_media                      dd ?                                    ; the MediaInfo being drawn
 card_message                    dd ?
-card_left                       dd ?
 card_top                        dd ?
 card_text_chars                 dd ?                                    ; characters that fit next to the icon
 card_width                      dd ?
