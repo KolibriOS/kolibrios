@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # SPDX-FileCopyrightText: 2026 KolibriOS team
 
+# Keep a PR open that moves each submodule to the head of its upstream branch.
+
 name: 'Update submodules'
 
 on:
@@ -9,31 +11,49 @@ on:
   workflow_dispatch:
 
 jobs:
+  list:
+    name: 'List submodules'
+    runs-on: ubuntu-slim
+    outputs:
+      submodules: ${{ steps.list.outputs.submodules }}
+
+    steps:
+      - name: List submodules
+        id: list
+        env:
+          TOKEN: ${{ secrets.BOT_TOKEN }}
+          API: ${{ github.api_url }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          # [{"name": upstream repository, "path": path in this tree}, ...]
+          curl -sSf -H "Authorization: token ${TOKEN}" -o gitmodules \
+            "${API}/repos/${REPO}/raw/.gitmodules?ref=${SHA}"
+          list=
+          while read -r key path; do
+            id=${key#submodule.}
+            id=${id%.path}
+            url=$(git config -f gitmodules "submodule.$id.url")
+            list="$list${list:+,}{\"name\":\"$(basename "$url" .git)\",\"path\":\"$path\"}"
+          done < <(git config -f gitmodules --get-regexp '^submodule\..*\.path$')
+          echo "submodules=[$list]" >> "$GITHUB_OUTPUT"
+
   bump:
     name: 'Bump ${{ matrix.name }} to upstream'
-    runs-on: kolibri-toolchain
-    permissions:
-      contents: write
-      pull-requests: write
+    needs: list
+    runs-on: ubuntu-slim
 
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: cmm
-            path: programs/develop/cmm
-          - name: oberon07
-            path: programs/develop/oberon07
-          - name: cmm_apps
-            path: programs/cmm
-          - name: kterm
-            path: programs/other/kterm
+        include: ${{ fromJSON(needs.list.outputs.submodules) }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          submodules: true
           token: ${{ secrets.BOT_TOKEN }}
 
       - name: Bump ${{ matrix.name }} and open PR
@@ -47,43 +67,35 @@ jobs:
         run: |
           set -euo pipefail
 
-          git submodule update --remote "$PATH_"
-
-          # look only at this submodule: the other jobs in the matrix are
-          # bumping their own, and the rest of the tree is none of our business
+          git submodule update --init --remote "$PATH_"
           if git diff --quiet -- "$PATH_"; then
             echo "$NAME is already up to date"
             exit 0
           fi
-
           WANT=$(git -C "$PATH_" rev-parse HEAD)
 
-          # skip revisions that already have PR opened
+          # pushing the same bump again would restart the checks of its PR
+          HAVE=none
           if git fetch -q origin "$BRANCH" 2>/dev/null; then
             HAVE=$(git rev-parse "FETCH_HEAD:$PATH_" 2>/dev/null || echo none)
-            if [ "$HAVE" = "$WANT" ]; then
-              echo "$NAME bump to $WANT is already waiting in $BRANCH"
-              exit 0
-            fi
+          fi
+          if [ "$HAVE" != "$WANT" ]; then
+            git config user.name  "kolibri-bot"
+            git config user.email "bot@kolibrios.org"
+            git checkout -B "$BRANCH"
+            git commit -m "chore/submodules: bump $NAME to $WANT" -- "$PATH_"
+            git push -f origin "$BRANCH"
           fi
 
-          git config user.name  "kolibri-bot"
-          git config user.email "bot@kolibrios.org"
-          git checkout -B "$BRANCH"
-          git commit -m "chore/submodules: bump $NAME to $WANT" -- "$PATH_"
-          git push -f origin "$BRANCH"
-
-          # Open a PR via the Gitea API.
-          # 201 = created, 409 = a PR for this branch is already open (the
-          # force-push above already updated it) - both are fine.
+          # open the PR on every run, so a failed call is retried next hour;
+          # 409 means it is already open
           http=$(curl -sS -o /tmp/pr.json -w '%{http_code}' -X POST \
             -H "Authorization: token ${TOKEN}" \
             -H "Content-Type: application/json" \
             -d "{\"head\":\"${BRANCH}\",\"base\":\"main\",\"title\":\"chore/submodules: bump ${NAME} to upstream\"}" \
             "${API}/repos/${REPO}/pulls")
           echo "PR API HTTP status: $http"
-          cat /tmp/pr.json; echo
           if [ "$http" != "201" ] && [ "$http" != "409" ]; then
-            echo "Failed to create pull request"
+            cat /tmp/pr.json; echo
             exit 1
           fi
