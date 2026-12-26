@@ -409,8 +409,8 @@ endl
 	invoke	file.write, [f.fh], [_buffer], [_buf_len]
 
 	invoke	file.close, [f.fh]
-	pop	edi esi ebx
 	mcall	68,13,[f.buf]
+	pop	edi esi ebx
 	xor	eax, eax
 	ret
 
