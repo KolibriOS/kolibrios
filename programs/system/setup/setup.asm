@@ -132,7 +132,7 @@ draw_window:
         and     cl, 0xC0
         cmp     cl, 0x80                ; a UTF-8 continuation byte
         je      .length
-        sub     eax, 8
+        sub     eax, FONT_CHAR_W
         jmp     .length
 
 .step:
@@ -280,10 +280,10 @@ repaint:
         mov     edx, [valueText + ebp*4]
         mcall   SF_DRAW_TEXT, , [textColor]
 
-        lea     ebx, [edi + TEXT_DY + ((BUTTON1_X + 8) shl 16)]
+        lea     ebx, [edi + TEXT_DY + ((BUTTON1_X + GLYPH_X) shl 16)]
         lea     edx, [glyphs + ebp*4]
         mcall   SF_DRAW_TEXT, , [buttonTextColor]
-        lea     ebx, [edi + TEXT_DY + ((BUTTON2_X + 8) shl 16)]
+        lea     ebx, [edi + TEXT_DY + ((BUTTON2_X + GLYPH_X) shl 16)]
         lea     edx, [glyphs + 2 + ebp*4]
         mcall   SF_DRAW_TEXT
 
@@ -457,6 +457,7 @@ VALUE_X         = LABEL_X + LABEL_CHARS*FONT_CHAR_W + GAP
 VALUE_W         = GAP + VALUE_CHARS*FONT_CHAR_W + GAP
 BUTTON1_X       = VALUE_X + VALUE_W - 1 ; over the last column of the field
 BUTTON2_X       = BUTTON1_X + ROW_H - 1
+GLYPH_X         = (ROW_H - FONT_CHAR_W)/2 ; the sign in the middle of a button
 CLIENT_W        = BUTTON2_X + ROW_H + GAP
 
 ; the group of the checkboxes under the rows, GAP to the capitals of its
@@ -494,7 +495,6 @@ CHECKS          = 3
 FIRST_ROW_BUTTON   = 10                 ; row N has '-' = 10 + N*2 and '+' = 11 + N*2
 FIRST_CHECK_BUTTON = 20
 FONT            = 0xB0000000            ; zero terminated, 8x16 UTF-8
-GROUP_USES      = GROUP_USE_UTF8 + GROUP_USE_REGULAR + GROUP_USE_TOP ; what group_box assembles
 
 ; ====================================================================
 
@@ -509,7 +509,7 @@ end data
 
 ; the group of the checkboxes, its title set for the window language
 checkGroup:
-        group_box_row GROUP.X, GROUP.Y, GROUP.W, GROUP.H, 0, sc, GROUP_FONT_UTF8
+        group_box_row GROUP.X, GROUP.Y, GROUP.W, GROUP.H, 0, sc, FONT
 
 ; a row of the window: the variable it shows and its limits
 struct ROW_LIMITS
@@ -551,8 +551,9 @@ languageNames   db      'English', 0, 'Suomi', 0, 'Deutsch', 0, 'Русский'
 ; ====================================================================
 
 ; the texts of a window language: zero terminated strings in this order
-; (the row labels, the group title, the checkbox labels, 'off', 'on',
-; 'subpixel': the font smoothing values 0, 1, 2, the window title)
+; (the row labels, the group title with a space at both ends, the
+; checkbox labels, 'off', 'on', 'subpixel': the font smoothing values
+; 0, 1, 2, the window title)
 T_GROUP         = ROWS
 T_CHECKS        = ROWS + 1
 T_OFF           = ROWS + 1 + CHECKS
@@ -564,17 +565,17 @@ texts           dd      texteng, texteng, texteng, textrus, texteng, texteng
 assert ($ - texts)/4 = LANGUAGES
 
 texteng         db      'System language', 0, 'Font smoothing', 0, 'Font height', 0
-                db      'Access settings', 0, 'LBA', 0, 'PCI', 0, 'Speaker', 0
+                db      ' Access settings ', 0, 'LBA', 0, 'PCI', 0, 'Speaker', 0
                 db      'Off', 0, 'On', 0, 'Subpixel', 0
                 db      3, 'System settings', 0 ; 3: the title is UTF-8
 
 textspa         db      'Idioma del sistema', 0, 'Suavizado de fuentes', 0, 'Altura de fuente', 0
-                db      'Ajustes de acceso', 0, 'LBA', 0, 'PCI', 0, 'Altavoz', 0
+                db      ' Ajustes de acceso ', 0, 'LBA', 0, 'PCI', 0, 'Altavoz', 0
                 db      'No', 0, 'Sí', 0, 'Subpíxel', 0
                 db      3, 'Ajustes del sistema', 0
 
 textrus         db      'Язык системы', 0, 'Сглаживание шрифтов', 0, 'Высота шрифтов', 0
-                db      'Настройки доступа', 0, 'LBA', 0, 'PCI', 0, 'Динамик', 0
+                db      ' Настройки доступа ', 0, 'LBA', 0, 'PCI', 0, 'Динамик', 0
                 db      'Нет', 0, 'Да', 0, 'Субпиксель', 0
                 db      3, 'Настройки системы', 0
 
