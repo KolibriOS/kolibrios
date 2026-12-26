@@ -409,8 +409,8 @@ endl
 	invoke	file.write, [f.fh], [_buffer], [_buf_len]
 
 	invoke	file.close, [f.fh]
-	pop	edi esi ebx
 	mcall	68,13,[f.buf]
+	pop	edi esi ebx
 	xor	eax, eax
 	ret
 
@@ -663,7 +663,7 @@ locals
   buf rb 16
 endl
 
-	push	ecx edx edi
+	push	ebx ecx edx edi
 
 	lea	edi, [buf]
 	mov	ecx, 10
@@ -686,7 +686,7 @@ endl
 
 	stdcall ini.set_str, [_f_name], [_sec_name], [_key_name], eax, edi
 
-	pop	edi edx ecx
+	pop	edi edx ecx ebx
 	ret
 endp
 
