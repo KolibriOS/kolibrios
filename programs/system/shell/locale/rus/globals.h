@@ -66,3 +66,5 @@ const command_t COMMANDS[]=
 #define UNKNOWN_CMD_ERROR "  Ошибка!\n\r"
 #define CON_APP_ERROR "  Ошибка в консольном приложении.\n\r"
 #define FILE_NOT_FOUND_ERROR "  Файл '%s' не найден.\n\r"
+
+#define COMPLETION_LIST_TRUNCATED "  ... слишком много имён, список обрезан\n\r"

@@ -159,7 +159,7 @@ int main(int argc, char **argv)
 
     for (;;) {
         //printf("\033[32;1m"); 
-        printf ("# ");
+        printf (PROMPT);
         //printf("\033[0m"); 
         command_get();
         command_execute();

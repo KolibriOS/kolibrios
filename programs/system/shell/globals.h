@@ -1,5 +1,11 @@
 
-#define SHELL_VERSION "0.8.4"
+#define SHELL_VERSION "0.8.5"
+
+#define PROMPT "# "
+
+/// the longest line the editor can produce; CMD[] itself is larger, and both
+/// the paste and the Ctrl+C copy rely on a line never growing past this
+#define CMD_MAX_LEN 255
 
 char	cmdline[256];
 

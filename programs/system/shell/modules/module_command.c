@@ -57,7 +57,9 @@ void command_get()
 
     int clipNum; // number of clipboard slots
     char* clipBuf; // clipboard buffer
-    char clipCopy[255+12];
+    unsigned clipCopyBuf[(CMD_MAX_LEN+13+3)/4];
+    char* clipCopy = (char*) clipCopyBuf;
+    unsigned* clipHdr;
 
     for (;;) {
         key = getch();
@@ -102,6 +104,7 @@ void command_get()
 
 
                 case 9: // TAB
+                    complete_command_line(&cmdLen, &cmdPos);
                     break;
                     
                     
@@ -110,29 +113,36 @@ void command_get()
                     if (clipNum > 0)
                         {
                         clipBuf = _ksys_clip_get(clipNum-1);
-    //					printf("Length: %d, Type: %d, Encoding: %d\n", (int) *clipBuf, (int)*(clipBuf+4), (int)*(clipBuf+8));
-                        if ( (int) *clipBuf > 0 ) // is clipboard empty?
+                        if ( (int) clipBuf <= 1 ) break; // 1: bad slot, -1: no list
+                        clipHdr = (unsigned*) clipBuf;
+                        if ( (clipHdr[0] > 12) && (clipHdr[1] == 0) && (clipHdr[2] == 1) )
                             {
-                            if ((int)*(clipBuf+4)==0) // text?
-                                {
-                                if ((int)*(clipBuf+8)==1) // 866 encoding?
-                                    {
-                                        // clear previous text
-                                        for (i = cmdPos; i < cmdLen; i++)
-                                            printf(" ");
-                                        for (i = cmdLen; i > 0; i--)
-                                            printf("%c %c", 8, 8);
+                            int pasteLen = (int) clipHdr[0] - 12;
 
-                                        char *pasteText = clipBuf + 12;
-                                        int pasteLen = strlen(pasteText);
-                                        insert_string(CMD, cmdPos, pasteText);
-                                        cmdLen = strlen(CMD);
-                                        cmdPos += pasteLen;
-                                        printf("%s", CMD);
-                                        for (i = 0; i < cmdLen-cmdPos; i++) printf("%c", 8); // rewind the internal console cursor
-                                    }
+                            if (pasteLen > CMD_MAX_LEN - (int) cmdLen)
+                                pasteLen = CMD_MAX_LEN - (int) cmdLen;
+
+                            if (pasteLen > 0)
+                                {
+                                memcpy(clipCopy, clipBuf + 12, pasteLen);
+                                clipCopy[pasteLen] = '\0';
+                                pasteLen = strlen(clipCopy);
+
+                                // clear previous text
+                                for (i = cmdPos; i < cmdLen; i++)
+                                    printf(" ");
+                                for (i = cmdLen; i > 0; i--)
+                                    printf("%c %c", 8, 8);
+
+                                insert_string(CMD, cmdPos, clipCopy);
+                                cmdLen = strlen(CMD);
+                                cmdPos += pasteLen;
+                                printf("%s", CMD);
+                                for (i = 0; i < cmdLen-cmdPos; i++) printf("%c", 8); // rewind the internal console cursor
                                 }
                             }
+
+                        _ksys_free(clipBuf); // the clipboard hands out a copy its reader owns
                         }
                     break;
 
@@ -140,22 +150,21 @@ void command_get()
                 case 3: // Ctrl+C
                     if ( cmdLen > 0 )
                         {
-                        
-                        *clipCopy = 12 + cmdLen;
-                        *(clipCopy+4)=0;
-                        *(clipCopy+8)=1;
-                        
+                        clipHdr = (unsigned*) clipCopy;
+                        clipHdr[0] = 12 + cmdLen;
+                        clipHdr[1] = 0;
+                        clipHdr[2] = 1;
+
                         for (i = 0; i <= cmdLen; i++)
                             *(clipCopy+12+i) = CMD[i];
-                            
-                        _ksys_clip_set(12+cmdLen, clipCopy);
-                        
+
+                        _ksys_clip_set(clipHdr[0], clipCopy);
                         }
                     break;
                     
                     
                 default:
-                    if (cmdLen < 255)
+                    if (cmdLen < CMD_MAX_LEN)
                         {
                         if ( kol_key_control() & 0x40 ) // �᫨ ������ CapsLock
                             if ( (kol_key_control() & 1) || (kol_key_control() & 2)) // �᫨ ������ ����

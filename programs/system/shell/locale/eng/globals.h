@@ -66,3 +66,5 @@ const command_t COMMANDS[]=
 #define UNKNOWN_CMD_ERROR "  Error!\n\r"
 #define CON_APP_ERROR "  Error in console application.\n\r"
 #define FILE_NOT_FOUND_ERROR "  File '%s' not found.\n\r"
+
+#define COMPLETION_LIST_TRUNCATED "  ... too many names, the list is cut short\n\r"

@@ -104,6 +104,7 @@ void get_file_dir_loc(char *filepath, char *dir_path);
 #include "cmd/cmd_waitfor.c"
 
 #include "modules/module_command.c"
+#include "modules/module_completion.c"
 #include "modules/module_program_console.c"
 #include "modules/module_program.c"
 #include "modules/module_script.c"
