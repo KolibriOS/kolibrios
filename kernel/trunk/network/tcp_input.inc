@@ -742,10 +742,7 @@ endl
 ; Handle data that arrives after the application closed the socket
 
         test    [ebx + SOCKET.state], SS_NOFDREF
-        jnz     .closed_by_app
-        cmp     [ebx + SOCKET.PID], 0
-        jne     .not_terminated
-  .closed_by_app:
+        jz      .not_terminated
         cmp     [ebx + TCP_SOCKET.t_state], TCPS_CLOSE_WAIT
         jbe     .not_terminated
         test    ecx, ecx
@@ -1479,9 +1476,8 @@ endl
         cmp     eax, [ebx + TCP_SOCKET.SND_NXT]
         jbe     @f
         mov     [ebx + TCP_SOCKET.SND_NXT], eax
-
-        and     [ebx + TCP_SOCKET.timer_flags], not timer_flag_retransmission   ; disable retransmission timer
        @@:
+        and     [ebx + TCP_SOCKET.timer_flags], not timer_flag_retransmission   ; disable retransmission timer
 
         push    [edx + TCP_header.SequenceNumber]
         pop     [ebx + TCP_SOCKET.IRS]

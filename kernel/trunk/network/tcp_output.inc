@@ -401,14 +401,12 @@ endl
         jz      .no_timestamp
 
   .timestamp:
-        push    ebx
         mov     ebx, [eax + TCP_SOCKET.ts_recent]
         bswap   ebx
-        xchg    ebx, [esp]                      ; TSecr
-        push    ebx
+        push    ebx                             ; TSecr
         mov     ebx, [timer_ticks]
         bswap   ebx
-        xchg    ebx, [esp]                      ; TSval
+        push    ebx                             ; TSval
         pushd   TCP_OPT_NOP + TCP_OPT_NOP shl 8 + TCP_OPT_TIMESTAMP shl 16 + 10 shl 24
         add     di, 12
 

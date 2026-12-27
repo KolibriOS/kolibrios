@@ -113,6 +113,15 @@ proc tcp_timer_640ms
         cmp     [eax + TCP_SOCKET.timer_retransmission], 0
         jne     .rexmt_cancelled
 
+; Nothing to resend, an ACK that failed to go out started the timer
+        cmp     [eax + TCP_SOCKET.t_state], TCPS_ESTABLISHED
+        jne     @f
+        cmp     [eax + STREAM_SOCKET.snd.size], 0
+        jne     @f
+        and     [eax + TCP_SOCKET.timer_flags], not timer_flag_retransmission
+        jmp     .rexmt_cancelled
+       @@:
+
 ; Too many retransmissions? Drop the connection
         inc     [eax + TCP_SOCKET.t_rxtshift]
         cmp     [eax + TCP_SOCKET.t_rxtshift], TCP_max_rxtshift
@@ -195,6 +204,8 @@ proc tcp_timer_640ms
         push    eax
         call    tcp_output
         pop     eax
+        call    socket_check                            ; an ACK may have closed it meanwhile
+        jz      .wait
 
   .check_more2:
         test    [eax + TCP_SOCKET.timer_flags], timer_flag_keepalive
