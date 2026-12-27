@@ -84,7 +84,7 @@ TCP_max_win             = 65535
 
 TCP_re_xmit_thresh      = 3
 
-TCP_mss_default         = 1480        ; default max segment size
+TCP_mss_default         = 1460        ; default max segment size
 
 ; smoothed round trip time and estimated variance are stored as fixed point numbers,
 ; shifted by the value below.
