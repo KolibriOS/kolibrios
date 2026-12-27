@@ -213,9 +213,9 @@ tcp_connect:
   .loop:
         cli                                                     ; No wake-up may come between the tests and socket_block
         cmp     [eax + SOCKET.errorcode], 0
-        jne     .fail
+        jne     .done
         cmp     [eax + TCP_SOCKET.t_state], TCPS_ESTABLISHED
-        je      .established
+        je      .done
 
         call    socket_block
         jmp     .loop
@@ -228,36 +228,28 @@ tcp_connect:
         call    socket_notify
         ret     4
 
-  .fail:
+  .done:
+; Let a running .timeout finish, then cancel the timer if it did not fire.
+; Interrupts are still off, so it can not fire in between.
+        push    eax
+        call    lock_timer_list
+        call    unlock_timer_list
+        mov     eax, [esp]
+        cmp     [eax + TCP_SOCKET.timer_connect], 0
+        je      @f
+        stdcall cancel_timer_hs, [eax + TCP_SOCKET.timer_connect]
+  @@:
+        pop     eax
         sti
-        call    .cancel_timer
+
         mov     ebx, [eax + SOCKET.errorcode]
+        test    ebx, ebx
+        jz      .established
         mov     [eax + SOCKET.errorcode], 0                     ; Clear the error, we only need to send it to the caller once
         xor     eax, eax
         dec     eax
         ret
 
   .established:
-        sti
-        call    .cancel_timer
         xor     eax, eax
-        ret
-
-; Cancel the connect timer, unless it has fired already. The timer list
-; stays locked meanwhile, so the timer can not fire between the test and
-; the cancel. Interrupts stay off, as in timer_hs and cancel_timer_hs.
-  .cancel_timer:
-        pushfd
-        cli
-        pusha
-        call    lock_timer_list
-        mov     eax, [esp + 28]                                 ; eax, saved by pusha
-        xor     ecx, ecx
-        xchg    ecx, [eax + TCP_SOCKET.timer_connect]
-        jecxz   @f
-        stdcall cancel_timer_hs, ecx
-  @@:
-        call    unlock_timer_list
-        popa
-        popfd
         ret
