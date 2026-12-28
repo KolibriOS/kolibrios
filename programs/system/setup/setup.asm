@@ -1,540 +1,594 @@
 ; SPDX-License-Identifier: NOASSERTION
 ;
+; SETUP - system settings
+;
+; SETUP BOOT  apply the settings from system.ini, run from AUTORUN.DAT
+; SETUP       window to change them, each change saved at once
+;
+; Texts are UTF-8
 
-; Text encoded with Code Page 866 - Cyrillic
+; ====================================================================
 
-;;;;;;;;;;;;;;;;;;;;;;;
-;;  SYSTEM SETTINGS  ;;
-;;;;;;;;;;;;;;;;;;;;;;;
+include "../../macros.inc"
+include "../../KOSfuncs.inc"
 
-format binary as ""
-use32
-org 0
+format meos KX
+entry START
+stack 4096
 
-db 'MENUET01'
-dd 1
-dd START
-dd IM_END
-dd I_END
-dd I_END
-dd param
-dd 0
+include "../../proc32.inc"
 
-include '../../proc32.inc'
-include '../../macros.inc'
-include '../../dll.inc'
-;---------------------------------------------------------------
-BootSettings:
-; Set system language
-	mov	word[param],0
-	invoke	ini.get_str, sz_ini, sz_system, sz_language, param, 2, 0
-	mov	ax, [param]
-	or	ax, 0x2020	; convert to lowercase
-	mov	ecx,langMarks.size/2
-	mov	edi,langMarks
-	repnz scasw
-	jnz	@f
-	neg	ecx
-	add	ecx,langMarks.size/2
-	mcall	21,5
-@@:
+include "group_box.inc"
+include "settings.inc"
 
-; Set font smoothing
-	mov	dword[param],0
-	invoke	ini.get_str, sz_ini, sz_system, sz_fontSmooth, param, 4, 0
-	xor	ecx,ecx
-	mov	eax,[param]
-	or	eax,0x20202020
-	cmp	eax,'off '
-	jz	@f
-	inc	ecx
-	cmp	eax,'on  '
-	jz	@f
-	cmp	eax,'sbp '
-	jnz	.skipFont
-	inc	ecx
-@@:
-	mcall	48,10
-.skipFont:
+; ====================================================================
 
-; Enable/disable system speaker
-	mov	dword[param],0
-	invoke	ini.get_str, sz_ini, sz_system, sz_speaker, param, 4, 0
-	mov	eax,[param]
-	or	eax,0x20202020
-	cmp	eax,'off '
-	jz	@f
-	cmp	eax,'on  '
-	jnz	.skipSpeaker
-	inc	[speaker_mute]
-@@:
-	call	_speaker_mute
-.skipSpeaker:
-
-; Set font size
-	invoke	ini.get_int, sz_ini, sz_system, sz_fontSize, 9
-	mov	ecx,eax
-	mcall	48,12
-
-; Set mouse speed
-	invoke	ini.get_int, sz_ini, sz_mouse, sz_speed, 1
-	mov	edx,eax
-	mcall	18,19,1
-
-; Set mouse acceleration
-	invoke	ini.get_int, sz_ini, sz_mouse, sz_acceleration, 1
-	mov	edx,eax
-	mcall	18,19,3
-
-; Set mouse double click delay
-	invoke	ini.get_int, sz_ini, sz_mouse, sz_double_click_delay, 1
-	mov	edx,eax
-	mcall	18,19,7
-
-; Enable/disable LBA access for applications
-	mov	dword[param],0
-	invoke	ini.get_str, sz_ini, sz_low_level, sz_lba, param, 4, 0
-	xor	ecx,ecx
-	mov	eax,[param]
-	or	eax,0x20202020
-	cmp	eax,'off '
-	jz	@f
-	cmp	eax,'on  '
-	jnz	.skipLBA
-	inc	ecx
-@@:
-	mcall	21,11
-.skipLBA:
-
-; Enable/disable PCI access for applications
-	mov	dword[param],0
-	invoke	ini.get_str, sz_ini, sz_low_level, sz_pci, param, 4, 0
-	xor	ecx,ecx
-	mov	eax,[param]
-	or	eax,0x20202020
-	cmp	eax,'off '
-	jz	@f
-	cmp	eax,'on  '
-	jnz	close
-	inc	ecx
-@@:
-	mcall	21,12
-	jmp	close
-;---------------------------------------------------------------
 START:
-	mcall	68,11
-	stdcall dll.Load, @IMPORT
-	push	eax
-	test	eax,eax
-	jnz	close
+        GetCommandLine eax
+        cmp     dword [eax], 'BOOT'
+        jne     window
 
-	cmp	[param],dword 'BOOT'
-	jz	BootSettings
-	pop	eax
+        call    settings_read_boot
+        call    settings_read_ini
+        call    settings_apply_boot
+        call    style_apply
 
-; get current settings
-	mcall	26,5
-	dec	eax
-	mov	[syslang],eax
+quit:
+        mcall   SF_TERMINATE_PROCESS
 
-	mcall	26,11
-	mov	[lba_read],eax
+window:
+        call    settings_read_system
 
-	mcall	26,12
-	mov	[pci_acc],eax
-
-	mcall	18,8,1
-	mov	[speaker_mute],eax
-
-	mcall	48,9
-	mov	[fontSmoothing],eax
-
-	mcall	48,11
-	mov	[fontSize],eax
-
-loadtxt:
-	cmp	[syslang],3
-	jz	.ru
-	cmp	[syslang],5
-	jz	.et
-	mov	[text],texteng
-	jmp	draw_window
-.et:
-	mov	[text],textet
-	jmp	draw_window
-.ru:
-	mov	[text],textrus
+; ====================================================================
 
 draw_window:
-	mcall	12,1
-	mov	ecx,50*65536+32*(4+stringsAmount)
-	mcall	0,<50,700>,,0xB4111199,0,title
-; Main buttons
-	mov	eax,8
-	mov	ecx,6*65536+26
-	mov	edx,4
-	mov	esi,0x5580c0
-	mov	ebp,stringsAmount
-@@:
-	mcall	,<490,24>
-	inc	edx
-	mcall	,<526,24>
-	inc	edx
-	mcall	,<562,120>
-	inc	edx
-	add	ecx,32*65536
-	dec	ebp
-	jnz	@b
-; APPLY ALL
-	add	ecx,32*65536
-	mcall	,<514,168>,,3,0x005588dd
-; SAVE ALL
-	add	ecx,32*65536
-	dec	edx
-	mcall
-	mcall	12,2
+        mov     eax, [language]
+        mov     eax, [texts + eax*4]
+        mov     [text], eax
 
-draw_infotext:
-	mov	eax,[syslang]
-	mov	edi,[text]
-	lea	esi,[eax*8+langs]
-	add	edi,28
-	movsd
-	movsd
-	add	edi,LLL-8
+        mcall   SF_REDRAW, SSF_BEGIN_DRAW
+        mcall   SF_STYLE_SETTINGS, SSF_GET_COLORS, sc, sizeof.system_colors
 
-	mov	eax,[lba_read]
-	call	onoff
-	mov	[edi],ebx
+        ; the text colours with the font flags; sc stays as the skin has
+        ; it for group_box
+        mov     eax, [sc.work_text]
+        or      eax, FONT
+        mov     [textColor], eax
+        mov     eax, [sc.work_button_text]
+        or      eax, FONT
+        mov     [buttonTextColor], eax
 
-	mov	eax,[pci_acc]
-	call	onoff
-	mov	[edi+LLL],ebx
+        ; the border colour of a kernel button, for the frames drawn over
+        ; the buttons
+        mov     eax, [sc.work_button]
+        shr     eax, 1
+        and     eax, 0x7F7F7F
+        mov     [buttonBorder], eax
 
-	mov	eax,[speaker_mute]
-	call	onoff
-	mov	[edi+LLL*2],ebx
+        ; the title in the window language
+        mov     ecx, T_TITLE
+        call    get_text
+        mov     edi, edx
 
-	mov	ebx,'SUBP'
-	mov	ecx,'IXEL'
-	cmp	[fontSmoothing],2
-	jz	@f
-	mov	eax,[fontSmoothing]
-	call	onoff
-	mov	ecx,'    '
-@@:
-	mov	[edi+LLL*3],ebx
-	mov	[edi+LLL*3+4],ecx
+        ; the window in the centre of the screen, as DOCPACK; the kernel
+        ; takes its place only the first time
+        mcall   SF_STYLE_SETTINGS, SSF_GET_SKIN_HEIGHT
+        lea     esi, [eax + WINDOW_H]
+        mcall   SF_GET_SCREEN_SIZE
 
-	mov	eax,[fontSize]
-	mov	bl, 10
-	div	bl
-	add	ax, '00'
-	mov	[edi+LLL*4],ax
-; draw text
-	mcall	13,<342,96>,32*stringsAmount,80111199h
-	mov	eax,4
-	mov	ebx,6*65536+11
-	mov	ecx,1ffffffh
-	mov	edx,[text]
-	mov	esi,LLL
-	mov	ebp,stringsAmount
-newline:
-	mcall
-	add	ebx,32
-	add	edx,esi
-	dec	ebp
-	jnz	newline
+        movzx   ecx, ax
+        sub     ecx, esi
+        shr     ecx, 1
+        shl     ecx, 16
+        add     ecx, esi
 
-	mov	ebp,2
-	add	ebx,32
-@@:
-	mcall
-	add	ebx,32
-	add	edx,esi
-	dec	ebp
-	jnz	@b
+        shr     eax, 16
+        sub     eax, WINDOW_W
+        shr     eax, 1
+        shl     eax, 16
+        lea     ebx, [eax + WINDOW_W]
+
+        mov     edx, [sc.work]
+        or      edx, WINDOW_STYLE
+        mcall   SF_CREATE_WINDOW, , , , 0
+
+        ; the kernel takes the title of function 0 only the first time, a
+        ; new window language needs function 71
+        mcall   SF_SET_CAPTION, 1, edi
+
+        ; the labels of the rows; their value and buttons are drawn below
+        xor     ebp, ebp
+
+.row:
+        imul    ebx, ebp, ROW_STEP
+        add     ebx, GAP + TEXT_DY + (LABEL_X shl 16)
+        mov     ecx, ebp
+        call    get_text
+        mcall   SF_DRAW_TEXT, , [textColor]
+
+        inc     ebp
+        cmp     ebp, ROWS
+        jb      .row
+
+        ; the group of the checkboxes, its title in the window language
+        mov     ecx, T_GROUP
+        call    get_text
+        mov     [checkGroup + GROUP_BOX.title], edx
+        push    checkGroup
+        call    group_box_draw
+
+        ; the checkboxes are spread over the group, the last one ends at
+        ; its end; LBA and PCI are the same in all the languages, so the
+        ; step only depends on the speaker label
+        mov     ecx, T_CHECKS + CHECKS - 1
+        call    get_text
+        mov     eax, ITEM_END - ITEM_X - CHECK_TEXT_X
+
+.length:
+        mov     cl, [edx]
+        inc     edx
+        test    cl, cl
+        jz      .step
+        and     cl, 0xC0
+        cmp     cl, 0x80                ; a UTF-8 continuation byte
+        je      .length
+        sub     eax, FONT_CHAR_W
+        jmp     .length
+
+.step:
+        shr     eax, 1
+        mov     [checkStep], eax
+
+        ; the labels of the checkboxes after their boxes
+        xor     ebp, ebp
+
+.label:
+        mov     ebx, [checkStep]
+        imul    ebx, ebp
+        add     ebx, ITEM_X + CHECK_TEXT_X
+        shl     ebx, 16
+        add     ebx, CHECK_Y + TEXT_DY
+        lea     ecx, [T_CHECKS + ebp]
+        call    get_text
+        mcall   SF_DRAW_TEXT, , [textColor]
+
+        inc     ebp
+        cmp     ebp, CHECKS
+        jb      .label
+
+        mcall   SF_REDRAW, SSF_END_DRAW
+
+; what a change repaints without the whole window
+repaint:
+        ; the boxes of the checkboxes, each one a button of its size: a set
+        ; box a button with a tick, an empty one sunken as a field under a
+        ; hidden button; the kernel inverts the frame of a button while it
+        ; is pressed. A change defines them and the buttons of the rows
+        ; again, the old ones deleted first (ids between them are unused)
+        mov     ebp, FIRST_ROW_BUTTON
+
+.delete:
+        lea     edx, [BT_DEL + ebp]
+        mcall   SF_DEFINE_BUTTON
+        inc     ebp
+        cmp     ebp, FIRST_CHECK_BUTTON + CHECKS
+        jb      .delete
+
+        xor     ebp, ebp
+
+.check:
+        mov     edi, [checkStep]
+        imul    edi, ebp
+        add     edi, ITEM_X             ; x of the box
+        mov     ebx, edi
+        shl     ebx, 16
+        add     ebx, CHECK_SIZE
+        mov     ecx, (CHECK_BOX_Y shl 16) + CHECK_SIZE
+        mov     eax, [checks + ebp*sizeof.CHECK + CHECK.variable]
+        mov     eax, [eax]
+        xor     eax, [checks + ebp*sizeof.CHECK + CHECK.unchecked]
+        jnz     .set
+
+        mov     edx, [sc.work_graph]
+        call    sunken_box
+
+        ; the hidden button inside the frame: the kernel inverts the light
+        ; lines there, the grey frame would stay grey inverted
+        lea     ebx, [edi + 1]
+        shl     ebx, 16
+        add     ebx, CHECK_SIZE - 2
+        mov     ecx, ((CHECK_BOX_Y + 1) shl 16) + CHECK_SIZE - 2
+        lea     edx, [FIRST_CHECK_BUTTON + BT_HIDE + ebp]
+        call    define_button
+        jmp     .next
+
+.set:
+        lea     edx, [FIRST_CHECK_BUTTON + ebp]
+        mov     esi, [sc.work_button]
+        call    button_box
+
+        ; the tick: two strokes, each two lines a pixel apart; x shl 16 + x
+        ; of the inside of the box, the strokes from it
+        lea     ebx, [edi + 1]
+        mov     eax, ebx
+        shl     ebx, 16
+        add     ebx, eax
+        lea     esi, [ebx + (TICK_X1 shl 16) + TICK_X2]
+        lea     edi, [ebx + (TICK_X2 shl 16) + TICK_X3]
+        mov     edx, [sc.work_button_text]
+        mcall   SF_DRAW_LINE, esi, <TICK_Y1, TICK_Y2>
+        mcall   SF_DRAW_LINE, , <TICK_Y1 - 1, TICK_Y2 - 1>
+        mcall   SF_DRAW_LINE, edi, <TICK_Y2, TICK_Y3>
+        mcall   SF_DRAW_LINE, , <TICK_Y2 - 1, TICK_Y3 - 1>
+
+.next:
+        inc     ebp
+        cmp     ebp, CHECKS
+        jb      .check
+
+        ; the values: the language, the font smoothing, the font height
+        mov     edx, languageNames
+        mov     ecx, [language]
+        call    nth_string
+        mov     [valueText], edx
+
+        mov     ecx, [fontSmoothing]
+        add     ecx, T_OFF              ; 'off', 'on', 'subpixel'
+        call    get_text
+        mov     [valueText + 4], edx
+
+        mov     eax, [fontHeight]
+        mov     bl, 10
+        div     bl
+        add     ax, '00'
+        mov     word [heightText], ax
+        mov     [valueText + 8], heightText
+
+        ; the '-' and '+' of each row, then its value in a sunken field,
+        ; under the first button by a pixel: the frame of the button again
+        ; over it, one line for both
+        xor     ebp, ebp
+
+.value:
+        imul    edi, ebp, ROW_STEP
+        add     edi, GAP                ; y of the row
+        mov     ecx, edi
+        shl     ecx, 16
+        add     ecx, ROW_H
+        imul    esi, ebp, sizeof.ROW_LIMITS
+        add     esi, rows
+        mov     ebx, (BUTTON1_X shl 16) + ROW_H
+        lea     edx, [FIRST_ROW_BUTTON + ebp*2]
+        mov     eax, [esi + ROW_LIMITS.min]
+        call    row_button
+        mov     ebx, (BUTTON2_X shl 16) + ROW_H
+        lea     edx, [FIRST_ROW_BUTTON + 1 + ebp*2]
+        mov     eax, [esi + ROW_LIMITS.max]
+        call    row_button
+
+        mov     ebx, (VALUE_X shl 16) + VALUE_W
+        mov     edx, [sc.work_graph]
+        call    sunken_box
+        mov     ecx, edi
+        shl     ecx, 16
+        add     ecx, ROW_H
+        mov     ebx, (BUTTON1_X shl 16) + ROW_H
+        mov     edx, [buttonBorder]
+        call    group_box_ring
+
+        lea     ebx, [edi + TEXT_DY + ((VALUE_X + GAP) shl 16)]
+        mov     edx, [valueText + ebp*4]
+        mcall   SF_DRAW_TEXT, , [textColor]
+
+        lea     ebx, [edi + TEXT_DY + ((BUTTON1_X + GLYPH_X) shl 16)]
+        lea     edx, [glyphs + ebp*4]
+        mcall   SF_DRAW_TEXT, , [buttonTextColor]
+        lea     ebx, [edi + TEXT_DY + ((BUTTON2_X + GLYPH_X) shl 16)]
+        lea     edx, [glyphs + 2 + ebp*4]
+        mcall   SF_DRAW_TEXT
+
+        inc     ebp
+        cmp     ebp, ROWS
+        jb      .value
+
+; ====================================================================
 
 still:
-	mcall	10
-	cmp	eax,1
-	jz	draw_window
+        mcall   SF_WAIT_EVENT
 
-	cmp	eax,2
-	jz	key
+        cmp     eax, EV_REDRAW
+        je      draw_window
+        cmp     eax, EV_KEY
+        je      key
+        cmp     eax, EV_BUTTON
+        jne     still
 
-	cmp	eax,3
-	jz	button
+        mcall   SF_GET_BUTTON
+        shr     eax, 8
+        cmp     eax, 1                  ; the close button
+        je      quit
+        sub     eax, FIRST_ROW_BUTTON
+        jb      still                   ; 0: no button after all
+        cmp     eax, FIRST_CHECK_BUTTON - FIRST_ROW_BUTTON
+        jae     .check
 
-	jmp	still
-;---------------------------------------------------------------
+        ; '-' or '+' of a row: step the value within the limits of the row
+        mov     edx, eax                ; bit 0: '+'
+        shr     eax, 1                  ; the row
+        imul    esi, eax, sizeof.ROW_LIMITS
+        add     esi, rows
+        mov     edi, [esi + ROW_LIMITS.variable]
+        mov     ecx, [edi]
+        test    dl, 1
+        jnz     .plus
+        cmp     ecx, [esi + ROW_LIMITS.min]
+        jbe     still
+        dec     ecx
+        jmp     .set
+
+.plus:
+        cmp     ecx, [esi + ROW_LIMITS.max]
+        jae     still
+        inc     ecx
+
+.set:
+        mov     [edi], ecx
+        jmp     .changed                ; eax = the control: the row
+
+.check:
+        lea     ecx, [eax - (FIRST_CHECK_BUTTON - FIRST_ROW_BUTTON)]
+        mov     edx, [checks + ecx*sizeof.CHECK + CHECK.variable]
+        xor     dword [edx], 1
+        lea     eax, [ROWS + ecx]       ; the control: after the rows
+
+        ; every change takes effect at once, its setting is kept in
+        ; system.ini (iniSettings is in the order of the controls)
+.changed:
+        mov     ebp, eax
+        imul    esi, eax, sizeof.INI_SETTING
+        add     esi, iniSettings
+        call    settings_save_ini
+        call    settings_apply
+
+        ; the language and the font smoothing change all the texts: the
+        ; whole window; the rest the boxes and the values only
+        cmp     ebp, HEIGHT_ROW
+        jb      draw_window
+        jmp     repaint
+
 key:
-	mcall	2
-	jmp	still
-;---------------------------------------------------------------
-button:
-	mcall	17
-	shr	eax,8
-	call	dword[eax*4+buttonTab-4]
-	jmp	draw_infotext
-close:
-	pop	eax
-	mcall	-1
-language1:
-	dec	[syslang]
-	jns	@f
-	mov	[syslang],7
-	jmp	@f
-language2:
-	inc	[syslang]
-	cmp	[syslang],8
-	jc	@f
-	mov	[syslang],0
-@@:
-	pop	eax
-	jmp	loadtxt
-LBA1:
-	btr	[lba_read],0
-	ret
-LBA2:
-	bts	[lba_read],0
-	ret
-PCI1:
-	btr	[pci_acc],0
-	ret
-PCI2:
-	bts	[pci_acc],0
-	ret
-SPEAKER1:
-	btr	[speaker_mute],0
-	ret
-SPEAKER2:
-	bts	[speaker_mute],0
-	ret
-font1:
-	cmp	[fontSmoothing],0
-	jz	@f
-	dec	[fontSmoothing]
-	ret
-font2:
-	cmp	[fontSmoothing],2
-	jz	@f
-	inc	[fontSmoothing]
-	ret
-fontSize1:
-	cmp	[fontSize],10
-	jc	@f
-	dec	[fontSize]
-@@:
-	ret
-fontSize2:
-	inc	[fontSize]
-	ret
-apply_all:
-	call	_lba_read
-	call	_pci_acc
-	call	_speaker_mute
-	call	fontApply
-	call	fontSizeApply
-_syslang:
-	mov	ecx,[syslang]
-	inc	ecx
-	mcall	21,5
-	ret
-_lba_read:
-	mcall	21,11,[lba_read]
-	ret
-_pci_acc:
-	mcall	21,12,[pci_acc]
-	ret
-fontApply:
-	mcall	48,10,[fontSmoothing]
-	ret
-fontSizeApply:
-	mcall	48,12,[fontSize]
-	ret
-_speaker_mute:
-	mcall	18,8,1
-	cmp	[speaker_mute],eax
-	jz	@f
-	inc	ecx
-	mcall	18
-@@:
-	ret
-;---------------------------------------------------------------
-onoff:
-	cmp	[syslang],3
-	jz	.ru
-	cmp	[syslang],5
-	jz	.et
-	mov	ebx,'OFF '
-	test	eax,eax
-	jz	@f
-	mov	ebx,'ON  '
-	ret
-.ru:
-	mov	ebx,'çÖí '
-	test	eax,eax
-	jz	@f
-	mov	ebx,'ÑÄ  '
-	ret
-.et:
-	mov	ebx,'VƒL.'
-	test	eax,eax
-	jz	@f
-	mov	ebx,'SEES'
-@@:
-	ret
-;---------------------------------------------------------------
-saveAll:
-; system language
-	mov	eax,[syslang]
-	mov	ax, word[eax*2+langMarks]
-	mov	[param],eax
-	invoke	ini.set_str, sz_ini, sz_system, sz_language, param, 2
+        mcall   SF_GET_KEY
+        jmp     still
 
-; font size
-	invoke	ini.set_int, sz_ini, sz_system, sz_fontSize, [fontSize]
+; ====================================================================
 
-; font smoothing
-	mov	dword[param],'off'
-	cmp	[fontSmoothing],0
-	jz	@f
-	mov	dword[param],'on '
-	cmp	[fontSmoothing],1
-	jz	@f
-	mov	dword[param],'sbp'
-@@:
-	invoke	ini.set_str, sz_ini, sz_system, sz_fontSmooth, param, 3
+; ebx = x shl 16 + width, ecx = y shl 16 + height, edx = the id, esi ->
+; the ROW_LIMITS of the row, eax = the limit the button steps to: a
+; button of the row; at the limit it does nothing, so the kernel draws no
+; press frame on it
+row_button:
+        push    esi
+        mov     esi, [esi + ROW_LIMITS.variable]
+        cmp     eax, [esi]
+        jne     .active
+        or      edx, BT_NOFRAME
 
-; system speaker
-	mov	dword[param],'off'
-	cmp	[speaker_mute],0
-	jz	@f
-	mov	dword[param],'on '
-@@:
-	invoke	ini.set_str, sz_ini, sz_system, sz_speaker, param, 3
+.active:
+        mov     esi, [sc.work_button]
+        call    button_box
+        pop     esi
+        ret
 
-; LBA access for applications
-	mov	dword[param],'off'
-	cmp	[lba_read],0
-	jz	@f
-	mov	dword[param],'on '
-@@:
-	invoke	ini.set_str, sz_ini, sz_low_level, sz_lba, param, 3
+; ebx = x shl 16 + width, ecx = y shl 16 + height, edx = the id, esi =
+; the colour: a kernel button with a square frame in the border colour of
+; a button, as the kernel leaves its corners out
+button_box:
+        call    define_button
+        mov     edx, [buttonBorder]
+        jmp     group_box_ring
 
-; PCI access for applications
-	mov	dword[param],'off'
-	cmp	[pci_acc],0
-	jz	@f
-	mov	dword[param],'on '
-@@:
-	invoke	ini.set_str, sz_ini, sz_low_level, sz_pci, param, 3
-	ret
-;---------------------------------------------------------------
-; DATA
-align 4
-buttonTab:	; button handler pointers: -,+,apply
-	dd close
-	dd saveAll
-	dd apply_all
-	dd language1
-	dd language2
-	dd _syslang
-	dd LBA1
-	dd LBA2
-	dd _lba_read
-	dd PCI1
-	dd PCI2
-	dd _pci_acc
-	dd SPEAKER1
-	dd SPEAKER2
-	dd _speaker_mute
-	dd font1
-	dd font2
-	dd fontApply
-	dd fontSize1
-	dd fontSize2
-	dd fontSizeApply
+; ebx = x shl 16 + width, ecx = y shl 16 + height, edx = the id and the
+; flags, esi = the colour: a kernel button of this size; keeps ebx, ecx
+define_button:
+        dec     ebx                     ; the button is 1 pixel bigger than given
+        dec     ecx
+        mcall   SF_DEFINE_BUTTON
+        inc     ebx
+        inc     ecx
+        ret
 
-@IMPORT:
-library libini, 'libini.obj'
-import	libini, \
-	ini.get_str, 'ini_get_str',\
-	ini.get_int, 'ini_get_int',\
-	ini.set_str, 'ini_set_str',\
-	ini.set_int, 'ini_set_int'
+; ebx = x shl 16 + width, ecx = y shl 16 + height, edx = the colour of the
+; frame: a field, the frame then sunken inside: the inner lines of a
+; button reversed, three boxes, each 1 pixel smaller, leave darker lines
+; left and top and lighter right and bottom
+sunken_box:
+        call    group_box_ring
+        add     ebx, (1 shl 16) - 2
+        add     ecx, (1 shl 16) - 2
+        mov     edx, [sc.work_light]
+        mov     eax, edx
+        shr     eax, 3
+        and     eax, 0x1F1F1F
+        sub     edx, eax                ; 1/8 darker
+        mcall   SF_DRAW_RECT
+        mov     edx, [sc.work_light]
+        or      edx, 0x1F1F1F           ; lighter
+        add     ebx, (1 shl 16) - 1
+        add     ecx, (1 shl 16) - 1
+        mcall   SF_DRAW_RECT
+        dec     ebx
+        dec     ecx
+        mcall   SF_DRAW_RECT, , , [sc.work_light]
+        ret
 
-title	db "System settings",0
-sz_ini	db "/sys/settings/system.ini",0
+; edx = the string number ecx of the window language
+get_text:
+        mov     edx, [text]
 
-sz_system	db "system",0
-sz_language	db "language",0
-sz_fontSize	db "font height",0
-sz_fontSmooth	db "font smoothing",0
-sz_speaker	db "speaker mute",0
+; edx = the string number ecx of the zero separated list at edx
+nth_string:
+        jecxz   .done
 
-sz_mouse	db "mouse",0
-sz_speed	db "speed",0
-sz_acceleration	db "acceleration",0
-sz_double_click_delay	db "double_click_delay",0
+.skip:
+        inc     edx
+        cmp     byte [edx - 1], 0
+        jne     .skip
+        loop    .skip
 
-sz_low_level	db "low-level",0
-sz_lba		db "LBA",0
-sz_pci		db "PCI",0
+.done:
+        ret
 
-LLL = 56
-stringsAmount = 6
+; ====================================================================
+
+; layout of the client area, on the grid of DOCPACK: GAP between the
+; controls and to the window border, the controls ROW_H high, the texts
+; in cells of FONT_CHAR_W; a RECT is x, y, width, height
+GAP             = 12
+ROW_H           = 24
+ROW_STEP        = ROW_H + GAP
+TEXT_DY         = (ROW_H - FONT_CAPS_H)/2 - FONT_CAPS_Y ; the capitals centred in a row
+
+; the rows: the label, the value box, the '-' and '+' buttons; the box
+; and the buttons share their borders
+LABEL_CHARS     = 20                    ; the longest label, Spanish
+VALUE_CHARS     = 10                    ; the longest value, '–£–∫—Ä–∞—ó–Ω—Å—å–∫–∞'
+LABEL_X         = GAP
+VALUE_X         = LABEL_X + LABEL_CHARS*FONT_CHAR_W + GAP
+VALUE_W         = GAP + VALUE_CHARS*FONT_CHAR_W + GAP
+BUTTON1_X       = VALUE_X + VALUE_W - 1 ; over the last column of the field
+BUTTON2_X       = BUTTON1_X + ROW_H - 1
+GLYPH_X         = (ROW_H - FONT_CHAR_W)/2 ; the sign in the middle of a button
+CLIENT_W        = BUTTON2_X + ROW_H + GAP
+
+; the group of the checkboxes under the rows, GAP to the capitals of its
+; title; the checkboxes GAP inside its lines and GAP under the title
+GROUP_TOP       = GROUP_TITLE_BELOW + GAP ; from the top line to the checkboxes
+GROUP_Y         = GAP + ROWS*ROW_STEP + GROUP_TITLE_ABOVE
+GROUP_H         = GROUP_TOP + ROW_H + GAP + GROUP_FRAME_LINES
+GROUP           RECT    GAP, GROUP_Y, CLIENT_W - GAP*2, GROUP_H
+CHECK_Y         = GROUP.Y + GROUP_TOP   ; the row of the checkboxes
+CHECK_SIZE      = 15
+CHECK_BOX_Y     = CHECK_Y + (ROW_H - CHECK_SIZE)/2
+CHECK_TEXT_X    = CHECK_SIZE + FONT_CHAR_W ; the label a character after the box
+ITEM_X          = GROUP.X + GROUP_FRAME_LINES + GAP
+ITEM_END        = GROUP.X + GROUP.W - GROUP_FRAME_LINES - GAP
+CLIENT_H        = GROUP.Y + GROUP.H + GAP
+
+; the tick: from TICK_X1, TICK_Y1 down to TICK_X2, TICK_Y2, then up to
+; TICK_X3, TICK_Y3, in the inside of the box
+TICK_X1         = 2
+TICK_X2         = 5
+TICK_X3         = 10
+TICK_Y1         = CHECK_BOX_Y + 1 + 6
+TICK_Y2         = CHECK_BOX_Y + 1 + 9
+TICK_Y3         = CHECK_BOX_Y + 1 + 4
+
+; window
+WINDOW_W        = CLIENT_W + 9          ; borders 5 + 5, the kernel adds a pixel
+WINDOW_H        = CLIENT_H + 4          ; border 5, the same pixel; redraw adds the skin
+WINDOW_STYLE    = 0x34000000            ; skinned, fixed size, caption, client coordinates
+
+; controls
+ROWS            = 3                     ; the language, the font smoothing, the font height
+HEIGHT_ROW      = 2                     ; the font height: the only row without texts
+CHECKS          = 3
+FIRST_ROW_BUTTON   = 10                 ; row N has '-' = 10 + N*2 and '+' = 11 + N*2
+FIRST_CHECK_BUTTON = 20
+FONT            = 0xB0000000            ; zero terminated, 8x16 UTF-8
+
+; ====================================================================
+
+data import
+library libini, "libini.obj"
+import  libini, \
+        ini.get_str, "ini_get_str", \
+        ini.get_int, "ini_get_int", \
+        ini.set_str, "ini_set_str", \
+        ini.set_int, "ini_set_int"
+end data
+
+; the group of the checkboxes, its title set for the window language
+checkGroup:
+        group_box_row GROUP.X, GROUP.Y, GROUP.W, GROUP.H, 0, sc, FONT
+
+; a row of the window: the variable it shows and its limits
+struct ROW_LIMITS
+        variable        dd ?
+        min             dd ?
+        max             dd ?
+ends
 
 align 4
-langs:
-db 'ENGLISH FINNISH GERMAN  RUSSIAN FRENCH  ESTONIANSPANISH ITALIAN '
-sz langMarks, 'en','fi','de','ru','fr','et','es','it'
+rows:
+        dd      language,      0,          LANGUAGES - 1
+        dd      fontSmoothing, 0,          2
+        dd      fontHeight,    FONT_H_MIN, FONT_H_MAX
 
-textrus:
-db 'üßÎ™ ·®·‚•¨Î              :              <  >  è‡®¨•≠®‚Ï'
-db 'Ç™´ÓÁ®‚Ï LBA              :              -  +  è‡®¨•≠®‚Ï'
-db 'ÑÆ·‚„Ø ™ Ë®≠• PCI         :              -  +  è‡®¨•≠®‚Ï'
-db 'ÇÎ™´ÓÁ®‚Ï SPEAKER         :              -  +  è‡®¨•≠®‚Ï'
-db 'ë£´†¶®¢†≠®• Ë‡®‰‚Æ¢       :              -  +  è‡®¨•≠®‚Ï'
-db 'ÇÎ·Æ‚† Ë‡®‰‚Æ¢            :              -  +  è‡®¨•≠®‚Ï'
+; a checkbox: its variable and the value of it that means 'not checked'
+struct CHECK
+        variable        dd ?
+        unchecked       dd ?
+ends
+assert sizeof.CHECK = 8
 
-db 'ÇçàåÄçàÖ:                                  è‡®¨•≠®‚Ï ¢·•'
-db 'çÖ áÄÅìÑúíÖ ëéïêÄçàíú çÄëíêéâäà            ëÆÂ‡†≠®‚Ï ¢·•'
+checks:
+        dd      lba,         0
+        dd      pci,         0
+        dd      speakerMute, 1
+assert ($ - checks)/sizeof.CHECK = CHECKS
 
-texteng:
-db 'System language           :              <  >    Apply  '
-db 'Allow LBA access          :              -  +    Apply  '
-db 'Allow PCI access          :              -  +    Apply  '
-db 'Disable SPEAKER           :              -  +    Apply  '
-db 'Font smoothing            :              -  +    Apply  '
-db 'Font height               :              -  +    Apply  '
+; the signs on the buttons of a row: two strings of 2 bytes, '-' and '+'
+glyphs          db      '<', 0, '>', 0      ; the language
+                db      '<', 0, '>', 0      ; the font smoothing
+                db      '-', 0, '+', 0      ; the font height
+assert $ - glyphs = ROWS*4
 
-db 'NOTE:                                        Apply all  '
-db 'SAVE YOUR SETTINGS BEFORE QUITING KOLIBRI    Save all   '
+; every language in its own language
+languageNames   db      'English', 0, 'Suomi', 0, 'Deutsch', 0, '–†—É—Å—Å–∫–∏–π', 0
+                db      'Fran√ßais', 0, 'Eesti', 0, '–£–∫—Ä–∞—ó–Ω—Å—å–∫–∞', 0, 'Italiano', 0
+                db      'Vlaams', 0, 'Espa√±ol', 0, 'Catal√†', 0
 
-textet:
-db 'S¸steemi keel             :              <  >   Kinnita '
-db 'LBA lugemine lubatud      :              -  +   Kinnita '
-db 'PCI juurdep‰‰s programm.  :              -  +   Kinnita '
-db 'Disable SPEAKER           :              -  +   Kinnita '
-db 'Font smoothing            :              -  +   Kinnita '
-db 'Font height               :              -  +   Kinnita '
+; ====================================================================
 
-db 'MƒRKUS:                                    Kinnita kıik '
-db 'SALVESTA SEADED ENNE KOLIBRIST VƒLJUMIST   Salvesta kıik'
+; the texts of a window language: zero terminated strings in this order
+; (the row labels, the group title with a space at both ends, the
+; checkbox labels, 'off', 'on', 'subpixel': the font smoothing values
+; 0, 1, 2, the window title)
+T_GROUP         = ROWS
+T_CHECKS        = ROWS + 1
+T_OFF           = ROWS + 1 + CHECKS
+T_TITLE         = T_OFF + 3
 
-IM_END:
+; the texts of every kernel language, English where there is no translation
+texts           dd      texteng, texteng, texteng, textrus, texteng, texteng
+                dd      texteng, texteng, texteng, textspa, texteng
+assert ($ - texts)/4 = LANGUAGES
 
-text	dd  ?
+texteng         db      'System language', 0, 'Font smoothing', 0, 'Font height', 0
+                db      ' Access settings ', 0, 'LBA', 0, 'PCI', 0, 'Speaker', 0
+                db      'Off', 0, 'On', 0, 'Subpixel', 0
+                db      3, 'System settings', 0 ; 3: the title is UTF-8
 
-syslang 	dd  ?
-lba_read	dd  ?
-pci_acc 	dd  ?
-speaker_mute	dd  ?
-fontSmoothing	dd  ?
-fontSize	dd  ?
+textspa         db      'Idioma del sistema', 0, 'Suavizado de fuentes', 0, 'Altura de fuente', 0
+                db      ' Ajustes de acceso ', 0, 'LBA', 0, 'PCI', 0, 'Altavoz', 0
+                db      'No', 0, 'S√≠', 0, 'Subp√≠xel', 0
+                db      3, 'Ajustes del sistema', 0
 
-param:
-	rb 1024
-I_END:
+textrus         db      '–Ø–∑—ã–∫ —Å–∏—Å—Ç–µ–º—ã', 0, '–°–≥–ª–∞–∂–∏–≤–∞–Ω–∏–µ —à—Ä–∏—Ñ—Ç–æ–≤', 0, '–í—ã—Å–æ—Ç–∞ —à—Ä–∏—Ñ—Ç–æ–≤', 0
+                db      ' –ù–∞—Å—Ç—Ä–æ–π–∫–∏ –¥–æ—Å—Ç—É–ø–∞ ', 0, 'LBA', 0, 'PCI', 0, '–î–∏–Ω–∞–º–∏–∫', 0
+                db      '–ù–µ—Ç', 0, '–î–∞', 0, '–°—É–±–ø–∏–∫—Å–µ–ª—å', 0
+                db      3, '–ù–∞—Å—Ç—Ä–æ–π–∫–∏ —Å–∏—Å—Ç–µ–º—ã', 0
+
+; ====================================================================
+
+; not stored in the program file: the variables of settings.inc, then
+; these
+IncludeUGlobals
+text            dd      ?               ; the texts of the window language
+checkStep       dd      ?               ; the x distance of two checkboxes
+textColor       dd      ?               ; work_text with FONT
+buttonTextColor dd      ?               ; work_button_text with FONT
+buttonBorder    dd      ?               ; the border colour of a kernel button
+sc              system_colors
+valueText       rd      ROWS            ; the strings shown in the value boxes
+heightText      rb      4
