@@ -15,6 +15,7 @@ struct  thread_data
         state           dd ?    ; disconnected/logging in/logged in/..
         passivesocknum  dd ?    ; when in passive mode, this is the listening socket
         pasv_ports_left dd ?    ; ports left to try for the current PASV
+        pasv_accepts_left dd ?  ; accept attempts left for the passive connection
         datasocketnum   dd ?    ; socket used for data transfers
         permissions     dd ?    ; read/write/execute/....
         buffer_ptr      dd ?
@@ -155,8 +156,8 @@ close_data_sock:
 
 align 4
 ; Close the passive listening socket if one is still open. It is open only
-; while waiting for the client (MODE_PASSIVE_WAIT, MODE_PASSIVE_FAILED) or after
-; a failed listen, so no data connection exists and the mode drops to NOTREADY.
+; while waiting for the client (MODE_PASSIVE_WAIT) or after a failed listen,
+; so no data connection exists and the mode drops to NOTREADY.
 close_pasv_sock:
         cmp     [ebp + thread_data.passivesocknum], -1
         je      .done
@@ -350,17 +351,18 @@ open_datasock:
         jne     .socketerror
 
   .try_now:
+        mov     dword [ebp + thread_data.pasv_accepts_left], 10 ; do not retry accept forever
+  .try_again:
         mov     ecx, [ebp + thread_data.passivesocknum]
         lea     edx, [ebp + thread_data.datasock]
         mov     esi, sizeof.thread_data.datasock
         mcall   accept
         cmp     eax, -1
         jne     .pasv_ok
-        mov     [ebp + thread_data.mode], MODE_PASSIVE_FAILED                   ; assume that we will fail
         mcall   23, 200
-        mcall   accept
-        cmp     eax, -1
-        je      .socketerror
+        dec     dword [ebp + thread_data.pasv_accepts_left]
+        jnz     .try_again
+        jmp     .socketerror
   .pasv_ok:
         mov     [ebp + thread_data.datasocketnum], eax
         mov     [ebp + thread_data.mode], MODE_PASSIVE_OK

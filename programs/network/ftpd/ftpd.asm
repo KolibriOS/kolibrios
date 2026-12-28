@@ -39,7 +39,6 @@ MODE_NOTREADY           = 0
 MODE_ACTIVE             = 1
 MODE_PASSIVE_WAIT       = 2
 MODE_PASSIVE_OK         = 3
-MODE_PASSIVE_FAILED     = 4
 
 PERMISSION_EXEC         = 1b            ; LIST
 PERMISSION_READ         = 10b
@@ -264,21 +263,9 @@ threadloop:
         test    eax, eax
         jz      threadloop
 
-        cmp     [ebp + thread_data.mode], MODE_PASSIVE_WAIT
-        jne     .not_passive
-        mov     ecx, [ebp + thread_data.passivesocknum]
-        lea     edx, [ebp + thread_data.datasock]
-        mov     esi, sizeof.thread_data.datasock
-        mcall   accept
-        cmp     eax, -1
-        je      .not_passive
-        mov     [ebp + thread_data.datasocketnum], eax
-        mov     [ebp + thread_data.mode], MODE_PASSIVE_OK
-        mcall   close, [ebp + thread_data.passivesocknum]
-        mov     [ebp + thread_data.passivesocknum], -1
-
-        invoke  con_write_asciiz, str_datasock
-  .not_passive:
+; The passive data connection is accepted in open_datasock, on the transfer
+; command. Accepting it here, before the control socket is read, would park
+; the thread in a blocking accept whenever a command arrives first.
 
         mov     ecx, [ebp + thread_data.socketnum]
         mov     edx, [ebp + thread_data.buffer_ptr]
