@@ -112,6 +112,7 @@
 20 FTP-клиент           |network/ftpc
 20 TFTP-клиент          |network/tftpc
 13 IRC-клиент           |network/ircc
+13 Matrix-клиент      * |/kolibrios/network/matrix
 24 Telnet-клиент        |network/telnet
 61 VNC-клиент           |network/vncc
 24 Клиент Synergy       |network/synergyc

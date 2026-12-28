@@ -112,6 +112,7 @@
 20 FTP                  |network/ftpc
 20 TFTP                 |network/tftpc
 13 IRC                  |network/ircc
+13 Matrix             * |/kolibrios/network/matrix
 24 Telnet               |network/telnet
 61 VNC Viewer           |network/vncc
 24 Synergy              |network/synergyc
