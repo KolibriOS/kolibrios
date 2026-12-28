@@ -71,15 +71,15 @@
 #7 **** SYSTEM
 00 File Managers      > |@8
 00 Accessibility      > |@9
+24 Shell                |shell
+24 Terminal             |terminal
+48 Process manager      |cpu
+51 Virtual disks        |tmpdisk
+05 Save ramdisk         |rdsave
+33 Online update      * |/kolibrios/utils/osupdate
 59 Hotkeys              |mykey
 56 Clipboard viewer     |develop/clipview
 62 Calendar             |calendar
-33 Online update      * |/kolibrios/utils/osupdate
-48 Process manager      |cpu
-24 Terminal             |terminal
-05 Save ramdisk         |rdsave
-24 Shell                |shell
-51 Virtual disks        |tmpdisk
 #8 **** FM
 50 Eolite               |File Managers/Eolite
 05 KFM2                 |File Managers/kfm2
@@ -103,29 +103,29 @@
 00 Clients            > |@12
 00 Servers            > |@13
 25 Network devices      |network/netcfg
-16 Network status       |network/netstat
+47 Network status       |network/netstat
 #12 **** CLIENTS
-13 IRC                  |network/ircc
-20 FTP                  |network/ftpc
-20 TFTP                 |network/tftpc
-24 Ping                 |network/ping
-24 Telnet               |network/telnet
-24 Synergy              |network/synergyc
-24 DNS lookup           |network/nslookup
-61 VNC Viewer           |network/vncc
-33 HTTPGet              |network/httpget
-33 Downloader           |network/dl
 12 WebView Browser      |network/webview
 12 NetSurf              |network/netsurf
+33 Downloader           |network/dl
+33 HTTPGet              |network/httpget
+20 FTP                  |network/ftpc
+20 TFTP                 |network/tftpc
+13 IRC                  |network/ircc
+24 Telnet               |network/telnet
+61 VNC Viewer           |network/vncc
+24 Synergy              |network/synergyc
+24 Ping                 |network/ping
+24 DNS lookup           |network/nslookup
 #13 **** SERVERS
 24 FTP                  |network/ftpd
 #14 **** OTHER
 00 Emulators*         > |@6
 16 Analog clock         |aclock
 16 Binary clock         |demos/bcdclk
-18 FB2 Reader           |fb2read
 53 Timer                |timer
 45 Screenshooter        |scrshoot
 45 Easyshot             |easyshot
+18 FB2 Reader           |fb2read
 03 RTF reader           |rtfread
 ##
