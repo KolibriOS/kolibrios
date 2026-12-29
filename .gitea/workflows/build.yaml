@@ -279,6 +279,8 @@ jobs:
           pattern: "*"
           path: ./artifacts
           merge-multiple: true
+          # keep *.distr.zip as a file, the rest is not zipped anyway
+          skip-decompress: true
 
       - name: Normalize artifacts layout
         id: normalize

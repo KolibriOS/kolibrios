@@ -67,8 +67,8 @@ while IFS= read -r version; do
 
     compacted=$((compacted + 1))
     echo "$verb $version"
-# <tag>-<commit count>-g<sha>: order by the count, never by mtime
+# <tag>-<commit count>-g<sha>: order by the tag, then the count, never by mtime
 done < <(find "$root" -mindepth 1 -maxdepth 1 -type d -name '*-*-g*' -printf '%f\n' \
-             | sort -t- -k2,2n | head -n "-$keep")
+             | sort -t- -k1,1V -k2,2n | head -n "-$keep")
 
 echo "$verb $compacted of $pending older build(s), $((pending - compacted)) left for the next run"
