@@ -816,7 +816,17 @@ add_disk_free_space:
         jnz     @f
         cmp     dword [ebx+0x1fc], 0xaa550000   ; check sector id
         jne     @f
-        add     [ebx+0x1e8], ecx
+; the free count; -1 is "not known", and stays so
+        mov     eax, [ebx+0x1e8]
+        cmp     eax, -1
+        je      .count
+        add     eax, ecx
+; above any FAT32 cluster count: not LAST_CLUSTER, a volume may grow while mounted
+        cmp     eax, 0x0FFFFFF6
+        jb      .count
+        or      eax, -1                 ; more than any FAT32 holds: wrong
+.count:
+        mov     [ebx+0x1e8], eax
         push    [ebp+FAT.fatStartScan]
         pop     dword [ebx+0x1ec]
         mov     eax, [ebp+FAT.ADR_FSINFO]
