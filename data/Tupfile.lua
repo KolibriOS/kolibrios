@@ -1057,7 +1057,6 @@ table.sort(raw_dirs_sorted)
 raw_dirs = raw_dirs_sorted
 
 -- make folders
-table.sort(raw_dirs)
 for _, dir in pairs(raw_dirs) do
   make_raw_command1 += ' && mmd -i ' .. VAR_KOLIBRI_RAW .. '@@1M "::' .. dir .. '"'
 end
