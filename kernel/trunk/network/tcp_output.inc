@@ -626,7 +626,21 @@ endl
 ;----------------------------
 ; initialize retransmit timer
 
-;TODO: check t_force and persist
+; A window probe from the persist timer keeps SND_NXT and starts no
+; retransmit timer, so the persist timer goes on sending probes
+
+        test    [eax + TCP_SOCKET.t_flags], TF_FORCE
+        jz      .not_probe
+        test    [eax + TCP_SOCKET.timer_flags], timer_flag_persist
+        jz      .not_probe
+        mov     edx, [eax + TCP_SOCKET.SND_NXT]
+        cmp     edx, [eax + TCP_SOCKET.SND_MAX]
+        jbe     @f
+        mov     [eax + TCP_SOCKET.SND_MAX], edx
+       @@:
+        mov     [eax + TCP_SOCKET.SND_NXT], edi
+        jmp     .retransmit_set
+  .not_probe:
 
         test    [esi + TCP_header.Flags], TH_SYN + TH_FIN       ; syn and fin take a sequence number
         jz      @f
