@@ -411,8 +411,9 @@ endl
         mov     eax, [ebx + TCP_SOCKET.ts_recent]
         test    eax, eax
         jz      .no_paws
-        cmp     eax, [ebx + TCP_SOCKET.ts_val]
-        jbe     .no_paws
+        sub     eax, [ebx + TCP_SOCKET.ts_val]
+        test    eax, eax                        ; timestamps wrap: compare the signed difference
+        jle     .no_paws
 
         DEBUGF  DEBUG_NETWORK_VERBOSE, "TCP_input: PAWS: detected an old segment\n"
 
@@ -481,8 +482,9 @@ endl
         test    [temp_bits], TCP_BIT_TIMESTAMP
         jz      @f
         mov     eax, [edx + TCP_header.SequenceNumber]
-        cmp     eax, [ebx + TCP_SOCKET.last_ack_sent]
-        ja      @f
+        sub     eax, [ebx + TCP_SOCKET.last_ack_sent]
+        test    eax, eax                        ; sequence numbers wrap: signed difference
+        jg      @f
         mov     eax, [timestamp]
         mov     [ebx + TCP_SOCKET.ts_recent_age], eax
         mov     eax, [ebx + TCP_SOCKET.ts_val]
