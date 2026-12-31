@@ -354,8 +354,7 @@ macro mcall a,b,c,d,e,f,g {   ; [mike.dld], [Ghost]
         syscall
         pop     ecx
    else
-        display 'ERROR : unknown CPU type (set to p5)', 10, 13
-        __CPU_type equ p5
+        display 'ERROR : unknown CPU type (using int 0x40)', 10, 13
         int     0x40
    end if
   end if
