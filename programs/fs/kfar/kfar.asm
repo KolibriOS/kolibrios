@@ -1399,15 +1399,46 @@ next_screen:
 @@:     mov     [active_screen], eax
         jmp     change_screen
 
+; Opens a new screen in place of the active screen at ebp.
+; in: edx = function that opens the new screen for the screen data at esi
+replace_active_screen:
+        push    [active_screen_vtable] ebp [active_screen] [num_screens]
+        mov     esi, ebp
+        call    edx
+; eax = old num_screens, ecx = old index, ebp = old data, edx = old vtable
+        pop     eax ecx ebp edx
+        mov     [active_screen], ecx
+        cmp     eax, [num_screens]
+        jz      change_screen           ; no screen added: show the old one again
+        push    ecx
+        call    [edx+screen_vtable.OnExit]
+        pop     eax
+; the new screen was added last: swap it into the old slot, delete the old
+        mov     esi, [screens]
+        mov     ecx, [num_screens]
+        dec     ecx
+        lea     edi, [esi+ecx*8]
+        lea     esi, [esi+eax*8]
+        mov     eax, [esi]
+        xchg    eax, [edi]
+        mov     [esi], eax
+        mov     eax, [esi+4]
+        xchg    eax, [edi+4]
+        mov     [esi+4], eax
+        mov     eax, ecx
+        jmp     delete_screen
+
 delete_active_screen:
-        mov     edi, [screens]
         mov     eax, [active_screen]
-        shl     eax, 3
-        add     edi, eax
+        dec     [active_screen]
+; in: eax = index of the screen to delete, [active_screen] = the one to show
+delete_screen:
+        mov     edi, [screens]
+        lea     edi, [edi+eax*8]
         push    dword [edi+4]
         lea     esi, [edi+8]
         mov     ecx, [num_screens]
-        sub     ecx, [active_screen]
+        sub     ecx, eax
         dec     ecx
         add     ecx, ecx
         rep     movsd
@@ -1422,7 +1453,6 @@ delete_active_screen:
 .norealloc:
         pop     ecx
         call    pgfree
-        dec     [active_screen]
 
 change_screen:
         pusha
@@ -7653,7 +7683,8 @@ mouse_viewer:
         dd viewer_OnKey.f2
         dd viewer_OnKey.exit ;f3
         dd viewer_OnKey.f4
-        rd 2
+        rd 1
+        dd viewer_OnKey.f6
         dd viewer_OnKey.f7
         dd viewer_OnKey.f8
         rd 1
@@ -7680,7 +7711,8 @@ mouse_viewer:
 mouse_editor:
         rd 1
         dd      editor_OnKey.f2
-        rd 4
+        rd 3
+        dd      editor_OnKey.f6
         dd      editor_OnKey.f7
         rd 2
         dd      editor_OnKey.exit_confirm ;f10
@@ -7819,6 +7851,8 @@ viewer_ctrlkeys:
         dd      viewer_OnKey.exit
         dw      0x3E, 0
         dd      viewer_OnKey.f4
+        dw      0x40, 0
+        dd      viewer_OnKey.f6
         dw      0x41, 0
         dd      viewer_OnKey.f7
         dw      0x41, 1
@@ -7846,6 +7880,8 @@ editor_ctrlkeys:
         dd      editor_OnKey.backspace
         dw      0x3C, 0
         dd      editor_OnKey.f2
+        dw      0x40, 0
+        dd      editor_OnKey.f6
         dw      0x41, 0
         dd      editor_OnKey.f7
         dw      0x41, 1

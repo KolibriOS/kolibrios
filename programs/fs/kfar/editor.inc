@@ -62,16 +62,32 @@ edit_block_header:
 	.size = $	; must be dword-aligned
 end virtual
 
-edit_file:
-	mov	eax, [ebp + PanelData.files]
-	mov	ecx, [eax+ecx*4]
-	test	byte [ecx], 10h
-	jz	.file
+; Opens the file of the viewer screen at esi in the editor.
+edit_viewed_file:
+	mov	eax, dword [esi + viewer_data.filesize]
+	mov	edx, dword [esi + viewer_data.filesize + 4]
+	call	edit_new_screen
+	jc	.ret
+	mov	eax, [esi + viewer_data.hPlugin]
+	mov	[ebp + editor_data.hPlugin], eax
+	mov	eax, [esi + viewer_data.hFile]
+	mov	[ebp + editor_data.hFile], eax
+; filename and hostname follow each other in both structures
+	add	esi, viewer_data.filename
+	lea	edi, [ebp + editor_data.filename]
+	mov	ecx, (editor_data.buf - editor_data.filename) / 4
+	rep	movsd
+	jmp	edit_load_file
+.ret:
 	ret
-.file:
+
+; Creates the editor screen for a file of edx:eax bytes, keeps esi.
+; out: CF clear and ebp = the new screen, or CF set
+edit_new_screen:
 ; calculate required memory size
-	cmp	dword [ecx+36], 0
+	test	edx, edx
 	jnz	.nomemory
+	mov	ecx, eax
 ; block size = 4096
 ; block header: edit_block_header.size bytes
 ; some plugin-specific data can follow
@@ -84,7 +100,7 @@ edit_file:
 	sub	ebx, edit.RESERVE_IN_BLOCK
 	mov	[EditBlockSize], ebx
 ; now ebx = size of file data in each block
-	mov	eax, [ecx+32]
+	mov	eax, ecx
 ; if eax == 0, set eax = 1
 	sub	eax, 1
 	adc	eax, 1
@@ -105,24 +121,44 @@ edit_file:
 	push	1
 	call	SayErr
 	pop	eax
+	stc
 	ret
 .memok:
-	lea	esi, [ebp + PanelData.dir]
 	push	eax
-	push	ecx
 	mov	ecx, eax
 	shl	ecx, 12
 	mov	edx, editor_vtable
 	call	new_screen
-	pop	ecx
 	pop	ebx
 	test	eax, eax
 	jnz	@f
+	stc
 	ret
 @@:
 	mov	[ebp + editor_data.memsize], ebx
 	mov	al, [EditEOLStyle]
 	mov	[ebp + editor_data.eol], al
+	clc
+	ret
+
+; Opens the file under the cursor of the panel at ebp in the editor.
+; in: ecx = index of the file in the panel
+edit_file:
+	mov	eax, [ebp + PanelData.files]
+	mov	ecx, [eax+ecx*4]
+	test	byte [ecx], 10h
+	jz	.file
+	ret
+.file:
+	mov	eax, [ecx+32]
+	mov	edx, [ecx+36]
+	lea	esi, [ebp + PanelData.dir]
+	push	ecx
+	call	edit_new_screen
+	pop	ecx
+	jnc	@f
+	ret
+@@:
 	mov	eax, dword [esi + panel1.hPlugin - panel1.dir]
 	mov	[ebp + editor_data.hPlugin], eax
 	test	eax, eax
@@ -147,14 +183,7 @@ edit_file:
 .nocopyhostname:
 	mov	eax, dword [esi + panel1.hFile - panel1.dir]
 	mov	[ebp + editor_data.hFile], eax
-	mov	[ebp + editor_data.encoding], encodings.cp866
-	xor	eax, eax
-	mov	[ebp + editor_data.flags], al
-	inc	eax
-	mov	[ebp + editor_data.numlines], eax
 	lea	edi, [ebp + editor_data.filename]
-	mov	ebx, readinfo
-	mov	[ebx+21], edi
 @@:
 	lodsb
 	test	al, al
@@ -172,6 +201,17 @@ edit_file:
 	stosb
 	test	al, al
 	jnz	@b
+; Loads the file of the new editor screen at ebp: hPlugin, hFile,
+; filename and hostname must be set.
+edit_load_file:
+	mov	[ebp + editor_data.encoding], encodings.cp866
+	xor	eax, eax
+	mov	[ebp + editor_data.flags], al
+	inc	eax
+	mov	[ebp + editor_data.numlines], eax
+	lea	edi, [ebp + editor_data.filename]
+	mov	ebx, readinfo
+	mov	[ebx+21], edi
 ; load file into memory
 	mov	esi, [ebp + editor_data.memsize]
 	mov	edi, [EditDataSize]
@@ -278,7 +318,7 @@ edit_file:
 	jb	@f
 .nomemory2:
 	pop	eax ebx eax
-	call	.nomemory
+	call	edit_new_screen.nomemory
 	jmp	.readfailed
 @@:
 	sub	edi, ebp
@@ -1845,30 +1885,22 @@ editor_OnKey:
 	jmp	editor_draw_text
 
 .exit_confirm:
-	test	[ebp + editor_data.flags], 80h
-	jz	.exit
-	push	aFileModified
-	mov	eax, esp
-	push	EditorExitBtn
-	push	3
-	push	eax
-	push	1
-	push	aEditorTitle
-	call	SayErrTitle
-	pop	ecx
-	test	eax, eax
-	jz	.save
-	dec	eax
-	jz	.exit
+	call	editor_query_save
+	jnc	.exit
 	ret
 .exit_save:
 	test	[ebp + editor_data.flags], 80h
 	jz	.exit
-.save:
 	call	editor_save
 .exit:
 	call	editor_OnExit
 	jmp	delete_active_screen
+.f6:
+; the viewer of the same file takes the place of the editor
+	call	editor_query_save
+	jc	.ret
+	mov	edx, view_edited_file
+	jmp	replace_active_screen
 .f2:
 	call	editor_save
 	jmp	.redraw_status
@@ -2532,6 +2564,36 @@ editor_test_cursor_y:
 	add	[cursor_y], ecx
 	call	editor_up_scroll
 	stc
+	ret
+
+; Asks whether to save the modified file and saves it if asked to.
+; out: CF set if the editor must stay open (cancelled or not saved)
+editor_query_save:
+	test	[ebp + editor_data.flags], 80h
+	jz	.leave
+	push	aFileModified
+	mov	eax, esp
+	push	EditorExitBtn
+	push	3
+	push	eax
+	push	1
+	push	aEditorTitle
+	call	SayErrTitle
+	pop	ecx
+	test	eax, eax
+	jz	.save
+	dec	eax
+	jz	.leave			; do not save
+	stc				; continue editing
+	ret
+.save:
+	call	editor_save
+	test	[ebp + editor_data.flags], 80h
+	jz	.leave
+	stc				; not saved
+	ret
+.leave:
+	clc
 	ret
 
 editor_OnExit:
