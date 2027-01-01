@@ -2060,17 +2060,7 @@ socket_alloc:
         test    ebx, ebx
         jz      @f
 
-        pusha
-        lea     ecx, [ebx + SOCKET.mutex]
-        call    mutex_lock
-        popa
-
         mov     [ebx + SOCKET.PrevPtr], eax
-
-        pusha
-        lea     ecx, [ebx + SOCKET.mutex]
-        call    mutex_unlock
-        popa
        @@:
 
         mov     [net_sockets + SOCKET.NextPtr], eax
