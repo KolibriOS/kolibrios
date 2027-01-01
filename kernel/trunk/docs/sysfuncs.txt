@@ -5,7 +5,7 @@
 ;;                                                              ;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-SYSTEM FUNCTIONS of OS Kolibri 0.7.7.0
+SYSTEM FUNCTIONS of OS Kolibri 27.01
 
 Number of the function is located in the register eax.
 The call of the system function is executed by "int 0x40" command.
@@ -961,23 +961,20 @@ Parameters:
 Returned value:
   * function does not return value
     but if pointer in ecx is illegal, for example,
-    [ecx, ecx + 9) region intersects with kernel memory,
+    [ecx, ecx + 16) region intersects with kernel memory,
     then function returns -1
 Remarks:
-  * At the moment only the part of the buffer by a size
-    9 bytes is used. Nevertheless it is recommended to use
-    16 byte buffer for the future compatibility, in the future
-    some fields can be added.
+  * The size of the buffer is 16 bytes.
 Structure of the buffer:
-db a,b,c,d for os version a.b.c.d
+db a,b,c,d for os version ab.cd, one digit each
 db debug tag, 0 for release, any ASCII char otherwise
 db kernel ABI minor
 dw kernel ABI major
 dd commit id, e.g. short git hash in binary
 dw reserved
 dw the number of commits since the latest release
-For Kolibri 0.7.7.0+ the structure is like this:
-db 0,7,7,0
+For Kolibri 27.01+ the structure is like this:
+db 2,7,0,1
 db 0
 db 0
 dw 40

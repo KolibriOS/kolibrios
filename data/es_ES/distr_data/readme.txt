@@ -1,4 +1,4 @@
-KolibriOS 0.7.7.0+ nightly build, Live CD version.
+KolibriOS 27.01+, Live CD version.
 
 This is a bootable CD-ROM. To run, reboot your computer and select the
 correct drive from the system settings or BIOS if required.

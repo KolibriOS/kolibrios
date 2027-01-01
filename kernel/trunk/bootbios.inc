@@ -26,11 +26,9 @@ org 0
         db      'KolibriOS '    ; signature
         db      'v'
         db_decimal OS_RELEASE_A
-        db      '.'
         db_decimal OS_RELEASE_B
         db      '.'
         db_decimal OS_RELEASE_C
-        db      '.'
         db_decimal OS_RELEASE_D
         db      13,10,0
         times   kernel_header.b32_offset - $ db 0

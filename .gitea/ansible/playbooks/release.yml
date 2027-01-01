@@ -1,0 +1,26 @@
+---
+# <storage_path>/../releases/<version>/<lang>/..., next to the ci folder;
+# storage_user must own the releases folder
+- name: Sending a release to the server
+  hosts: all
+  gather_facts: no
+
+  vars:
+    release_path: "{{ storage_path }}/../releases/{{ version }}"
+
+  tasks:
+    - name: Creating release folder
+      ansible.builtin.file:
+        path: "{{ release_path }}"
+        state: directory
+        owner: "{{ storage_user }}"
+        group: "{{ storage_user }}"
+        mode: '0755'
+
+    - name: Sending artifacts
+      ansible.builtin.copy:
+        src: "{{ artifact_path }}/"
+        dest: "{{ release_path }}/"
+        owner: "{{ storage_user }}"
+        group: "{{ storage_user }}"
+        mode: preserve

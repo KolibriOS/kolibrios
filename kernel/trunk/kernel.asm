@@ -30,11 +30,11 @@ format binary as "mnt"
 include 'macros.inc'
 include 'struct.inc'
 
-; OS release number a.b.c.d, the same as the git tag of the release
-OS_RELEASE_A = 0
+; OS release number ab.cd, one digit each, the same as the git tag
+OS_RELEASE_A = 2
 OS_RELEASE_B = 7
-OS_RELEASE_C = 7
-OS_RELEASE_D = 0
+OS_RELEASE_C = 0
+OS_RELEASE_D = 1
 
 ABI_MAJOR = 0x28
 ABI_MINOR = 0
@@ -723,12 +723,9 @@ end if
 ; show OS version, offset, debug tag and commit id on the message board
 ;-----------------------------------------------------------------------------
         mov     eax, version_inf.osrel
-        DEBUGF  1, "K : OS version: %u.%u.%u.%u", [eax+0]:1, [eax+1]:1, \
-                [eax+2]:1, [eax+3]:1, ecx
-        movzx   ecx, [version_inf.offset]
-        jecxz   @f
-        DEBUGF  1, "+%u", ecx
-@@:
+        DEBUGF  1, "K : OS version: %u%u.%u%u", [eax+0]:1, [eax+1]:1, \
+                [eax+2]:1, [eax+3]:1
+        DEBUGF  1, "+%s", build_offset_str
         mov     ecx, [version_inf.cmtid]
         jecxz   @f
         DEBUGF  1, "-g%x", ecx
@@ -2343,6 +2340,9 @@ align 4
 version_inf kernel_version <OS_RELEASE_A, OS_RELEASE_B, OS_RELEASE_C, OS_RELEASE_D>, \
                            BUILD_DBGTAG, ABI_MINOR, ABI_MAJOR, \
                            BUILD_CMTID, 0, BUILD_OFFSET
+build_offset_str:
+        db_digits BUILD_OFFSET, 4, 10
+        db      0
 endg
 ;------------------------------------------------------------------------------
 align 4

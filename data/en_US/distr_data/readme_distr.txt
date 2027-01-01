@@ -1,4 +1,4 @@
-KolibriOS 0.7.7.0+ nightly build.
+KolibriOS 27.01+.
 
 The minimum system requirements and installation instructions can be found
 in 'install.txt'. Further details for configuring and customizing KolibriOS

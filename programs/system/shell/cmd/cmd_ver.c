@@ -5,8 +5,7 @@ void get_str_kernel_version(char *str, const char *fmt) {
 
     kol_get_kernel_ver(&kv);
     char str_offset[8] = {'\0'};
-    if (kv.offset)
-        sprintf(str_offset, "+%u", kv.offset);
+    sprintf(str_offset, "+%04u", kv.offset);
     char str_dbgtag[4] = {'\0'};
     if (kv.dbgtag)
         sprintf(str_dbgtag, "-%c", kv.dbgtag);

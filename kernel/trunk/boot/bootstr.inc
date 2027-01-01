@@ -32,7 +32,7 @@ d80x25_top:
 space_msg:
         line_space
 ; Version line with the build time at the right end:
-; KolibriOS v0.7.7.0+9230-g723a1b44          auto-build 11:08 09.10.2026
+; KolibriOS v27.01+0012-g723a1b44            auto-build 11:08 09.10.2026
 ; PR builds show +PR757 in place of the commit count
 ; BUILD_TIME is YYYYMMDDhhmm in UTC.
 verstr:
@@ -47,9 +47,9 @@ end repeat
 if BUILD_PR > 0
         db      '+PR'
         db_decimal BUILD_PR
-else if BUILD_OFFSET > 0
+else
         db      '+'
-        db_decimal BUILD_OFFSET
+        db_digits BUILD_OFFSET, 4, 10
 end if
 if BUILD_CMTID > 0
         db      '-g'
