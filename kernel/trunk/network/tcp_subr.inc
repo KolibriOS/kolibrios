@@ -146,6 +146,8 @@ tcp_drop:
 
         DEBUGF  DEBUG_NETWORK_VERBOSE, "tcp_drop: %x\n", eax
 
+        mov     [eax + SOCKET.errorcode], ebx   ; before tcp_output, it changes ebx
+
         cmp     [eax + TCP_SOCKET.t_state], TCPS_SYN_RECEIVED
         jb      .no_syn_received
 
@@ -156,14 +158,10 @@ tcp_drop:
         pop     eax
 
         inc     [TCPS_drops]
-
-        mov     [eax + SOCKET.errorcode], ebx
         jmp     tcp_close
 
   .no_syn_received:
         inc     [TCPS_conndrops]
-
-        mov     [eax + SOCKET.errorcode], ebx
         jmp     tcp_close
 
 
@@ -228,11 +226,20 @@ tcp_close:
 ;;; TODO: update RTT and mean deviation
 ;;; TODO: update slow start threshold
 
-        call    socket_is_disconnected
-        call    socket_free
-
         inc     [TCPS_closed]
 
+        mov     [eax + TCP_SOCKET.t_state], TCPS_CLOSED
+        call    tcp_cancel_timers
+
+; The owner may still use the socket: wake it up, socket_close will free it
+        test    [eax + SOCKET.state], SS_NOFDREF
+        jnz     .free
+        call    socket_is_disconnected
+        xor     eax, eax
+        ret
+
+  .free:
+        call    socket_free
         xor     eax, eax
         ret
 

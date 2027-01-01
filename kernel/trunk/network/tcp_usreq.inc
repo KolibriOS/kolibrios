@@ -211,29 +211,45 @@ tcp_connect:
         mov     eax, ebx
 
   .loop:
+        cli                                                     ; No wake-up may come between the tests and socket_block
         cmp     [eax + SOCKET.errorcode], 0
-        jne     .fail
+        jne     .done
         cmp     [eax + TCP_SOCKET.t_state], TCPS_ESTABLISHED
-        je      .established
+        je      .done
 
         call    socket_block
         jmp     .loop
 
   .timeout:
         mov     eax, [esp+4]
+        mov     [eax + TCP_SOCKET.timer_connect], 0             ; A one-shot timer is freed once it fires
         mov     [eax + SOCKET.errorcode], ETIMEDOUT
         and     [eax + SOCKET.state], not SS_ISCONNECTING
         call    socket_notify
         ret     4
 
-  .fail:
+  .done:
+; Let a running .timeout finish, then cancel the timer if it did not fire.
+; Interrupts are still off, so it can not fire in between.
+        push    eax
+        call    lock_timer_list
+        call    unlock_timer_list
+        mov     eax, [esp]
+        cmp     [eax + TCP_SOCKET.timer_connect], 0
+        je      @f
+        stdcall cancel_timer_hs, [eax + TCP_SOCKET.timer_connect]
+  @@:
+        pop     eax
+        sti
+
         mov     ebx, [eax + SOCKET.errorcode]
+        test    ebx, ebx
+        jz      .established
         mov     [eax + SOCKET.errorcode], 0                     ; Clear the error, we only need to send it to the caller once
         xor     eax, eax
         dec     eax
         ret
 
   .established:
-        stdcall cancel_timer_hs, [eax + TCP_SOCKET.timer_connect]
         xor     eax, eax
         ret

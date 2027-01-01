@@ -766,8 +766,12 @@ endl
 ;        mov     edx, [ebx + TCP_SOCKET.RCV_NXT]
 ;        cmp     edx, [edx + TCP_header.SequenceNumber]
 ;        add     edx, 64000      ; TCP_ISSINCR   FIXME
+        pusha
+        lea     ecx, [ebx + SOCKET.mutex]
+        call    mutex_unlock                    ; tcp_close may free the socket
         mov     eax, ebx
         call    tcp_close
+        popa
         jmp     .findpcb        ; FIXME: skip code for unscaling window, ...
   .no_new_request:
 
@@ -853,19 +857,15 @@ endl
   .econnrefused:
         DEBUGF  DEBUG_NETWORK_VERBOSE, "TCP_input: Connection refused\n"
         mov     [ebx + SOCKET.errorcode], ECONNREFUSED
-        jmp     .close
+        inc     [TCPS_drops]
+        jmp     .unlock_and_close
 
 ;-----------------------------------------------------------------------------------
   .econnreset:
         DEBUGF  DEBUG_NETWORK_VERBOSE, "TCP_input: Connection reset\n"
         mov     [ebx + SOCKET.errorcode], ECONNRESET
-  .close:
-        DEBUGF  DEBUG_NETWORK_VERBOSE, "TCP_input: Closing connection\n"
-        mov     [ebx + TCP_SOCKET.t_state], TCPS_CLOSED
         inc     [TCPS_drops]
-
-
-        jmp     .drop
+        jmp     .unlock_and_close
 
 ;-----------------------------------------------------------------------------------
   .rst_close:
@@ -886,10 +886,14 @@ endl
         test    [edx + TCP_header.Flags], TH_SYN
         jz      .not_syn_full
 
-        mov     eax, ebx
+        push    ebx
+        lea     ecx, [ebx + SOCKET.mutex]
+        call    mutex_unlock
+        pop     eax
+
         mov     ebx, ECONNRESET
         call    tcp_drop
-        jmp     .drop_with_reset
+        jmp     .drop_no_socket
   .not_syn_full:
 
 ; If ACK bit is off, we drop the segment and return
@@ -1422,14 +1426,9 @@ endl
         test    [edx + TCP_header.Flags], TH_ACK
         jz      .drop
 
-        push    ebx
-        lea     ecx, [ebx + SOCKET.mutex]
-        call    mutex_unlock
-        pop     eax
-
-        mov     ebx, ECONNREFUSED
-        call    tcp_drop
-        jmp     .drop_no_socket
+        mov     [ebx + SOCKET.errorcode], ECONNREFUSED
+        inc     [TCPS_conndrops]
+        jmp     .unlock_and_close
        @@:
 
 ;-----------------------------------------------------------------------------------
